@@ -259,13 +259,23 @@
 }
 .focus-phrase-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  align-items: center;
-  margin-top: 6px;
+  align-items: stretch;
+  margin-top: 8px;
+  min-width: 0;
 }
 .focus-phrase-input {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.45;
+}
+.focus-phrase-row .focus-phrase-btn {
+  flex: 1;
+  min-height: 38px;
 }
 .focus-phrase-btn {
   flex: 0 0 auto;
@@ -1117,7 +1127,27 @@
   }
   .hud-drawer .drawer-content {
     padding: 14px 14px 36px;
+    overflow-x: hidden;
+    box-sizing: border-box;
   }
+  .hud-drawer .settings-section,
+  .hud-drawer .focus-field,
+  .hud-drawer .focus-phrases-box {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .hud-drawer .settings-section { padding: 12px; }
+  .focus-phrases-box summary {
+    font-size: 14px;
+    padding: 8px 0;
+  }
+  .focus-phrase-input {
+    font-size: 14px; /* evita zoom automático do iPhone ao tocar */
+    min-height: 52px;
+  }
+  .focus-alarm-row { flex-wrap: nowrap; }
+  .focus-alarm-pick { font-size: 13px; }
   #focus-drawer .atom-seg {
     display: flex;
     width: 100%;

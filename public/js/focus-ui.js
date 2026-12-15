@@ -737,8 +737,8 @@ export class FocusController {
         const row = document.createElement('div');
         row.className = 'focus-phrase-row';
 
-        const input = document.createElement('input');
-        input.type = 'text';
+        const input = document.createElement('textarea');
+        input.rows = 2;
         input.className = 'hud-input focus-phrase-input';
         input.value = text;
         input.setAttribute('aria-label', `Frase ${idx + 1}`);
