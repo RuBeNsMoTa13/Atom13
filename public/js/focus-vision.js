@@ -99,6 +99,36 @@ export function extractBlinkScore(result) {
 }
 
 /**
+ * Boca aberta/falando (0..1) a partir dos blendshapes: jawOpen manda,
+ * mouthOpen entra como reforço quando o modelo o fornece.
+ */
+export function extractMouthScore(result) {
+  const cats = result && result.faceBlendshapes && result.faceBlendshapes[0] && result.faceBlendshapes[0].categories;
+  if (!Array.isArray(cats)) return 0;
+  let jaw = 0;
+  let mouth = 0;
+  for (const c of cats) {
+    if (c.categoryName === 'jawOpen') jaw = Number(c.score) || 0;
+    else if (c.categoryName === 'mouthOpen') mouth = Number(c.score) || 0;
+  }
+  return Math.max(0, Math.min(1, Math.max(jaw, mouth * 0.8)));
+}
+
+/** Largura do rosto no quadro (0..1): perto da câmera = maior. */
+export function extractFaceScale(result) {
+  const lm = result && result.faceLandmarks && result.faceLandmarks[0];
+  if (!Array.isArray(lm) || lm.length === 0) return 0;
+  let minX = 1;
+  let maxX = 0;
+  for (const pt of lm) {
+    if (!pt) continue;
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+  }
+  return Math.max(0, Math.min(1, maxX - minX));
+}
+
+/**
  * Calcula a faixa horizontal [yawMin, yawMax] válida conforme 1 ou 2 monitores e calibração.
  */
 export function computeYawBounds(config = {}) {
@@ -177,6 +207,7 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
 
   if (!sample || !sample.facePresent) {
     trackerState.eyesClosedMs = 0;
+    trackerState.emaMouth = null;
     return {
       status: 'issue',
       reason: 'absent',
@@ -184,6 +215,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
       yaw: trackerState.emaYaw ?? 0,
       pitch: trackerState.emaPitch ?? 0,
       blink: 0,
+      mouth: 0,
+      roll: 0,
+      faceScale: 0,
       yawMin,
       yawMax,
       pitchMin,
@@ -211,6 +245,13 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
   const yaw = trackerState.emaYaw;
   const pitch = trackerState.emaPitch;
   const blink = trackerState.emaBlink;
+  const rawMouth = Math.max(0, Math.min(1, Number(sample.mouth) || 0));
+  trackerState.emaMouth = trackerState.emaMouth == null
+    ? rawMouth
+    : trackerState.emaMouth + alpha * (rawMouth - trackerState.emaMouth);
+  const mouth = trackerState.emaMouth;
+  const roll = Number(sample.roll) || 0;
+  const faceScale = Math.max(0, Math.min(1, Number(sample.faceScale) || 0));
   const isLookingDown = pitch < pitchMin;
   let inNotebookZone = false;
 
@@ -223,6 +264,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
       yaw,
       pitch,
       blink,
+      mouth,
+      roll,
+      faceScale,
       yawMin,
       yawMax,
       pitchMin,
@@ -242,6 +286,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
       yaw,
       pitch,
       blink,
+      mouth,
+      roll,
+      faceScale,
       yawMin,
       yawMax,
       pitchMin,
@@ -262,6 +309,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
         yaw,
         pitch,
         blink,
+        mouth,
+        roll,
+        faceScale,
         yawMin,
         yawMax,
         pitchMin,
@@ -281,6 +331,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
         yaw,
         pitch,
         blink,
+        mouth,
+        roll,
+        faceScale,
         yawMin,
         yawMax,
         pitchMin,
@@ -310,6 +363,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
       yaw,
       pitch,
       blink,
+      mouth,
+      roll,
+      faceScale,
       yawMin,
       yawMax,
       pitchMin,
@@ -327,6 +383,9 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
     yaw,
     pitch,
     blink,
+    mouth,
+    roll,
+    faceScale,
     yawMin,
     yawMax,
     pitchMin,
@@ -334,6 +393,129 @@ export function evaluateVisionSample(sample, config = {}, trackerState = {}, dtM
     notebookMinPitch,
     isLookingDown,
     inNotebookZone,
+  };
+}
+
+function formatContextDuration(ms) {
+  const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  if (m >= 60) return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * Contexto exato do que a pessoa está fazendo, só com sinais que a câmera
+ * e a sessão realmente têm: zona calibrada (tela principal / outro monitor /
+ * caderno / fora da zona), olhos, boca, distância, fase da sessão, tempo
+ * nesse estado e, no Windows local, a janela ativa. Nada é inventado:
+ * sem monitor de janela (Vercel), o app em uso não entra na frase.
+ *
+ * extras: { phase: 'IDLE'|'RUNNING'|'BREAK'|'PAUSED', durationMs,
+ *           windowTitle, windowProcess, windowDistracting }
+ * Retorna { badge, line, key } — key muda quando o contexto muda de verdade
+ * (serve para reiniciar o cronômetro "há mm:ss" sem piscar a cada frame).
+ */
+export function describeFocusContext(visionEval, config = {}, extras = {}) {
+  const phase = extras.phase || 'IDLE';
+  const duration = formatContextDuration(extras.durationMs);
+  const cal = config.calibration || {};
+
+  if (!visionEval || visionEval.reason === 'absent') {
+    return {
+      badge: 'AUSENTE',
+      line: `Ausente da mesa · rosto fora da câmera · há ${duration}`,
+      key: 'absent',
+    };
+  }
+
+  const yaw = Number(visionEval.yaw) || 0;
+  const pitch = Number(visionEval.pitch) || 0;
+  const bounds = computeAttentionBounds(config);
+  const blinkThreshold = visionEval.inNotebookZone
+    ? bounds.blinkThresholdNotebook
+    : bounds.blinkThresholdNormal;
+  const eyesClosed = visionEval.reason === 'drowsy' || (visionEval.blink || 0) >= blinkThreshold;
+  const talking = (visionEval.mouth || 0) >= 0.32;
+  const faceScale = Number(visionEval.faceScale) || 0;
+  const distance = faceScale >= 0.42 ? 'perto da câmera' : faceScale > 0 && faceScale <= 0.16 ? 'longe da câmera' : null;
+
+  // Qual tela ele está olhando, pela calibração (não só "centro")
+  let zone;
+  let zoneKey;
+  if (visionEval.inNotebookZone) {
+    zone = 'caderno';
+    zoneKey = 'notebook';
+  } else if (visionEval.reason === 'looking_away') {
+    zone = yaw < 0 ? `fora da zona, à esquerda (${Math.abs(Math.round(yaw))}°)` : `fora da zona, à direita (${Math.round(yaw)}°)`;
+    zoneKey = yaw < 0 ? 'away-left' : 'away-right';
+  } else if (visionEval.reason === 'looking_up') {
+    zone = `acima da tela (${Math.round(pitch)}°)`;
+    zoneKey = 'up';
+  } else if (visionEval.reason === 'looking_down') {
+    zone = config.studyMode === 'pc'
+      ? `abaixo da tela (${Math.abs(Math.round(pitch))}°)`
+      : `abaixo do caderno (${Math.abs(Math.round(pitch))}°)`;
+    zoneKey = 'down';
+  } else if (config.dualMonitor !== false && cal.yaw2 != null && cal.yaw1 != null) {
+    const nearerSecond = Math.abs(yaw - cal.yaw2) < Math.abs(yaw - cal.yaw1);
+    zone = nearerSecond ? 'outro monitor' : 'tela principal';
+    zoneKey = nearerSecond ? 'monitor2' : 'monitor1';
+  } else {
+    zone = 'tela principal';
+    zoneKey = 'monitor1';
+  }
+
+  let badge;
+  let headline;
+  const onNotebook = zoneKey === 'notebook';
+  const zonePhrase = onNotebook
+    ? 'no caderno'
+    : zoneKey === 'monitor2'
+      ? 'no outro monitor'
+      : zoneKey === 'monitor1'
+        ? 'na tela principal'
+        : zone; // fora da zona / acima / abaixo já vêm completos
+  if (visionEval.reason === 'drowsy') {
+    badge = 'SONOLENTO';
+    headline = `Olhos fechados ${zonePhrase}`;
+  } else if (visionEval.status === 'issue') {
+    badge = 'DISTRAÍDO';
+    headline = `Olhando ${zonePhrase}`;
+  } else if (phase === 'BREAK') {
+    badge = 'PAUSA';
+    headline = `Pausa, olhando ${zonePhrase}`;
+  } else if (phase === 'PAUSED') {
+    badge = 'PAUSADO';
+    headline = `Sessão pausada, olhando ${zonePhrase}`;
+  } else if (onNotebook) {
+    badge = 'CADERNO';
+    headline = phase === 'RUNNING' ? 'Anotando no caderno' : 'Olhando o caderno';
+  } else {
+    badge = phase === 'RUNNING' ? 'ESTUDANDO' : 'NA TELA';
+    headline = phase === 'RUNNING' ? `Estudando ${zonePhrase}` : `Olhando ${zonePhrase}`;
+  }
+
+  const parts = [headline];
+  if (visionEval.reason !== 'drowsy') parts.push(eyesClosed ? 'olhos fechando' : 'olhos abertos');
+  if (talking) parts.push('falando');
+  if (distance) parts.push(distance);
+
+  // Janela ativa só existe no Windows local; na Vercel não dá para saber o app
+  const winTitle = String(extras.windowTitle || '').trim();
+  const winProcess = String(extras.windowProcess || '').trim();
+  if (winTitle || winProcess) {
+    const label = winProcess && winTitle && !winTitle.toLowerCase().includes(winProcess.toLowerCase())
+      ? `${winProcess}: ${winTitle}`
+      : winTitle || winProcess;
+    parts.push(`${extras.windowDistracting ? 'janela distrativa' : 'janela'}: ${label.length > 42 ? `${label.slice(0, 41)}…` : label}`);
+  }
+  parts.push(`há ${duration}`);
+
+  return {
+    badge,
+    line: parts.join(' · '),
+    key: `${phase}|${zoneKey}|${visionEval.reason || 'ok'}|${winProcess}`,
   };
 }
 
@@ -638,18 +820,22 @@ export class FocusVision {
       const res = this.landmarker.detectForVideo(this.video, ts);
       const facePresent = !!(res && res.faceLandmarks && res.faceLandmarks.length > 0);
       if (!facePresent) {
-        this.lastSample = { facePresent: false, yaw: 0, pitch: 0, roll: 0, blink: 0, landmarks: null };
+        this.lastSample = { facePresent: false, yaw: 0, pitch: 0, roll: 0, blink: 0, mouth: 0, faceScale: 0, landmarks: null };
         return this.lastSample;
       }
 
       const pose = extractHeadPose(res);
       const blink = extractBlinkScore(res);
+      const mouth = extractMouthScore(res);
+      const faceScale = extractFaceScale(res);
       this.lastSample = {
         facePresent: true,
         yaw: pose.yaw,
         pitch: pose.pitch,
         roll: pose.roll,
         blink,
+        mouth,
+        faceScale,
         landmarks: res.faceLandmarks[0],
       };
       return this.lastSample;

@@ -291,21 +291,36 @@
           <div class="atom-stage-row">
             <div id="atom-char" class="atom-char s-parado" title="Clique no Atom"></div>
 
-            <!-- RELÓGIO POMODORO ANIMADO (visível apenas quando Pomodoro está ativado) -->
-            <div id="atom-pomodoro-clock" class="atom-pomodoro-clock hidden" aria-label="Relógio Pomodoro">
-              <div class="pomo-ring-wrap">
-                <svg class="pomo-svg" viewBox="0 0 120 120" aria-hidden="true">
-                  <circle class="pomo-ring-track" cx="60" cy="60" r="50" />
-                  <circle id="atom-pomo-ring" class="pomo-ring-progress" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0" />
-                  <g class="pomo-orbit">
-                    <circle class="pomo-orbit-dot" cx="60" cy="10" r="3.5" />
-                  </g>
-                </svg>
-                <div class="pomo-center">
-                  <span id="atom-pomo-time" class="pomo-time">25:00</span>
-                  <span id="atom-pomo-phase" class="pomo-phase">POMODORO</span>
-                  <span id="atom-pomo-cycle" class="pomo-cycle">Bloco 1</span>
+            <!-- DESPERTADOR RETRÔ DO POMODORO (visível apenas quando Pomodoro está ativado) -->
+            <div id="atom-pomodoro-clock" class="atom-pomodoro-clock theme-creme hidden" aria-label="Despertador retrô do Pomodoro" title="Quando tocar, clique no relógio para silenciar">
+              <div class="pomo-retro" aria-hidden="true">
+                <span class="pomo-bell pomo-bell-left"></span>
+                <span class="pomo-bell pomo-bell-right"></span>
+                <span class="pomo-hammer"><span class="pomo-hammer-head"></span></span>
+                <div class="pomo-ring-wrap">
+                  <svg class="pomo-svg" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="pomo-ring-track" cx="60" cy="60" r="50" />
+                    <circle id="atom-pomo-ring" class="pomo-ring-progress" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0" />
+                    <g class="pomo-orbit">
+                      <circle class="pomo-orbit-dot" cx="60" cy="10" r="3.5" />
+                    </g>
+                  </svg>
+                  <span class="pomo-num pomo-num-t">12</span>
+                  <span class="pomo-num pomo-num-r">3</span>
+                  <span class="pomo-num pomo-num-b">6</span>
+                  <span class="pomo-num pomo-num-l">9</span>
+                  <span id="atom-pomo-hand-h" class="pomo-hand pomo-hand-h"></span>
+                  <span id="atom-pomo-hand-m" class="pomo-hand pomo-hand-m"></span>
+                  <span class="pomo-hand pomo-hand-s"></span>
+                  <span class="pomo-pin"></span>
+                  <div class="pomo-digital">
+                    <span id="atom-pomo-time" class="pomo-time">25:00</span>
+                    <span id="atom-pomo-phase" class="pomo-phase">POMODORO</span>
+                    <span id="atom-pomo-cycle" class="pomo-cycle">Bloco 1</span>
+                  </div>
                 </div>
+                <span class="pomo-leg pomo-leg-left"></span>
+                <span class="pomo-leg pomo-leg-right"></span>
               </div>
               <button type="button" id="atom-pomo-action-btn" class="hud-btn-subtle atom-pomo-btn">Iniciar</button>
             </div>
@@ -884,7 +899,15 @@
             <span>Ativar ciclos Pomodoro</span>
             <input type="checkbox" id="focus-pomodoro-enabled">
           </label>
-          <span class="settings-desc">Quando ativado, exibe um relógio animado ao lado do Atom com ciclos de estudo e pausa.</span>
+          <span class="settings-desc">Ele não aparece sozinho ao abrir a página: só quando você ativa aqui. Aí exibe um despertador retrô analógico ao lado do Atom. No fim de cada ciclo ele treme, balança os sinos e toca como despertador antigo; clique nele para silenciar.</span>
+
+          <div class="focus-field">
+            <label class="hud-label" for="focus-pomodoro-theme">VISUAL DO DESPERTADOR:</label>
+            <select id="focus-pomodoro-theme" class="hud-input">
+              <option value="creme">Creme Clássico</option>
+              <option value="noite">Azul Noite (100% cores do Atom)</option>
+            </select>
+          </div>
 
           <div class="focus-inline-group">
             <div class="focus-field">

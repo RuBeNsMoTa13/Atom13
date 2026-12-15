@@ -16,6 +16,7 @@ export const DEFAULT_FOCUS_CONFIG = {
   useWebcam: true,
   useWindowMonitor: true,
   pomodoroEnabled: false,
+  pomodoroClockTheme: 'creme', // 'creme' | 'noite'
   studyMinutes: 25,
   breakMinutes: 5,
   graceSeconds: 8,

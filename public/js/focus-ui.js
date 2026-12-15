@@ -7,6 +7,7 @@
 import {
   FocusVision,
   computeAttentionBounds,
+  describeFocusContext,
   evaluateVisionSample,
 } from './focus-vision.js';
 import {
@@ -55,6 +56,10 @@ export class FocusController {
   constructor(app) {
     this.app = app;
     this.config = FocusStorage.loadConfig();
+    // O despertador não nasce ao lado do Atom: mesmo que tenha ficado
+    // ativado numa visita anterior, ele só aparece se ativar de novo
+    // nas configurações do Pomodoro.
+    this.config.pomodoroEnabled = false;
     this.vision = new FocusVision();
     this.ticker = null;
     this.previewTicker = null;
@@ -101,7 +106,11 @@ export class FocusController {
         this.app.logTerminal(`[FOCO · ATOM]: ${info.phrase}`, 'sys');
       },
       onPhaseChange: (newPhase, snap) => {
-        if (this.config.soundAlerts) {
+        // Fim do ciclo: o despertador retrô treme e toca; a voz espera ele parar
+        let ringMs = 0;
+        if (this.config.pomodoroEnabled) {
+          ringMs = this.ringPomodoroAlarm();
+        } else if (this.config.soundAlerts) {
           this.app.audio.playFocusChimeSFX();
         }
         const phrase = pickAlertPhrase(newPhase === 'break' ? 'break_start' : 'break_end');
@@ -111,13 +120,17 @@ export class FocusController {
             phrase
           );
         }
-        const busy =
-          this.app.isGenerating ||
-          this.app.liveOn ||
-          this.app.audio.isListening ||
-          this.app.audio.isSpeaking();
-        if (this.config.voiceAlerts && !busy) {
-          this.app.audio.speakAlert(phrase);
+        if (this.config.voiceAlerts) {
+          const speak = () => {
+            const busy =
+              this.app.isGenerating ||
+              this.app.liveOn ||
+              this.app.audio.isListening ||
+              this.app.audio.isSpeaking();
+            if (!busy) this.app.audio.speakAlert(phrase);
+          };
+          if (ringMs > 0) setTimeout(speak, ringMs + 250);
+          else speak();
         }
         this.app.logTerminal(`[FOCO]: ${phrase}`, 'sys');
         this.renderSnapshot(snap);
@@ -174,6 +187,8 @@ export class FocusController {
     this.pomoPhase = document.getElementById('atom-pomo-phase');
     this.pomoCycle = document.getElementById('atom-pomo-cycle');
     this.pomoActionBtn = document.getElementById('atom-pomo-action-btn');
+    this.pomoHandH = document.getElementById('atom-pomo-hand-h');
+    this.pomoHandM = document.getElementById('atom-pomo-hand-m');
 
     // Drawer status e controles
     this.statusPill = document.getElementById('focus-status-pill');
@@ -250,6 +265,7 @@ export class FocusController {
 
     // Pomodoro & alertas
     this.pomodoroEnabledEl = document.getElementById('focus-pomodoro-enabled');
+    this.pomodoroThemeEl = document.getElementById('focus-pomodoro-theme');
     this.studyMinutesEl = document.getElementById('focus-study-minutes');
     this.breakMinutesEl = document.getElementById('focus-break-minutes');
     this.graceSecondsEl = document.getElementById('focus-grace-seconds');
@@ -273,8 +289,14 @@ export class FocusController {
     this.pauseBtn?.addEventListener('click', () => this.togglePause());
     this.cardPauseBtn?.addEventListener('click', () => this.togglePause());
     this.pomoActionBtn?.addEventListener('click', () => {
+      this.silencePomodoroAlarm();
       if (this.engine.phase === 'IDLE') this.startSession();
       else this.togglePause();
+    });
+    // Clicar no despertador enquanto ele toca silencia, igual apertar o botão dele
+    this.pomoClock?.addEventListener('click', (ev) => {
+      if (ev.target === this.pomoActionBtn) return;
+      if (this.pomoClock.classList.contains('is-ringing')) this.silencePomodoroAlarm();
     });
     this.breakBtn?.addEventListener('click', () => this.toggleManualBreak());
     this.stopBtn?.addEventListener('click', () => this.stopSession());
@@ -347,6 +369,11 @@ export class FocusController {
       const snap = this.engine.getSnapshot();
       this.renderSnapshot(snap);
       this.updatePomodoroClock(snap);
+    });
+
+    this.pomodoroThemeEl?.addEventListener('change', () => {
+      this.updateConfig({ pomodoroClockTheme: this.pomodoroThemeEl.value === 'noite' ? 'noite' : 'creme' });
+      this.updatePomodoroClock(this.engine.getSnapshot());
     });
 
     const bindNum = (el, key, min, max, fallback) => {
@@ -714,6 +741,7 @@ export class FocusController {
     if (this.distractingKeywordsEl) this.distractingKeywordsEl.value = c.distractingKeywords || '';
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
     if (this.pomodoroEnabledEl) this.pomodoroEnabledEl.checked = !!c.pomodoroEnabled;
+    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = c.pomodoroClockTheme === 'noite' ? 'noite' : 'creme';
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
     if (this.breakMinutesEl) this.breakMinutesEl.value = String(c.breakMinutes ?? 5);
     if (this.graceSecondsEl) this.graceSecondsEl.value = String(c.graceSeconds ?? 8);
@@ -823,7 +851,9 @@ export class FocusController {
       this.radarDot.style.opacity = facePresent ? '1' : '0.45';
     }
 
-    if (this.directionReadout) {
+    // O texto exato do contexto é escrito por updatePipLiveUi; aqui só o
+    // estado inicial, antes da primeira leitura da câmera.
+    if (this.directionReadout && !this.currentContext) {
       this.directionReadout.textContent = facePresent
         ? `Olhando: ${formatDirectionLabel(yaw, pitch)}`
         : 'Rosto não detectado';
@@ -953,32 +983,42 @@ export class FocusController {
       if (statusKey === 'issue' || !facePresent) this.pipDot.classList.add('is-alert');
       else this.pipDot.classList.add('is-focused');
     }
+    // Contexto exato: o que ele está fazendo, onde está olhando e há quanto
+    // tempo está nisso — em vez do genérico "Centro · Olhos abertos".
+    const win = this.engine?.lastWindow || this.lastWindowInfo || {};
+    const extras = {
+      phase: this.engine?.phase || 'IDLE',
+      windowTitle: win.title || '',
+      windowProcess: win.process || '',
+      windowDistracting: !!win.distracting,
+    };
+    let ctx = describeFocusContext(facePresent ? visionEval : null, this.config, extras);
+    const now = Date.now();
+    if (ctx.key !== this.contextKey) {
+      this.contextKey = ctx.key;
+      this.contextSince = now;
+    }
+    ctx = describeFocusContext(facePresent ? visionEval : null, this.config, {
+      ...extras,
+      durationMs: now - (this.contextSince || now),
+    });
+    this.currentContext = ctx;
+
     if (this.pipStatus) {
       this.pipStatus.classList.remove('is-focused', 'is-notebook', 'is-alert');
-      if (!facePresent) {
-        this.pipStatus.classList.add('is-alert');
-        this.pipStatus.textContent = 'AUSENTE';
-      } else if (statusKey === 'issue') {
-        this.pipStatus.classList.add('is-alert');
-        this.pipStatus.textContent = visionEval.label || 'ATENÇÃO';
-      } else if (statusKey === 'notebook') {
-        this.pipStatus.classList.add('is-notebook');
-        this.pipStatus.textContent = 'CADERNO';
-      } else {
-        this.pipStatus.classList.add('is-focused');
-        this.pipStatus.textContent = 'FOCADO';
-      }
+      if (!facePresent || statusKey === 'issue') this.pipStatus.classList.add('is-alert');
+      else if (statusKey === 'notebook') this.pipStatus.classList.add('is-notebook');
+      else this.pipStatus.classList.add('is-focused');
+      this.pipStatus.textContent = ctx.badge;
+      this.pipStatus.title = ctx.line;
     }
-    if (this.poseReadout && visionEval) {
-      const bounds = computeAttentionBounds(this.config);
-      const blinkThreshold = visionEval.inNotebookZone
-        ? bounds.blinkThresholdNotebook
-        : bounds.blinkThresholdNormal;
-      const eyesClosed = visionEval.reason === 'drowsy' || (visionEval.blink || 0) >= blinkThreshold;
-      const eyesLabel = eyesClosed ? 'Olhos fechados' : 'Olhos abertos';
-      this.poseReadout.textContent = facePresent
-        ? `${formatDirectionLabel(visionEval.yaw, visionEval.pitch)} · ${eyesLabel}`
-        : 'Rosto fora da câmera';
+    if (this.poseReadout) {
+      this.poseReadout.textContent = ctx.line;
+      this.poseReadout.title = ctx.line;
+    }
+    if (this.directionReadout) {
+      this.directionReadout.textContent = ctx.line;
+      this.directionReadout.title = ctx.line;
     }
   }
 
@@ -1149,6 +1189,7 @@ export class FocusController {
   }
 
   cleanupRuntime() {
+    this.silencePomodoroAlarm();
     this.cancelCalibration();
     this.stopPreviewTicker();
     if (this.ticker) {
@@ -1163,22 +1204,21 @@ export class FocusController {
   }
 
   tick(dt, now) {
-    if (this.engine.phase === 'RUNNING') {
-      if (this.config.useWebcam && this.vision.isRunning()) {
-        const sample = this.vision.analyzeFrame();
-        if (sample) {
-          this.lastVisionSample = sample;
-        }
+    // Câmera e janela ativa também na pausa/pausado: o texto de contexto
+    // continua exato, mesmo sem contar distração fora do estudo.
+    if (this.config.useWebcam && this.vision.isRunning()) {
+      const sample = this.vision.analyzeFrame();
+      if (sample) {
+        this.lastVisionSample = sample;
       }
-
-      if (
-        this.config.useWindowMonitor &&
-        !this.app.isWeb &&
-        !this.windowPollInFlight &&
-        now - this.lastWindowPollAt >= 1500
-      ) {
-        this.pollActiveWindow(now);
-      }
+    }
+    if (
+      this.config.useWindowMonitor &&
+      !this.app.isWeb &&
+      !this.windowPollInFlight &&
+      now - this.lastWindowPollAt >= 1500
+    ) {
+      this.pollActiveWindow(now);
     }
 
     const snap = this.engine.step(dt, {
@@ -1188,10 +1228,12 @@ export class FocusController {
     });
 
     if (this.config.useWebcam && this.vision.isRunning() && this.lastVisionSample) {
-      const v = snap.lastVision;
-      const statusKey = snap.attentionState !== 'focused'
+      const v = this.engine.phase === 'RUNNING' && snap.lastVision
+        ? snap.lastVision
+        : evaluateVisionSample(this.lastVisionSample, this.config, this.previewTracker, dt);
+      const statusKey = v.status === 'issue'
         ? 'issue'
-        : (v && v.inNotebookZone ? 'notebook' : 'focused');
+        : (v.inNotebookZone ? 'notebook' : 'focused');
       this.renderLandmarksOverlay(this.lastVisionSample, statusKey);
       this.updatePipLiveUi(v, this.lastVisionSample.facePresent, statusKey);
     }
@@ -1220,9 +1262,35 @@ export class FocusController {
     this.app.reactor.setFocusState(snap.attentionState === 'focused' ? 'focado' : 'alerta');
   }
 
+  /** Despertador retrô: treme, balança sinos/martelo e toca por ~3,6s. */
+  ringPomodoroAlarm() {
+    const ringMs = this.config.soundAlerts
+      ? this.app.audio.playRetroAlarmSFX(3600)
+      : 3600;
+    if (this.pomoClock) {
+      this.pomoClock.classList.remove('is-ringing');
+      // Reinicia a animação mesmo se tocar duas vezes seguidas
+      void this.pomoClock.offsetWidth;
+      this.pomoClock.classList.add('is-ringing');
+    }
+    if (this.pomoRingTimer) clearTimeout(this.pomoRingTimer);
+    this.pomoRingTimer = setTimeout(() => this.silencePomodoroAlarm(), ringMs + 150);
+    return ringMs;
+  }
+
+  silencePomodoroAlarm() {
+    if (this.pomoRingTimer) {
+      clearTimeout(this.pomoRingTimer);
+      this.pomoRingTimer = null;
+    }
+    this.pomoClock?.classList.remove('is-ringing');
+    this.app.audio.stopRetroAlarmSFX?.();
+  }
+
   updatePomodoroClock(snap) {
     if (!this.pomoClock) return;
     if (!this.config.pomodoroEnabled) {
+      this.silencePomodoroAlarm();
       this.pomoClock.classList.add('hidden');
       this.pomoClock.classList.remove('is-running', 'is-paused', 'is-break', 'is-ending');
       return;
@@ -1242,6 +1310,14 @@ export class FocusController {
     const offset = POMO_CIRC * (1 - frac);
 
     if (this.pomoRing) this.pomoRing.style.strokeDashoffset = offset.toFixed(2);
+    this.pomoClock.classList.toggle('theme-noite', this.config.pomodoroClockTheme === 'noite');
+    this.pomoClock.classList.toggle('theme-creme', this.config.pomodoroClockTheme !== 'noite');
+    // Ponteiros: o grande aponta os minutos que faltam no mostrador
+    // (25 min = no 5, andando até o 12); o pequeno marca o bloco atual.
+    const minuteDeg = clamp((rem / 60000 / 60) * 360, 0, 360);
+    const blockDeg = (((snap?.pomodorosCompleted || 0) % 4) + (1 - frac)) / 4 * 360;
+    if (this.pomoHandM) this.pomoHandM.style.transform = `rotate(${minuteDeg.toFixed(2)}deg)`;
+    if (this.pomoHandH) this.pomoHandH.style.transform = `rotate(${blockDeg.toFixed(2)}deg)`;
     if (this.pomoTime) this.pomoTime.textContent = formatClock(rem);
     if (this.pomoPhase) {
       this.pomoPhase.textContent = isIdle

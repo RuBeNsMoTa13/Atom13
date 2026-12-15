@@ -6,6 +6,7 @@ import {
   extractBlinkScore,
   evaluateVisionSample,
   computeAttentionBounds,
+  describeFocusContext,
 } from '../public/js/focus-vision.js';
 
 import {
@@ -389,6 +390,7 @@ test('Padrões atualizados: Pomodoro desligado, câmera fixa na Telemetria e tam
   assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroEnabled, false);
   assert.equal(DEFAULT_FOCUS_CONFIG.cameraPlacement, 'docked');
   assert.equal(DEFAULT_FOCUS_CONFIG.pipSize, 'md');
+  assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroClockTheme, 'creme');
 });
 
 test('Olhos fechados escalam rápido para alerta falado de sono/sonolência', () => {
@@ -429,4 +431,50 @@ test('Olhos fechados escalam rápido para alerta falado de sono/sonolência', ()
   assert.equal(voice[0].reason, 'drowsy');
   assert.ok(voiceAt !== null && voiceAt <= 5500, `Esperado alerta de sono <= 5500ms, veio em ${voiceAt}ms`);
   assert.match(voice[0].phrase, /sono|sonolento/i);
+});
+
+
+test('describeFocusContext diz o contexto exato, não só "Centro · Olhos abertos"', () => {
+  const config = {
+    studyMode: 'caderno',
+    dualMonitor: true,
+    calibration: { yaw1: 0, pitch1: 0, yaw2: 28, pitch2: 0, pitchNotebook: -34 },
+  };
+  const base = { status: 'focused', reason: null, blink: 0.1, mouth: 0, faceScale: 0.3, inNotebookZone: false };
+
+  const studying = describeFocusContext(
+    { ...base, yaw: 2, pitch: -2 }, config,
+    { phase: 'RUNNING', durationMs: 272000, windowProcess: 'Code', windowTitle: 'focus-ui.js - Atom13' },
+  );
+  assert.equal(studying.badge, 'ESTUDANDO');
+  assert.match(studying.line, /Estudando na tela principal · olhos abertos · janela: Code: focus-ui\.js/);
+  assert.match(studying.line, /há 04:32$/);
+
+  const second = describeFocusContext({ ...base, yaw: 26, pitch: 0 }, config, { phase: 'RUNNING', durationMs: 5000 });
+  assert.match(second.line, /Estudando no outro monitor/);
+
+  const notebook = describeFocusContext(
+    { ...base, yaw: 0, pitch: -34, inNotebookZone: true }, config,
+    { phase: 'RUNNING', durationMs: 70000 },
+  );
+  assert.equal(notebook.badge, 'CADERNO');
+  assert.match(notebook.line, /Anotando no caderno · olhos abertos · há 01:10/);
+
+  const away = describeFocusContext(
+    { ...base, status: 'issue', reason: 'looking_away', yaw: -52, pitch: 0, mouth: 0.6 }, config,
+    { phase: 'RUNNING', durationMs: 8000 },
+  );
+  assert.equal(away.badge, 'DISTRAÍDO');
+  assert.match(away.line, /Olhando fora da zona, à esquerda \(52°\) · olhos abertos · falando/);
+
+  const absent = describeFocusContext(null, config, { phase: 'RUNNING', durationMs: 120000 });
+  assert.equal(absent.badge, 'AUSENTE');
+  assert.match(absent.line, /Ausente da mesa · rosto fora da câmera · há 02:00/);
+
+  // Chave estável dentro do mesmo contexto, muda ao trocar de zona
+  assert.equal(
+    describeFocusContext({ ...base, yaw: 1, pitch: 0 }, config, { phase: 'RUNNING' }).key,
+    describeFocusContext({ ...base, yaw: 4, pitch: -3 }, config, { phase: 'RUNNING' }).key,
+  );
+  assert.notEqual(studying.key, second.key);
 });

@@ -232,6 +232,66 @@ export class JarvisAudio {
     });
   }
 
+  /**
+   * Despertador retrô de dois sinos: batidas metálicas rápidas e alternadas
+   * (martelo indo de um sino ao outro), sintetizadas sem arquivo de áudio.
+   * Retorna a duração em ms; stopRetroAlarmSFX() silencia na hora.
+   */
+  playRetroAlarmSFX(durationMs = 3600) {
+    if (!this.audioCtx) return 0;
+    this.stopRetroAlarmSFX();
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const startAt = ctx.currentTime + 0.02;
+    const strikeEvery = 0.078; // ~13 batidas/s, ritmo de despertador antigo
+    const strikes = Math.max(1, Math.floor(durationMs / 1000 / strikeEvery));
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.9, startAt);
+    master.connect(ctx.destination);
+    this.retroAlarmMaster = master;
+
+    for (let i = 0; i < strikes; i++) {
+      const t = startAt + i * strikeEvery;
+      // Sino esquerdo mais grave, direito mais agudo; volume respira em ondas
+      const base = i % 2 === 0 ? 1567.98 : 2093.0;
+      const wave = 0.75 + 0.25 * Math.sin((i / strikes) * Math.PI * 4);
+      // Parciais inarmônicas = timbre metálico de sino, não de apito
+      [[1, 0.16], [2.74, 0.07], [5.43, 0.03]].forEach(([ratio, vol]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base * ratio, t);
+        gain.gain.setValueAtTime(vol * wave, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(gain);
+        gain.connect(master);
+        osc.start(t);
+        osc.stop(t + 0.17);
+      });
+    }
+    const totalMs = Math.round(strikes * strikeEvery * 1000);
+    this.retroAlarmTimer = setTimeout(() => this.stopRetroAlarmSFX(), totalMs + 250);
+    return totalMs;
+  }
+
+  stopRetroAlarmSFX() {
+    if (this.retroAlarmTimer) {
+      clearTimeout(this.retroAlarmTimer);
+      this.retroAlarmTimer = null;
+    }
+    if (this.retroAlarmMaster) {
+      try {
+        const now = this.audioCtx ? this.audioCtx.currentTime : 0;
+        this.retroAlarmMaster.gain.cancelScheduledValues(now);
+        this.retroAlarmMaster.gain.setValueAtTime(this.retroAlarmMaster.gain.value, now);
+        this.retroAlarmMaster.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        const master = this.retroAlarmMaster;
+        setTimeout(() => { try { master.disconnect(); } catch (e) {} }, 90);
+      } catch (e) {}
+      this.retroAlarmMaster = null;
+    }
+  }
+
   /* ==========================================================================
      RECONHECIMENTO DE FALA (STT) - MOTOR HÍBRIDO NATIVO + HARDWARE BACKEND
      ========================================================================== */
