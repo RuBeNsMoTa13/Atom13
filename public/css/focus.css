@@ -1170,3 +1170,20 @@
     overflow: hidden;
   }
 }
+
+.focus-history-researched {
+  margin: 6px 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.focus-history-researched ul {
+  margin: 3px 0 0;
+  padding-left: 16px;
+}
+.focus-history-researched li {
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+.focus-history-researched small {
+  color: var(--text-muted);
+}

@@ -154,6 +154,10 @@ export class FocusController {
             `[FOCO]: Sessão encerrada (${formatDurationMs(summary.elapsedMs)}, foco ${summary.focusPercent}%).`,
             'sys'
           );
+          if (summary.researched?.length) {
+            const top = summary.researched.slice(0, 3).map((r) => r.topic).join(' · ');
+            this.app.logTerminal(`[FOCO]: Você pesquisou/usou: ${top}`, 'sys');
+          }
         }
         this.renderSnapshot(this.engine.getSnapshot());
       },
@@ -1696,6 +1700,13 @@ export class FocusController {
         minute: '2-digit',
       });
       const modeLabel = sess.studyMode === 'pc' ? 'Somente PC' : 'PC + Caderno';
+      const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const researched = Array.isArray(sess.researched) ? sess.researched.slice(0, 5) : [];
+      const researchedHtml = researched.length
+        ? `<div class="focus-history-researched"><span>Pesquisou / usou:</span><ul>${researched
+            .map((r) => `<li>${esc(r.topic)} <small>· ${formatDurationMs(r.durationMs)}${r.distracting ? ' · distrativo' : ''}</small></li>`)
+            .join('')}</ul></div>`
+        : '';
       item.innerHTML = `
         <div class="focus-history-top">
           <span>${when} · ${modeLabel}</span>
@@ -1705,6 +1716,7 @@ export class FocusController {
           <span>Duração: ${formatDurationMs(sess.elapsedMs)}</span>
           <span>Distrações: ${sess.distractionCount ?? 0}</span>
         </div>
+        ${researchedHtml}
         <div>
           <button type="button" class="hud-btn-subtle focus-history-save-btn">Salvar .md</button>
         </div>

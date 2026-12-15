@@ -177,6 +177,22 @@ export function pickAlertPhrase(reason, context = {}, seedIndex = 0, customPhras
   return list[idx].replaceAll('{app}', appName);
 }
 
+/**
+ * Extrai o assunto pesquisado/usado do título da janela ativa.
+ * Busca no Google vira só o termo; navegador sai do fim; o próprio Atom
+ * e guias vazias não contam. Retorna null quando não há assunto.
+ */
+export function extractResearchTopic(title, process = '') {
+  let t = String(title || '').trim();
+  if (!t) return null;
+  t = t.replace(/\s*[-–—|]\s*(Google Chrome|Microsoft\u200b? Edge|Brave|Mozilla Firefox|Opera|Arc)$/i, '').trim();
+  const search = t.match(/^(.*?)\s*[-–—|]\s*(Pesquisa Google|Google Search|Pesquisa do Google|Bing|DuckDuckGo)$/i);
+  if (search) t = search[1].trim();
+  if (!t || /^(nova guia|new tab|página inicial|atom|a\.t\.o\.m\.)$/i.test(t)) return null;
+  if (/atom13|a\.t\.o\.m/i.test(t) && /vercel|localhost/i.test(t)) return null;
+  return { topic: t.slice(0, 120), app: String(process || '').replace(/\.exe$/i, '') };
+}
+
 export function formatDurationMs(ms) {
   const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
   const h = Math.floor(totalSec / 3600);
@@ -219,6 +235,17 @@ export function buildFocusMarkdownReport(session) {
     `| **Blocos Pomodoro Concluídos** | ${s.pomodorosCompleted ?? 0} |`,
     ``,
   ];
+
+  const researched = Array.isArray(s.researched) ? s.researched : [];
+  if (researched.length) {
+    lines.push(`## O que foi pesquisado / usado (${researched.length})`, ``);
+    researched.forEach((r) => {
+      const app = r.app ? ` (${r.app})` : '';
+      const tag = r.distracting ? ' — distrativo' : '';
+      lines.push(`- **${String(r.topic || '').replace(/\|/g, '/')}**${app} · ${formatDurationMs(r.durationMs)}${tag}`);
+    });
+    lines.push(``);
+  }
 
   const events = Array.isArray(s.events) ? s.events : [];
   if (events.length === 0) {
@@ -382,6 +409,7 @@ export class FocusEngine {
     this.voiceAlertSeed = 0;
 
     this.events = [];
+    this.researchTrail = new Map();
     this.sessionWhitelist = [];
     this.visionTracker = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
     this.lastVision = null;
@@ -588,6 +616,17 @@ export class FocusEngine {
         distracting: windowEval.distracting,
         matched: windowEval.matched,
       };
+      const found = extractResearchTopic(windowInfo.title, windowInfo.process);
+      if (found) {
+        const key = found.topic.toLowerCase();
+        const entry = this.researchTrail.get(key) || {
+          topic: found.topic, app: found.app, durationMs: 0,
+          distracting: false, firstSeenAt: now,
+        };
+        entry.durationMs += dt;
+        entry.distracting = entry.distracting || !!windowEval.distracting;
+        this.researchTrail.set(key, entry);
+      }
     } else if (windowInfo && windowInfo.title === '') {
       this.lastWindow = { title: '', process: '', distracting: false, matched: null };
     }
@@ -798,6 +837,11 @@ export class FocusEngine {
       studyMinutes: this.config.studyMinutes,
       breakMinutes: this.config.breakMinutes,
       events: this.events.map((e) => ({ ...e })),
+      researched: [...this.researchTrail.values()]
+        .filter((r) => r.durationMs >= 3000)
+        .sort((a, b) => b.durationMs - a.durationMs)
+        .slice(0, 12)
+        .map((r) => ({ ...r, durationMs: Math.round(r.durationMs) })),
     };
   }
 }

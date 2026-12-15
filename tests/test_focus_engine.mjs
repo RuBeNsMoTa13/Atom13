@@ -15,6 +15,7 @@ import {
   classifyWindowTitle,
   buildFocusMarkdownReport,
   pickAlertPhrase,
+  extractResearchTopic,
 } from '../public/js/focus-engine.js';
 
 test('extractHeadPose suporta matriz column-major, row-major e fallback por landmarks', () => {
@@ -491,4 +492,17 @@ test('Alertas: um tempo só, espera padrão de 30s e frases personalizáveis', (
   );
   // Sem personalização, usa as frases padrão
   assert.match(pickAlertPhrase('drowsy', {}, 0, null), /sono|sonolento|acorda/i);
+});
+
+test('sessão lembra o que foi pesquisado/usado, com tempo por assunto', () => {
+  assert.equal(extractResearchTopic('regressão linear - Pesquisa Google - Google Chrome', 'chrome.exe').topic, 'regressão linear');
+  assert.equal(extractResearchTopic('Nova guia - Google Chrome'), null);
+  const e = new FocusEngine({ useWebcam: false, useWindowMonitor: true, pomodoroEnabled: false });
+  e.start();
+  for (let i = 0; i < 10; i++) e.step(1000, { windowInfo: { title: 'redes neurais - Pesquisa Google - Google Chrome', process: 'chrome.exe', supported: true }, now: i * 1000 });
+  for (let i = 0; i < 5; i++) e.step(1000, { windowInfo: { title: 'focus-ui.js - Atom13 - Visual Studio Code', process: 'Code.exe', supported: true }, now: 20000 + i * 1000 });
+  const summary = e.buildSessionSummary();
+  assert.equal(summary.researched[0].topic, 'redes neurais');
+  assert.equal(summary.researched[0].durationMs, 10000);
+  assert.match(buildFocusMarkdownReport(summary), /O que foi pesquisado/);
 });
