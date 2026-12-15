@@ -1388,3 +1388,66 @@
   .hud-chat-panel { overflow: hidden !important; }
   .mobile-tabbar { flex: 0 0 auto; }
 }
+
+/* ===== Celular limpo: Atom pequeno no topo, um botão principal, menu ⋯ ===== */
+.mobile-menu-btn, .mobile-menu-sheet { display: none; }
+@media (max-width: 760px) {
+  /* Topo enxuto: logo + ⋯ (modelo/vestiário/tema/arquivos/sistema vão pro menu) */
+  .hud-header { flex-wrap: nowrap !important; padding: 8px 12px; }
+  .header-center, .header-right > *:not(.mobile-menu-btn) { display: none !important; }
+  .mobile-menu-btn {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 50%; border: 1px solid var(--border-color);
+    background: var(--bg-space); color: var(--text-primary);
+    font-size: 20px; cursor: pointer;
+  }
+  .mobile-menu-sheet {
+    display: block; position: fixed; left: 12px; right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 210;
+    background: var(--bg-card); border: 1px solid var(--border-color);
+    border-radius: 18px; padding: 6px; box-shadow: 0 18px 44px rgba(0,0,0,.5);
+  }
+  .mobile-menu-sheet.hidden { display: none; }
+  .mobile-menu-sheet button {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    min-height: 52px; padding: 12px; background: none; border: none;
+    border-bottom: 1px solid var(--border-color); cursor: pointer;
+    color: var(--text-primary); font-size: 15px; text-align: left;
+  }
+  .mobile-menu-sheet button:last-child { border-bottom: none; }
+  .mobile-menu-sheet small { color: var(--text-muted); font-size: 12px; }
+
+  /* Atom avatar no topo, sem grade nem buraco */
+  .hud-centerstage {
+    max-height: none !important; padding: 10px 12px !important;
+    background: none !important; border: none !important;
+  }
+  .atom-stage { flex-direction: row; align-items: center; gap: 12px; }
+  .atom-stage-row { flex: 0 0 auto; }
+  #atom-char { width: 58px !important; height: 58px !important; }
+  .atom-core-info { text-align: left; }
+  .atom-core-info .core-title { display: block !important; font-size: 17px; }
+  .atom-core-info .core-subtitle { font-size: 11px; }
+  .audio-wave-visualizer, .atom-shortcuts { display: none !important; }
+
+  /* Um botão principal só; extras no menu ⋯ */
+  .voice-controls-bar { overflow: visible; margin-top: 10px; }
+  .voice-controls-bar > button:not(#mic-toggle-btn) { display: none !important; }
+  #mic-toggle-btn {
+    flex: 1 1 100%; min-height: 54px; border-radius: 999px;
+    font-size: 15px; font-weight: 800;
+  }
+
+  /* Chat limpo */
+  .hud-chat-panel { border: none !important; background: none !important; }
+  .chat-header-title { display: none; }
+  .chat-header { justify-content: flex-end; }
+
+  /* Foco limpo: tempo + webcam + contexto + Pausar/Painel */
+  .hud-telemetry-panel { border: none !important; background: none !important; }
+  .hud-telemetry-panel .panel-header,
+  .hud-telemetry-panel .telemetry-card:not(.focus-telemetry-card),
+  .hud-telemetry-panel .terminal-preview-container { display: none !important; }
+  #focus-card-timer { font-size: 40px; font-variant-numeric: tabular-nums; }
+  .focus-card-quick > button { min-height: 48px; flex: 1; font-size: 13px; }
+}

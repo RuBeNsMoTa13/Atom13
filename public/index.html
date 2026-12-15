@@ -100,6 +100,7 @@
           <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg></span>
           <span>ARQUIVOS (<span id="research-count">0</span>)</span>
         </button>
+        <button id="mobile-menu-btn" class="mobile-menu-btn" title="Mais opções" aria-label="Mais opções">⋯</button>
         <button id="toggle-settings-btn" class="hud-btn-nav" title="Configurações e Baixar Novos Modelos">
           <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg></span>
           <span>SISTEMA</span>
@@ -507,6 +508,19 @@
       </section>
 
     </main>
+
+    <!-- MENU ⋯ DO CELULAR: extras fora da tela principal -->
+    <div id="mobile-menu-sheet" class="mobile-menu-sheet hidden" role="dialog" aria-label="Mais opções">
+      <button type="button" data-proxy="screen-share-btn"><span>👁 Enxergar tela</span><small data-state-for="screen-share-btn"></small></button>
+      <button type="button" data-proxy="live-toggle-btn"><span>🔴 Modo Live</span><small data-state-for="live-toggle-btn"></small></button>
+      <button type="button" data-proxy="tts-toggle-btn"><span>🔊 Voz do Atom</span><small data-state-for="tts-toggle-btn"></small></button>
+      <button type="button" data-proxy="sfx-toggle-btn"><span>🔔 Efeitos sonoros</span><small data-state-for="sfx-toggle-btn"></small></button>
+      <button type="button" data-proxy="focus-toggle-btn"><span>🎯 Painel do Modo Foco</span><small>›</small></button>
+      <button type="button" data-proxy="wardrobe-btn"><span>👕 Vestiário</span><small>›</small></button>
+      <button type="button" data-proxy="theme-menu-btn"><span>🎨 Tema</span><small>›</small></button>
+      <button type="button" data-proxy="toggle-researches-btn"><span>📁 Arquivos</span><small>›</small></button>
+      <button type="button" data-proxy="toggle-settings-btn"><span>⚙ Sistema e modelo</span><small>›</small></button>
+    </div>
 
     <!-- ABAS DO CELULAR: Chat / Foco / Mais, Atom fixo no topo (só aparece no mobile) -->
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Navegação do celular">

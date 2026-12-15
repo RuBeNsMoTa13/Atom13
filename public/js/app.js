@@ -187,6 +187,7 @@ class JarvisApp {
     }
     document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
     this.initMobileTabs();
+    this.initMobileMenu();
     // iPhone/Android: sair do navegador suspende a página e a captura de tela
     // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
     // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
@@ -830,6 +831,37 @@ class JarvisApp {
           b.classList.toggle('is-active', b === btn));
         window.scrollTo(0, 0);
       });
+    });
+  }
+
+  /** Menu ⋯ do celular: extras fora da tela, sem perder função. */
+  initMobileMenu() {
+    const btn = document.getElementById('mobile-menu-btn');
+    const sheet = document.getElementById('mobile-menu-sheet');
+    if (!btn || !sheet) return;
+    const refreshStates = () => {
+      sheet.querySelectorAll('[data-state-for]').forEach((el) => {
+        const target = document.getElementById(el.getAttribute('data-state-for'));
+        const on = target && (target.classList.contains('active') ||
+          /ATIVAD|CONECTADA|LIVE/i.test(target.textContent || ''));
+        el.textContent = on ? 'ativado' : 'desligado';
+      });
+    };
+    btn.addEventListener('click', () => {
+      refreshStates();
+      sheet.classList.toggle('hidden');
+    });
+    sheet.querySelectorAll('[data-proxy]').forEach((item) => {
+      item.addEventListener('click', () => {
+        sheet.classList.add('hidden');
+        document.getElementById(item.getAttribute('data-proxy'))?.click();
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!sheet.classList.contains('hidden') &&
+          !sheet.contains(e.target) && e.target !== btn) {
+        sheet.classList.add('hidden');
+      }
     });
   }
 
