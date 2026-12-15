@@ -1366,3 +1366,25 @@
   /* Câmera: compactos, mas ainda tocáveis (não são os principais) */
   .focus-pip-btn { min-height: 40px; padding: 8px 11px; font-size: 12px; }
 }
+
+/* Celular: consolida a divisão (vence alturas antigas do layout empilhado) */
+@media (max-width: 760px) {
+  .hud-container { height: 100dvh !important; min-height: 0 !important; display: flex; flex-direction: column; }
+  .hud-header { flex: 0 0 auto; }
+  .hud-cockpit {
+    flex: 1 1 auto !important; min-height: 0 !important;
+    height: auto !important; overflow: hidden !important;
+    display: flex !important; flex-direction: column !important;
+  }
+  .hud-centerstage {
+    flex: 0 0 auto !important; height: auto !important;
+    max-height: 36dvh !important; min-height: 0 !important;
+  }
+  .hud-chat-panel, .hud-telemetry-panel {
+    flex: 1 1 auto !important; min-height: 0 !important;
+    height: auto !important; max-height: none !important;
+  }
+  .hud-telemetry-panel { overflow-y: auto !important; }
+  .hud-chat-panel { overflow: hidden !important; }
+  .mobile-tabbar { flex: 0 0 auto; }
+}
