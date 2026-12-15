@@ -5,6 +5,7 @@ import {
   extractHeadPose,
   extractBlinkScore,
   evaluateVisionSample,
+  computeAttentionBounds,
 } from '../public/js/focus-vision.js';
 
 import {
@@ -258,3 +259,128 @@ test('buildFocusMarkdownReport gera relatório Markdown com métricas e tabela d
   assert.match(md, /Fora dos monitores/);
   assert.match(md, /Ausente da mesa/);
 });
+
+test('extractHeadPose segue convenção espelho (esquerda < 0, direita > 0) e mirrorYaw inverte eixo', () => {
+  // Matriz rotacionada com r02 > 0 (sem espelho seria positivo -> com espelho fica yaw < 0 = esquerda)
+  const sin30 = 0.5;
+  const cos30 = Math.sqrt(3) / 2;
+  const matTurnLeftMirror = [
+    cos30, 0, -sin30, 0,
+    0, 1, 0, 0,
+    sin30, 0, cos30, 0,
+    0, 0, -50, 1,
+  ];
+  const poseM = extractHeadPose({ facialTransformationMatrixes: [{ data: matTurnLeftMirror }] });
+  assert.equal(poseM.source, 'matrix');
+  assert.ok(poseM.yaw < -25);
+
+  // Landmarks: rightCheek.z < leftCheek.z -> usuário virou para a direita -> yaw > 0
+  const lm = new Array(468).fill(null).map(() => ({ x: 0.5, y: 0.5, z: 0 }));
+  lm[1] = { x: 0.5, y: 0.5, z: -0.05 };
+  lm[234] = { x: 0.3, y: 0.5, z: 0.1 };
+  lm[454] = { x: 0.7, y: 0.5, z: -0.1 };
+  lm[10] = { x: 0.5, y: 0.2, z: 0 };
+  lm[152] = { x: 0.5, y: 0.8, z: 0 };
+  const poseL = extractHeadPose({ faceLandmarks: [lm] });
+  assert.equal(poseL.source, 'landmarks');
+  assert.ok(poseL.yaw > 20);
+
+  // mirrorYaw: true inverte direção horizontal
+  const cfgMirror = {
+    ...DEFAULT_FOCUS_CONFIG,
+    dualMonitor: false,
+    mirrorYaw: true,
+    calibration: { yaw1: 0, yaw2: null, pitch1: 0 },
+  };
+  const tracker = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
+  const ev = evaluateVisionSample({ facePresent: true, yaw: 30, pitch: 0, blink: 0 }, cfgMirror, tracker, 200);
+  assert.equal(ev.status, 'issue');
+  assert.equal(ev.reason, 'looking_away');
+  assert.ok(ev.yaw < -22);
+  assert.equal(ev.label, 'Olhando muito à esquerda');
+});
+
+test('computeAttentionBounds calcula limites 2D (altura entre monitores, topo, caderno e baseline de olhos)', () => {
+  const bounds = computeAttentionBounds({
+    dualMonitor: true,
+    calibration: {
+      yaw1: 0,
+      pitch1: -2,
+      yaw2: 32,
+      pitch2: 6,
+      pitchTop: 20,
+      pitchNotebook: -38,
+      blinkBaseline: 0.28,
+    },
+  });
+
+  assert.equal(bounds.yawMin, -16);
+  assert.equal(bounds.yawMax, 48);
+  assert.equal(bounds.pitchMin, -20); // min(-2, 6) - 18
+  assert.equal(bounds.pitchMax, 30); // max(20 + 10, 6 + 14)
+  assert.equal(bounds.notebookMinPitch, -52); // min(-28, -38 - 14)
+  assert.ok(Math.abs(bounds.blinkThresholdNormal - 0.66) < 1e-6);
+  assert.ok(Math.abs(bounds.blinkThresholdNotebook - 0.83) < 1e-6);
+});
+
+test('Detecta looking_up acima de pitchMax e respeita zona calibrada do caderno', () => {
+  const cfg = {
+    ...DEFAULT_FOCUS_CONFIG,
+    studyMode: 'caderno',
+    dualMonitor: false,
+    calibration: {
+      yaw1: 0,
+      pitch1: 0,
+      pitchTop: 15, // pitchMax = 25
+      pitchNotebook: -35, // notebookMinPitch = -49
+      blinkBaseline: 0.12,
+    },
+  };
+
+  let tr = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
+  const up = evaluateVisionSample({ facePresent: true, yaw: 0, pitch: 32, blink: 0.1 }, cfg, tr, 200);
+  assert.equal(up.status, 'issue');
+  assert.equal(up.reason, 'looking_up');
+
+  tr = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
+  const inNotebook = evaluateVisionSample({ facePresent: true, yaw: 0, pitch: -40, blink: 0.2 }, cfg, tr, 200);
+  assert.equal(inNotebook.status, 'focused');
+  assert.equal(inNotebook.inNotebookZone, true);
+  assert.equal(inNotebook.label, 'Anotando no caderno');
+
+  tr = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
+  const tooLow = evaluateVisionSample({ facePresent: true, yaw: 0, pitch: -55, blink: 0.2 }, cfg, tr, 200);
+  assert.equal(tooLow.status, 'issue');
+  assert.equal(tooLow.reason, 'looking_down');
+});
+
+test('FocusEngine calibra monitor 1/2, caderno, topo e reseta todos os campos', () => {
+  const engine = new FocusEngine(DEFAULT_FOCUS_CONFIG);
+
+  engine.calibrateMonitor(1, { yaw: -2.4, pitch: 1.2, blink: 0.22 });
+  engine.calibrateMonitor(2, { yaw: -33.6, pitch: 4.8 });
+  engine.calibrateNotebook({ pitch: -36.5 });
+  engine.calibrateTop({ pitch: 19.3 });
+
+  const cal = engine.config.calibration;
+  assert.equal(cal.yaw1, -2.4);
+  assert.equal(cal.pitch1, 1.2);
+  assert.equal(cal.yaw2, -33.6);
+  assert.equal(cal.pitch2, 4.8);
+  assert.equal(cal.pitchNotebook, -36.5);
+  assert.equal(cal.pitchTop, 19.3);
+  assert.equal(cal.blinkBaseline, 0.22);
+
+  const reset = engine.resetCalibration();
+  assert.deepEqual(reset, {
+    yaw1: null,
+    pitch1: null,
+    yaw2: null,
+    pitch2: null,
+    pitchTop: null,
+    pitchNotebook: null,
+    blinkBaseline: null,
+    pitch: null,
+  });
+});
+

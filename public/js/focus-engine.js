@@ -25,9 +25,18 @@ export const DEFAULT_FOCUS_CONFIG = {
   soundAlerts: true,
   browserNotifications: true,
   showPreview: false,
+  showLandmarks: false,
+  mirrorYaw: false,
+  pipLarge: false,
+  pipPos: null,
   calibration: {
     yaw1: null,
+    pitch1: null,
     yaw2: null,
+    pitch2: null,
+    pitchTop: null,
+    pitchNotebook: null,
+    blinkBaseline: null,
     pitch: null,
   },
   distractingKeywords:
@@ -42,7 +51,16 @@ export function mergeFocusConfig(base, override) {
     ...base,
     ...src,
     calibration: {
-      ...(base.calibration || { yaw1: null, yaw2: null, pitch: null }),
+      ...(base.calibration || {
+        yaw1: null,
+        pitch1: null,
+        yaw2: null,
+        pitch2: null,
+        pitchTop: null,
+        pitchNotebook: null,
+        blinkBaseline: null,
+        pitch: null,
+      }),
       ...(src.calibration || {}),
     },
   };
@@ -111,6 +129,11 @@ export function pickAlertPhrase(reason, context = {}, seedIndex = 0) {
       'Você está olhando para baixo no modo Somente PC. Se pegou o caderno, ative o modo PC mais Caderno.',
       'Notei que você olhou para baixo. Se estiver anotando no caderno, troque para o modo Caderno; senão, foco na tela!',
       'Cuidado para não se distrair olhando para baixo. Se estiver usando caderno físico, ative o modo PC mais Caderno.',
+    ],
+    looking_up: [
+      'Ei, você está olhando para cima longe das telas. Bora voltar para o foco?',
+      'Atenção! Seu olhar subiu acima da área dos monitores faz alguns segundos.',
+      'Opa, foco nas telas de estudo! Se a sua tela for mais alta, calibre o limite de cima.',
     ],
     absent: [
       'Não estou te vendo na mesa. Se for pausa rápida tudo bem, senão bora voltar a estudar!',
@@ -358,23 +381,59 @@ export class FocusEngine {
   }
 
   calibrateMonitor(monitorNum, pose) {
-    if (!pose) return;
+    if (!pose) return null;
     const yaw = Number(pose.yaw) || 0;
     const pitch = Number(pose.pitch) || 0;
     const cal = { ...this.config.calibration };
     if (monitorNum === 1) {
       cal.yaw1 = Math.round(yaw * 10) / 10;
-      cal.pitch = Math.round(pitch * 10) / 10;
+      cal.pitch1 = Math.round(pitch * 10) / 10;
+      cal.pitch = cal.pitch1;
+      if (pose.blink != null && Number.isFinite(Number(pose.blink)) && Number(pose.blink) < 0.5) {
+        cal.blinkBaseline = Math.round(Number(pose.blink) * 100) / 100;
+      }
     } else if (monitorNum === 2) {
       cal.yaw2 = Math.round(yaw * 10) / 10;
-      if (cal.pitch == null) cal.pitch = Math.round(pitch * 10) / 10;
+      cal.pitch2 = Math.round(pitch * 10) / 10;
+      if (cal.pitch == null) cal.pitch = cal.pitch2;
     }
     this.updateConfig({ calibration: cal });
     return cal;
   }
 
+  calibrateNotebook(pose) {
+    if (!pose) return null;
+    const pitch = Number(pose.pitch) || 0;
+    const cal = {
+      ...this.config.calibration,
+      pitchNotebook: Math.round(pitch * 10) / 10,
+    };
+    this.updateConfig({ calibration: cal });
+    return cal;
+  }
+
+  calibrateTop(pose) {
+    if (!pose) return null;
+    const pitch = Number(pose.pitch) || 0;
+    const cal = {
+      ...this.config.calibration,
+      pitchTop: Math.round(pitch * 10) / 10,
+    };
+    this.updateConfig({ calibration: cal });
+    return cal;
+  }
+
   resetCalibration() {
-    const cal = { yaw1: null, yaw2: null, pitch: null };
+    const cal = {
+      yaw1: null,
+      pitch1: null,
+      yaw2: null,
+      pitch2: null,
+      pitchTop: null,
+      pitchNotebook: null,
+      blinkBaseline: null,
+      pitch: null,
+    };
     this.updateConfig({ calibration: cal });
     return cal;
   }

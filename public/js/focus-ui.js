@@ -1,9 +1,14 @@
 /**
  * CONTROLADOR DE INTERFACE DO MODO FOCO & ATENÇÃO
- * Integra FocusEngine, FocusVision, Audio, AtomCharacter, Card Lateral e Gaveta.
+ * Integra FocusEngine, FocusVision, PiP arrastável da webcam, Mapa 2D, Landmarks e Calibração Guiada.
  */
 
-import { FocusVision, computeYawBounds } from './focus-vision.js';
+import {
+  FocusVision,
+  computeAttentionBounds,
+  drawFaceLandmarks,
+  evaluateVisionSample,
+} from './focus-vision.js';
 import {
   FocusEngine,
   FocusStorage,
@@ -26,18 +31,38 @@ function formatClock(ms) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function formatDirectionLabel(yaw, pitch) {
+  const y = Number(yaw) || 0;
+  const p = Number(pitch) || 0;
+  const horiz = Math.abs(y) < 5
+    ? 'Centro'
+    : (y < 0 ? `Esquerda ${Math.round(-y)}°` : `Direita ${Math.round(y)}°`);
+  let vert = '';
+  if (p > 10) vert = ` · Cima ${Math.round(p)}°`;
+  else if (p < -12) vert = ` · Baixo ${Math.round(-p)}°`;
+  return `${horiz}${vert}`;
+}
+
 export class FocusController {
   constructor(app) {
     this.app = app;
     this.config = FocusStorage.loadConfig();
     this.vision = new FocusVision();
     this.ticker = null;
+    this.previewTicker = null;
+    this.previewTracker = { emaYaw: null, emaPitch: null, emaBlink: null, eyesClosedMs: 0 };
     this.lastSession = null;
     this.lastVisionSample = null;
     this.lastWindowInfo = null;
     this.lastWindowPollAt = 0;
     this.windowPollInFlight = false;
     this.savingReport = false;
+
+    this.calState = null; // { target, timer, step, samples, restorePreview }
 
     this.engine = new FocusEngine(this.config, {
       onStateChange: (snap) => {
@@ -110,9 +135,10 @@ export class FocusController {
 
     this.bindDOM();
     this.bindEvents();
+    this.setupPipDrag();
     this.syncControlsFromConfig();
     this.renderHistory();
-    this.updateYawMeter(0);
+    this.updateAttentionRadar(0, 0, 'focused', false);
     this.renderSnapshot(this.engine.getSnapshot());
   }
 
@@ -154,17 +180,42 @@ export class FocusController {
     this.modeButtons = Array.from(document.querySelectorAll('#focus-mode-seg [data-study-mode]'));
     this.monitorButtons = Array.from(document.querySelectorAll('#focus-monitors-seg [data-dual-monitor]'));
 
-    // Visão / calibração
+    // PiP flutuante da webcam
+    this.pipEl = document.getElementById('focus-pip');
+    this.pipHead = document.getElementById('focus-pip-head');
+    this.pipDot = document.getElementById('focus-pip-dot');
+    this.pipLandmarksBtn = document.getElementById('focus-pip-landmarks-btn');
+    this.pipSizeBtn = document.getElementById('focus-pip-size-btn');
+    this.pipCloseBtn = document.getElementById('focus-pip-close-btn');
+    this.pipStage = document.getElementById('focus-pip-stage');
+    this.videoEl = document.getElementById('focus-video');
+    this.landmarksCanvas = document.getElementById('focus-landmarks-canvas');
+    this.pipStatus = document.getElementById('focus-pip-status');
+    this.poseReadout = document.getElementById('focus-pose-readout');
+
+    // Visão / Mapa 2D / Calibração
     this.useWebcamEl = document.getElementById('focus-use-webcam');
     this.showPreviewEl = document.getElementById('focus-show-preview');
-    this.previewWrap = document.getElementById('focus-preview-wrap');
-    this.videoEl = document.getElementById('focus-video');
-    this.poseReadout = document.getElementById('focus-pose-readout');
-    this.yawZone = document.getElementById('focus-yaw-zone');
-    this.yawMarker = document.getElementById('focus-yaw-marker');
+    this.showLandmarksEl = document.getElementById('focus-show-landmarks');
+    this.mirrorYawEl = document.getElementById('focus-mirror-yaw');
+
+    this.radarScreenZone = document.getElementById('focus-radar-screen-zone');
+    this.radarNotebookZone = document.getElementById('focus-radar-notebook-zone');
+    this.pinM1 = document.getElementById('focus-pin-m1');
+    this.pinM2 = document.getElementById('focus-pin-m2');
+    this.pinCad = document.getElementById('focus-pin-cad');
+    this.pinTop = document.getElementById('focus-pin-top');
+    this.radarDot = document.getElementById('focus-radar-dot');
+    this.directionReadout = document.getElementById('focus-direction-readout');
     this.calSummary = document.getElementById('focus-cal-summary');
+
+    this.calGuideEl = document.getElementById('focus-cal-guide');
+    this.calGuideText = document.getElementById('focus-cal-guide-text');
+    this.calCancelBtn = document.getElementById('focus-cal-cancel-btn');
     this.calMon1Btn = document.getElementById('focus-cal-mon1-btn');
     this.calMon2Btn = document.getElementById('focus-cal-mon2-btn');
+    this.calNotebookBtn = document.getElementById('focus-cal-notebook-btn');
+    this.calTopBtn = document.getElementById('focus-cal-top-btn');
     this.calResetBtn = document.getElementById('focus-cal-reset-btn');
 
     // Janela ativa (Windows local)
@@ -215,26 +266,40 @@ export class FocusController {
       btn.addEventListener('click', () => this.setDualMonitor(btn.dataset.dualMonitor === '1'));
     });
 
-    // Checkboxes e inputs
+    // Webcam, PiP flutuante, Landmarks e Inverter eixo
     this.useWebcamEl?.addEventListener('change', async () => {
       this.updateConfig({ useWebcam: this.useWebcamEl.checked });
-      if (this.engine.phase !== 'IDLE') {
-        if (this.config.useWebcam) {
-          await this.startWebcamSensor();
-        } else {
-          this.vision.stop();
-          this.lastVisionSample = null;
-          this.updatePreviewVisibility();
-        }
+      if (!this.config.useWebcam) {
+        this.cancelCalibration();
+        this.stopPreviewTicker();
+        this.vision.stop();
+        this.lastVisionSample = null;
+        this.clearLandmarksCanvas();
+        this.updatePreviewVisibility();
+      } else if (this.engine.phase !== 'IDLE' || this.config.showPreview) {
+        await this.startWebcamSensor();
+        if (this.engine.phase === 'IDLE') this.ensurePreviewTicker();
       }
     });
 
-    this.showPreviewEl?.addEventListener('change', async () => {
-      this.updateConfig({ showPreview: this.showPreviewEl.checked });
-      this.updatePreviewVisibility();
-      if (this.config.showPreview && this.config.useWebcam && !this.vision.isRunning()) {
-        await this.startWebcamSensor();
-      }
+    this.showPreviewEl?.addEventListener('change', () => this.setPreviewVisible(this.showPreviewEl.checked));
+
+    this.showLandmarksEl?.addEventListener('change', () => this.setShowLandmarks(this.showLandmarksEl.checked));
+    this.pipLandmarksBtn?.addEventListener('click', () => this.setShowLandmarks(!this.config.showLandmarks));
+
+    this.pipSizeBtn?.addEventListener('click', () => {
+      this.updateConfig({ pipLarge: !this.config.pipLarge });
+      this.applyPipAppearance();
+    });
+
+    this.pipCloseBtn?.addEventListener('click', () => {
+      this.cancelCalibration();
+      this.setPreviewVisible(false);
+    });
+
+    this.mirrorYawEl?.addEventListener('change', () => {
+      this.updateConfig({ mirrorYaw: this.mirrorYawEl.checked });
+      this.refreshRadarFromLastSample();
     });
 
     this.useWindowEl?.addEventListener('change', () => {
@@ -279,16 +344,20 @@ export class FocusController {
       }
     });
 
-    // Calibração
-    this.calMon1Btn?.addEventListener('click', () => this.handleCalibrate(1));
-    this.calMon2Btn?.addEventListener('click', () => this.handleCalibrate(2));
+    // Calibração guiada
+    this.calMon1Btn?.addEventListener('click', () => this.startGuidedCalibration('mon1'));
+    this.calMon2Btn?.addEventListener('click', () => this.startGuidedCalibration('mon2'));
+    this.calNotebookBtn?.addEventListener('click', () => this.startGuidedCalibration('notebook'));
+    this.calTopBtn?.addEventListener('click', () => this.startGuidedCalibration('top'));
+    this.calCancelBtn?.addEventListener('click', () => this.cancelCalibration());
     this.calResetBtn?.addEventListener('click', () => {
+      this.cancelCalibration();
       const cal = this.engine.resetCalibration();
       this.config = this.engine.config;
       FocusStorage.saveConfig(this.config);
       this.updateCalibrationSummary(cal);
-      this.updateYawMeter(this.lastVisionSample ? this.lastVisionSample.yaw : 0);
-      this.app.logTerminal('[FOCO]: Calibração dos monitores resetada para o padrão.', 'sys');
+      this.refreshRadarFromLastSample();
+      this.app.logTerminal('[FOCO]: Calibração dos monitores e limites resetada para o padrão.', 'sys');
     });
 
     // Liberar janela ativa atual
@@ -314,6 +383,110 @@ export class FocusController {
       FocusStorage.clearHistory();
       this.renderHistory();
     });
+
+    window.addEventListener('resize', () => this.clampPipPosition());
+  }
+
+  setupPipDrag() {
+    if (!this.pipEl || !this.pipHead) return;
+    let drag = null;
+
+    this.pipHead.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest('button')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      const rect = this.pipEl.getBoundingClientRect();
+      drag = {
+        pointerId: e.pointerId,
+        offsetX: e.clientX - rect.left,
+        offsetY: e.clientY - rect.top,
+      };
+      try { this.pipHead.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+
+    this.pipHead.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const w = this.pipEl.offsetWidth || 268;
+      const h = this.pipEl.offsetHeight || 200;
+      const maxX = Math.max(8, window.innerWidth - w - 8);
+      const maxY = Math.max(8, window.innerHeight - h - 8);
+      const left = clamp(Math.round(e.clientX - drag.offsetX), 8, maxX);
+      const top = clamp(Math.round(e.clientY - drag.offsetY), 8, maxY);
+      this.pipEl.style.left = `${left}px`;
+      this.pipEl.style.top = `${top}px`;
+      this.pipEl.style.right = 'auto';
+      this.pipEl.style.bottom = 'auto';
+    });
+
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      drag = null;
+      const rect = this.pipEl.getBoundingClientRect();
+      if (this.pipEl.style.left && this.pipEl.style.top) {
+        this.updateConfig({ pipPos: { left: Math.round(rect.left), top: Math.round(rect.top) } });
+      }
+    };
+    this.pipHead.addEventListener('pointerup', endDrag);
+    this.pipHead.addEventListener('pointercancel', endDrag);
+  }
+
+  clampPipPosition() {
+    if (!this.pipEl || this.pipEl.classList.contains('hidden')) return;
+    const pos = this.config.pipPos;
+    if (!pos || pos.left == null || pos.top == null) return;
+    const w = this.pipEl.offsetWidth || 268;
+    const h = this.pipEl.offsetHeight || 200;
+    const maxX = Math.max(8, window.innerWidth - w - 8);
+    const maxY = Math.max(8, window.innerHeight - h - 8);
+    this.pipEl.style.left = `${clamp(pos.left, 8, maxX)}px`;
+    this.pipEl.style.top = `${clamp(pos.top, 8, maxY)}px`;
+    this.pipEl.style.right = 'auto';
+    this.pipEl.style.bottom = 'auto';
+  }
+
+  applyPipAppearance() {
+    if (!this.pipEl) return;
+    this.pipEl.classList.toggle('is-large', !!this.config.pipLarge);
+    if (this.pipSizeBtn) this.pipSizeBtn.textContent = this.config.pipLarge ? '−' : '+';
+    if (this.pipLandmarksBtn) this.pipLandmarksBtn.classList.toggle('active', !!this.config.showLandmarks);
+    this.clampPipPosition();
+  }
+
+  async setPreviewVisible(visible) {
+    const show = !!visible;
+    this.updateConfig({ showPreview: show });
+    if (this.showPreviewEl) this.showPreviewEl.checked = show;
+    this.updatePreviewVisibility();
+
+    if (show && this.config.useWebcam) {
+      if (!this.vision.isRunning()) {
+        await this.startWebcamSensor();
+      }
+      if (this.engine.phase === 'IDLE' && this.vision.isRunning()) {
+        this.ensurePreviewTicker();
+      }
+    } else if (!show && this.engine.phase === 'IDLE') {
+      this.stopPreviewTicker();
+      this.vision.stop();
+      this.lastVisionSample = null;
+      this.clearLandmarksCanvas();
+    }
+  }
+
+  setShowLandmarks(enabled) {
+    const on = !!enabled;
+    this.updateConfig({ showLandmarks: on });
+    if (this.showLandmarksEl) this.showLandmarksEl.checked = on;
+    if (this.pipLandmarksBtn) this.pipLandmarksBtn.classList.toggle('active', on);
+    if (!on) {
+      this.clearLandmarksCanvas();
+    } else if (this.lastVisionSample) {
+      const snap = this.engine.getSnapshot();
+      const statusKey = snap.phase === 'RUNNING' && snap.attentionState !== 'focused'
+        ? 'issue'
+        : (snap.lastVision && snap.lastVision.inNotebookZone ? 'notebook' : 'focused');
+      this.renderLandmarksOverlay(this.lastVisionSample, statusKey);
+    }
   }
 
   updateConfig(patch) {
@@ -326,6 +499,7 @@ export class FocusController {
     const cleanMode = mode === 'pc' ? 'pc' : 'caderno';
     this.updateConfig({ studyMode: cleanMode });
     this.syncControlsFromConfig();
+    this.refreshRadarFromLastSample();
     this.app.logTerminal(
       `[FOCO]: Modo alterado para ${cleanMode === 'caderno' ? 'PC + Caderno' : 'Somente PC'}.`,
       'sys'
@@ -335,7 +509,7 @@ export class FocusController {
   setDualMonitor(dual) {
     this.updateConfig({ dualMonitor: !!dual });
     this.syncControlsFromConfig();
-    this.updateYawMeter(this.lastVisionSample ? this.lastVisionSample.yaw : 0);
+    this.refreshRadarFromLastSample();
   }
 
   syncControlsFromConfig() {
@@ -352,6 +526,8 @@ export class FocusController {
 
     if (this.useWebcamEl) this.useWebcamEl.checked = !!c.useWebcam;
     if (this.showPreviewEl) this.showPreviewEl.checked = !!c.showPreview;
+    if (this.showLandmarksEl) this.showLandmarksEl.checked = !!c.showLandmarks;
+    if (this.mirrorYawEl) this.mirrorYawEl.checked = !!c.mirrorYaw;
     if (this.useWindowEl) this.useWindowEl.checked = !!c.useWindowMonitor;
     if (this.distractingKeywordsEl) this.distractingKeywordsEl.value = c.distractingKeywords || '';
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
@@ -365,45 +541,172 @@ export class FocusController {
     if (this.soundAlertsEl) this.soundAlertsEl.checked = !!c.soundAlerts;
     if (this.browserNotifEl) this.browserNotifEl.checked = !!c.browserNotifications;
 
+    this.applyPipAppearance();
     this.updatePreviewVisibility();
     this.updateCalibrationSummary(c.calibration);
   }
 
   updatePreviewVisibility() {
-    if (!this.previewWrap) return;
-    const show = !!this.config.showPreview && (this.vision.isRunning() || this.engine.phase !== 'IDLE');
-    this.previewWrap.classList.toggle('hidden', !show);
+    if (!this.pipEl) return;
+    const activeCal = !!this.calState;
+    const show = (!!this.config.showPreview || activeCal) && !!this.config.useWebcam && (this.vision.isRunning() || this.engine.phase !== 'IDLE' || activeCal);
+    this.pipEl.classList.toggle('hidden', !show);
+    if (show) this.clampPipPosition();
   }
 
   updateCalibrationSummary(cal = {}) {
-    if (!this.calSummary) return;
+    const c = cal || {};
     const fmtDeg = (d) => (Math.round(d) > 0 ? `+${Math.round(d)}°` : `${Math.round(d)}°`);
-    const { yawMin, yawMax } = computeYawBounds(this.config);
-    const has1 = cal && cal.yaw1 != null;
-    const has2 = cal && cal.yaw2 != null && this.config.dualMonitor;
+    const bounds = computeAttentionBounds(this.config);
+
+    // Estado visual dos botões já calibrados
+    this.calMon1Btn?.classList.toggle('is-calibrated', c.yaw1 != null);
+    this.calMon2Btn?.classList.toggle('is-calibrated', c.yaw2 != null);
+    this.calNotebookBtn?.classList.toggle('is-calibrated', c.pitchNotebook != null);
+    this.calTopBtn?.classList.toggle('is-calibrated', c.pitchTop != null);
+
+    if (this.calMon2Btn) {
+      if (c.yaw2 != null && c.yaw1 != null) {
+        const side = c.yaw2 < c.yaw1 ? 'Esq' : 'Dir';
+        this.calMon2Btn.textContent = `2. Outro Monitor (${side})`;
+      } else {
+        this.calMon2Btn.textContent = '2. Outro Monitor';
+      }
+    }
+
+    if (!this.calSummary) return;
+    const has1 = c.yaw1 != null;
+    const has2 = c.yaw2 != null && this.config.dualMonitor;
+    let monInfo;
     if (has1 && has2) {
-      this.calSummary.textContent = `Calibrado (${fmtDeg(yawMin)} a ${fmtDeg(yawMax)})`;
+      const sideLabel = c.yaw2 < c.yaw1 ? '2º monitor à esquerda' : '2º monitor à direita';
+      monInfo = `Calibrado (${sideLabel}: Esq ${fmtDeg(bounds.yawMin)} ↔ Dir ${fmtDeg(bounds.yawMax)})`;
     } else if (has1) {
-      this.calSummary.textContent = `Mon 1 calibrado (${fmtDeg(yawMin)} a ${fmtDeg(yawMax)})`;
+      monInfo = `Tela Principal calibrada (Esq ${fmtDeg(bounds.yawMin)} ↔ Dir ${fmtDeg(bounds.yawMax)})`;
     } else {
-      this.calSummary.textContent = this.config.dualMonitor
-        ? 'Padrão 2 monitores (-38° a +38°)'
-        : 'Padrão 1 monitor (-22° a +22°)';
+      monInfo = this.config.dualMonitor
+        ? 'Padrão 2 monitores (Esq -38° ↔ Dir +38°)'
+        : 'Padrão 1 monitor (Esq -22° ↔ Dir +22°)';
+    }
+
+    const extras = [];
+    if (c.pitchNotebook != null) extras.push(`Caderno ${fmtDeg(c.pitchNotebook)}`);
+    if (c.pitchTop != null) extras.push(`Topo ${fmtDeg(c.pitchTop)}`);
+    this.calSummary.textContent = extras.length ? `${monInfo} · ${extras.join(' · ')}` : monInfo;
+  }
+
+  updateAttentionRadar(yaw = 0, pitch = 0, statusKey = 'focused', facePresent = true) {
+    const mapX = (deg) => clamp(((deg + 70) / 140) * 100, 0, 100);
+    const mapY = (deg) => clamp(((55 - deg) / 120) * 100, 0, 100);
+    const bounds = computeAttentionBounds(this.config);
+    const cal = this.config.calibration || {};
+
+    const leftX = mapX(bounds.yawMin);
+    const rightX = mapX(bounds.yawMax);
+    const topY = mapY(bounds.pitchMax);
+    const bottomScreenY = mapY(bounds.pitchMin);
+    const bottomNotebookY = mapY(bounds.notebookMinPitch);
+
+    if (this.radarScreenZone) {
+      this.radarScreenZone.style.left = `${leftX.toFixed(1)}%`;
+      this.radarScreenZone.style.width = `${Math.max(4, rightX - leftX).toFixed(1)}%`;
+      this.radarScreenZone.style.top = `${topY.toFixed(1)}%`;
+      this.radarScreenZone.style.height = `${Math.max(6, bottomScreenY - topY).toFixed(1)}%`;
+    }
+
+    if (this.radarNotebookZone) {
+      const isCaderno = this.config.studyMode === 'caderno';
+      this.radarNotebookZone.classList.toggle('hidden', !isCaderno);
+      if (isCaderno) {
+        this.radarNotebookZone.style.left = `${leftX.toFixed(1)}%`;
+        this.radarNotebookZone.style.width = `${Math.max(4, rightX - leftX).toFixed(1)}%`;
+        this.radarNotebookZone.style.top = `${bottomScreenY.toFixed(1)}%`;
+        this.radarNotebookZone.style.height = `${Math.max(8, bottomNotebookY - bottomScreenY).toFixed(1)}%`;
+      }
+    }
+
+    // Pins calibrados
+    const setPin = (el, visible, xDeg, yDeg) => {
+      if (!el) return;
+      el.classList.toggle('hidden', !visible);
+      if (visible) {
+        el.style.left = `${mapX(xDeg).toFixed(1)}%`;
+        el.style.top = `${mapY(yDeg).toFixed(1)}%`;
+      }
+    };
+    setPin(this.pinM1, cal.yaw1 != null, cal.yaw1 ?? 0, cal.pitch1 ?? cal.pitch ?? 0);
+    setPin(this.pinM2, this.config.dualMonitor && cal.yaw2 != null, cal.yaw2 ?? 0, cal.pitch2 ?? cal.pitch ?? 0);
+    setPin(this.pinCad, this.config.studyMode === 'caderno' && cal.pitchNotebook != null, cal.yaw1 ?? 0, cal.pitchNotebook ?? -30);
+    setPin(this.pinTop, cal.pitchTop != null, cal.yaw1 ?? 0, cal.pitchTop ?? 18);
+
+    if (this.radarDot) {
+      this.radarDot.style.left = `${mapX(yaw).toFixed(1)}%`;
+      this.radarDot.style.top = `${mapY(pitch).toFixed(1)}%`;
+      this.radarDot.classList.remove('is-notebook', 'is-alert');
+      if (statusKey === 'issue' || !facePresent) this.radarDot.classList.add('is-alert');
+      else if (statusKey === 'notebook') this.radarDot.classList.add('is-notebook');
+      this.radarDot.style.opacity = facePresent ? '1' : '0.45';
+    }
+
+    if (this.directionReadout) {
+      this.directionReadout.textContent = facePresent
+        ? `Olhando: ${formatDirectionLabel(yaw, pitch)}`
+        : 'Rosto não detectado';
     }
   }
 
-  updateYawMeter(currentYaw = 0) {
-    const { yawMin, yawMax } = computeYawBounds(this.config);
-    const mapPct = (deg) => Math.max(0, Math.min(100, ((deg + 75) / 150) * 100));
-    if (this.yawZone) {
-      const leftPct = mapPct(yawMin);
-      const rightPct = mapPct(yawMax);
-      this.yawZone.style.left = `${leftPct.toFixed(1)}%`;
-      this.yawZone.style.width = `${Math.max(4, rightPct - leftPct).toFixed(1)}%`;
+  getNormalizedPose(sample) {
+    if (!sample) return null;
+    const yaw = this.config.mirrorYaw ? -(Number(sample.yaw) || 0) : (Number(sample.yaw) || 0);
+    return {
+      ...sample,
+      yaw,
+      pitch: Number(sample.pitch) || 0,
+      blink: Number(sample.blink) || 0,
+    };
+  }
+
+  refreshRadarFromLastSample() {
+    this.updateCalibrationSummary(this.config.calibration);
+    if (this.lastVisionSample && this.lastVisionSample.facePresent) {
+      const norm = this.getNormalizedPose(this.lastVisionSample);
+      this.updateAttentionRadar(norm.yaw, norm.pitch, 'focused', true);
+    } else {
+      this.updateAttentionRadar(0, 0, 'focused', false);
     }
-    if (this.yawMarker) {
-      this.yawMarker.style.left = `${mapPct(currentYaw).toFixed(1)}%`;
+  }
+
+  clearLandmarksCanvas() {
+    if (!this.landmarksCanvas) return;
+    const ctx = this.landmarksCanvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, this.landmarksCanvas.width || 1, this.landmarksCanvas.height || 1);
+  }
+
+  renderLandmarksOverlay(sample, statusKey = 'focused') {
+    if (!this.landmarksCanvas || !this.videoEl) return;
+    if (!this.config.showLandmarks || !sample || !sample.facePresent || !sample.landmarks) {
+      this.clearLandmarksCanvas();
+      return;
     }
+    const vw = this.videoEl.videoWidth;
+    const vh = this.videoEl.videoHeight;
+    if (!vw || !vh) return;
+
+    if (this.landmarksCanvas.width !== vw || this.landmarksCanvas.height !== vh) {
+      this.landmarksCanvas.width = vw;
+      this.landmarksCanvas.height = vh;
+    }
+    if (this.pipStage) {
+      this.pipStage.style.aspectRatio = `${vw} / ${vh}`;
+    }
+
+    const ctx = this.landmarksCanvas.getContext('2d');
+    const norm = this.getNormalizedPose(sample);
+    drawFaceLandmarks(ctx, sample.landmarks, vw, vh, {
+      status: statusKey,
+      yaw: norm ? norm.yaw : 0,
+      pitch: norm ? norm.pitch : 0,
+    });
   }
 
   showVisionError(msg = '') {
@@ -421,6 +724,9 @@ export class FocusController {
     this.showVisionError('');
     try {
       await this.vision.start(this.videoEl);
+      if (this.pipStage && this.videoEl && this.videoEl.videoWidth && this.videoEl.videoHeight) {
+        this.pipStage.style.aspectRatio = `${this.videoEl.videoWidth} / ${this.videoEl.videoHeight}`;
+      }
       this.updatePreviewVisibility();
       return true;
     } catch (err) {
@@ -431,44 +737,202 @@ export class FocusController {
     }
   }
 
-  async handleCalibrate(monitorNum) {
-    this.showVisionError('');
-    if (!this.vision.isRunning()) {
-      const ok = await this.startWebcamSensor();
-      if (!ok) return;
-      // Aguarda um instante para o primeiro frame da câmera ficar disponível
-      await new Promise((r) => setTimeout(r, 450));
-    }
+  ensurePreviewTicker() {
+    if (this.previewTicker || this.engine.phase !== 'IDLE') return;
+    this.previewTicker = createBackgroundTicker(180, (dt) => {
+      if (this.engine.phase !== 'IDLE' || !this.vision.isRunning()) {
+        this.stopPreviewTicker();
+        return;
+      }
+      const sample = this.vision.analyzeFrame();
+      if (!sample) return;
+      this.lastVisionSample = sample;
 
-    let sample = this.vision.analyzeFrame() || this.lastVisionSample;
-    if (!sample || !sample.facePresent) {
-      await new Promise((r) => setTimeout(r, 350));
-      sample = this.vision.analyzeFrame() || this.lastVisionSample;
-    }
+      if (this.calState && sample.facePresent) {
+        this.calState.samples.push(this.getNormalizedPose(sample));
+        if (this.calState.samples.length > 8) this.calState.samples.shift();
+      }
 
-    if (!sample || !sample.facePresent) {
-      this.showVisionError(`Olhe para o Monitor ${monitorNum} com boa iluminação e clique em Calibrar novamente.`);
-      return;
-    }
+      const ev = evaluateVisionSample(sample, this.config, this.previewTracker, dt);
+      const statusKey = ev.status === 'issue' ? 'issue' : (ev.inNotebookZone ? 'notebook' : 'focused');
 
-    const cal = this.engine.calibrateMonitor(monitorNum, sample);
-    this.config = this.engine.config;
-    FocusStorage.saveConfig(this.config);
-    this.updateCalibrationSummary(cal);
-    this.updateYawMeter(sample.yaw);
-    if (this.config.soundAlerts) this.app.audio.playFocusChimeSFX();
-    this.app.logTerminal(
-      `[FOCO]: Monitor ${monitorNum} calibrado (Yaw ${sample.yaw.toFixed(1)}°, Pitch ${sample.pitch.toFixed(1)}°).`,
-      'sys'
-    );
+      this.updateAttentionRadar(ev.yaw, ev.pitch, statusKey, sample.facePresent);
+      this.renderLandmarksOverlay(sample, statusKey);
+      this.updatePipLiveUi(ev, sample.facePresent, statusKey);
+    });
+  }
 
-    if (this.engine.phase === 'IDLE' && !this.config.showPreview) {
-      this.vision.stop();
-      this.updatePreviewVisibility();
+  stopPreviewTicker() {
+    if (this.previewTicker) {
+      this.previewTicker.stop();
+      this.previewTicker = null;
     }
   }
 
+  updatePipLiveUi(visionEval, facePresent, statusKey) {
+    if (this.pipDot) {
+      this.pipDot.classList.remove('is-focused', 'is-alert');
+      if (statusKey === 'issue' || !facePresent) this.pipDot.classList.add('is-alert');
+      else this.pipDot.classList.add('is-focused');
+    }
+    if (this.pipStatus) {
+      this.pipStatus.classList.remove('is-focused', 'is-notebook', 'is-alert');
+      if (!facePresent) {
+        this.pipStatus.classList.add('is-alert');
+        this.pipStatus.textContent = 'AUSENTE';
+      } else if (statusKey === 'issue') {
+        this.pipStatus.classList.add('is-alert');
+        this.pipStatus.textContent = visionEval.label || 'ATENÇÃO';
+      } else if (statusKey === 'notebook') {
+        this.pipStatus.classList.add('is-notebook');
+        this.pipStatus.textContent = 'CADERNO';
+      } else {
+        this.pipStatus.classList.add('is-focused');
+        this.pipStatus.textContent = 'FOCADO';
+      }
+    }
+    if (this.poseReadout && visionEval) {
+      const blinkPct = Math.round((visionEval.blink || 0) * 100);
+      this.poseReadout.textContent = facePresent
+        ? `${formatDirectionLabel(visionEval.yaw, visionEval.pitch)} · Olhos: ${blinkPct}%`
+        : `Rosto fora da câmera`;
+    }
+  }
+
+  cancelCalibration() {
+    if (!this.calState) return;
+    clearInterval(this.calState.timer);
+    const restorePreview = this.calState.restorePreview;
+    this.calState = null;
+    this.calGuideEl?.classList.add('hidden');
+    if (restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
+      this.stopPreviewTicker();
+      this.vision.stop();
+      this.clearLandmarksCanvas();
+    }
+    this.updatePreviewVisibility();
+  }
+
+  async startGuidedCalibration(target) {
+    if (this.calState && this.calState.target === target) {
+      this.cancelCalibration();
+      return;
+    }
+    this.cancelCalibration();
+    this.showVisionError('');
+
+    const labels = {
+      mon1: 'Olhe para o centro da Tela Principal',
+      mon2: 'Olhe para o centro do Outro Monitor',
+      notebook: 'Olhe para o seu Caderno na mesa',
+      top: 'Olhe para a borda de cima da tela',
+    };
+
+    const hadPreview = !!this.config.showPreview;
+    if (!this.vision.isRunning()) {
+      this.calState = { target, timer: null, step: 3, samples: [], restorePreview: !hadPreview };
+      this.updatePreviewVisibility();
+      const ok = await this.startWebcamSensor();
+      if (!ok) {
+        this.cancelCalibration();
+        return;
+      }
+      if (this.engine.phase === 'IDLE') this.ensurePreviewTicker();
+    } else {
+      this.calState = { target, timer: null, step: 3, samples: [], restorePreview: false };
+      this.updatePreviewVisibility();
+    }
+
+    const promptText = labels[target] || 'Olhe para o alvo';
+    let countdown = 3;
+    const renderGuide = () => {
+      if (this.calGuideEl && this.calGuideText) {
+        this.calGuideEl.classList.remove('hidden');
+        this.calGuideText.textContent = `${promptText}... ${countdown}s`;
+      }
+    };
+    renderGuide();
+
+    this.calState.timer = setInterval(() => {
+      if (!this.calState) return;
+      countdown -= 1;
+      if (countdown > 0) {
+        renderGuide();
+        return;
+      }
+      this.finishGuidedCalibration();
+    }, 800);
+  }
+
+  finishGuidedCalibration() {
+    const state = this.calState;
+    if (!state) return;
+    clearInterval(state.timer);
+
+    let samples = state.samples.slice(-5);
+    if (samples.length === 0) {
+      const fresh = this.vision.analyzeFrame() || this.lastVisionSample;
+      if (fresh && fresh.facePresent) samples = [this.getNormalizedPose(fresh)];
+    }
+
+    this.calState = null;
+    this.calGuideEl?.classList.add('hidden');
+
+    if (samples.length === 0) {
+      this.showVisionError('Rosto não detectado ao finalizar calibração. Garanta boa iluminação e tente novamente.');
+      if (state.restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
+        this.stopPreviewTicker();
+        this.vision.stop();
+        this.clearLandmarksCanvas();
+      }
+      this.updatePreviewVisibility();
+      return;
+    }
+
+    const avg = samples.reduce(
+      (acc, s) => ({
+        yaw: acc.yaw + s.yaw / samples.length,
+        pitch: acc.pitch + s.pitch / samples.length,
+        blink: acc.blink + s.blink / samples.length,
+      }),
+      { yaw: 0, pitch: 0, blink: 0 }
+    );
+
+    let cal;
+    let logDesc = '';
+    if (state.target === 'mon1') {
+      cal = this.engine.calibrateMonitor(1, avg);
+      logDesc = `Tela Principal calibrada (${formatDirectionLabel(avg.yaw, avg.pitch)})`;
+    } else if (state.target === 'mon2') {
+      cal = this.engine.calibrateMonitor(2, avg);
+      const side = cal.yaw1 != null && cal.yaw2 < cal.yaw1 ? 'esquerda' : 'direita';
+      logDesc = `Outro Monitor calibrado à ${side} (${formatDirectionLabel(avg.yaw, avg.pitch)})`;
+    } else if (state.target === 'notebook') {
+      cal = this.engine.calibrateNotebook(avg);
+      logDesc = `Zona do Caderno calibrada (Baixo ${Math.round(-avg.pitch)}°)`;
+    } else if (state.target === 'top') {
+      cal = this.engine.calibrateTop(avg);
+      logDesc = `Limite Superior calibrado (Cima ${Math.round(avg.pitch)}°)`;
+    }
+
+    this.config = this.engine.config;
+    FocusStorage.saveConfig(this.config);
+    this.updateCalibrationSummary(cal);
+    this.updateAttentionRadar(avg.yaw, avg.pitch, 'focused', true);
+    if (this.config.soundAlerts) this.app.audio.playFocusChimeSFX();
+    this.app.logTerminal(`[FOCO]: ${logDesc}.`, 'sys');
+
+    if (state.restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
+      this.stopPreviewTicker();
+      this.vision.stop();
+      this.clearLandmarksCanvas();
+    }
+    this.updatePreviewVisibility();
+  }
+
   async startSession() {
+    this.cancelCalibration();
+    this.stopPreviewTicker();
     this.app.audio.ensureAudioContext();
     if (this.config.browserNotifications && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try { Notification.requestPermission(); } catch (e) {}
@@ -484,9 +948,12 @@ export class FocusController {
     this.engine.start(this.config);
 
     if (this.config.useWebcam) {
-      await this.startWebcamSensor();
+      if (!this.vision.isRunning()) {
+        await this.startWebcamSensor();
+      }
     } else {
       this.vision.stop();
+      this.clearLandmarksCanvas();
     }
     this.updatePreviewVisibility();
 
@@ -516,12 +983,15 @@ export class FocusController {
   }
 
   cleanupRuntime() {
+    this.cancelCalibration();
+    this.stopPreviewTicker();
     if (this.ticker) {
       this.ticker.stop();
       this.ticker = null;
     }
     this.vision.stop();
     this.lastVisionSample = null;
+    this.clearLandmarksCanvas();
     this.updatePreviewVisibility();
   }
 
@@ -544,11 +1014,20 @@ export class FocusController {
       }
     }
 
-    this.engine.step(dt, {
+    const snap = this.engine.step(dt, {
       visionSample: this.lastVisionSample,
       windowInfo: this.lastWindowInfo,
       now,
     });
+
+    if (this.config.useWebcam && this.vision.isRunning() && this.lastVisionSample) {
+      const v = snap.lastVision;
+      const statusKey = snap.attentionState !== 'focused'
+        ? 'issue'
+        : (v && v.inNotebookZone ? 'notebook' : 'focused');
+      this.renderLandmarksOverlay(this.lastVisionSample, statusKey);
+      this.updatePipLiveUi(v, this.lastVisionSample.facePresent, statusKey);
+    }
   }
 
   async pollActiveWindow(now) {
@@ -699,14 +1178,12 @@ export class FocusController {
     if (this.statDistracted) this.statDistracted.textContent = formatDurationMs(snap.distractedMs + snap.absentMs);
     if (this.statStreak) this.statStreak.textContent = `Melhor sequência: ${formatDurationMs(snap.bestStreakMs)}`;
 
-    // Leituras ao vivo de pose & barra de monitores
-    if (snap.lastVision) {
+    // Atualiza Mapa 2D durante sessão rodando
+    if (!isIdle && snap.lastVision) {
       const v = snap.lastVision;
-      if (this.poseReadout) {
-        const blinkPct = Math.round((v.blink || 0) * 100);
-        this.poseReadout.textContent = `Yaw: ${v.yaw.toFixed(1)}° · Pitch: ${v.pitch.toFixed(1)}° · Olhos fechados: ${blinkPct}%`;
-      }
-      this.updateYawMeter(v.yaw);
+      const statusKey = v.status === 'issue' ? 'issue' : (v.inNotebookZone ? 'notebook' : 'focused');
+      const present = !(this.lastVisionSample && !this.lastVisionSample.facePresent);
+      this.updateAttentionRadar(v.yaw, v.pitch, statusKey, present);
     }
 
     // Janela ativa
