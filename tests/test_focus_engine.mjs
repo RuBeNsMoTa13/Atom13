@@ -14,6 +14,7 @@ import {
   FocusEngine,
   classifyWindowTitle,
   buildFocusMarkdownReport,
+  pickAlertPhrase,
 } from '../public/js/focus-engine.js';
 
 test('extractHeadPose suporta matriz column-major, row-major e fallback por landmarks', () => {
@@ -174,8 +175,7 @@ test('Escalonamento Nível 1 -> Voz -> Cooldown e pausa durante intervalo Pomodo
     breakMinutes: 1,
     graceSeconds: 8,
     voiceAlerts: true,
-    voiceAlertAfterSeconds: 18,
-    voiceCooldownSeconds: 55,
+    voiceCooldownSeconds: 30,
   }, {
     onLevel1Alert: (e) => lvl1.push(e),
     onVoiceAlert: (e) => voice.push(e),
@@ -190,29 +190,28 @@ test('Escalonamento Nível 1 -> Voz -> Cooldown e pausa durante intervalo Pomodo
     t = s * 1000;
     engine.step(1000, { visionSample: awaySample, now: t });
   }
+  // Passou da tolerância (8s): conta e já fala, sem tempo separado
   assert.equal(lvl1.length, 1);
-  assert.equal(voice.length, 0);
+  assert.equal(voice.length, 1);
 
-  // Avança até 18s -> primeira fala
-  for (let s = 11; s <= 25; s++) {
+  // Avança até 35s (27s desde a fala < 30s de espera) -> não repete ainda
+  for (let s = 11; s <= 35; s++) {
     t = s * 1000;
     engine.step(1000, { visionSample: awaySample, now: t });
   }
   assert.equal(voice.length, 1);
 
-  // Avança mais 40s (total 65s, 47s desde última fala < 55s cooldown) -> não repete ainda
-  for (let s = 26; s <= 65; s++) {
-    t = s * 1000;
-    engine.step(1000, { visionSample: awaySample, now: t });
-  }
-  assert.equal(voice.length, 1);
-
-  // Avança até 75s (>= 55s desde 18s) -> segunda fala
-  for (let s = 66; s <= 80; s++) {
+  // Avança até 45s (>= 30s desde a fala aos 8s) -> segunda fala
+  for (let s = 36; s <= 45; s++) {
     t = s * 1000;
     engine.step(1000, { visionSample: awaySample, now: t });
   }
   assert.equal(voice.length, 2);
+
+  for (let s = 46; s <= 80; s++) {
+    t = s * 1000;
+    engine.step(1000, { visionSample: awaySample, now: t });
+  }
 
   // Avança até completar bloco de 120s -> entra em BREAK e para de detectar distrações
   for (let s = 81; s <= 125; s++) {
@@ -406,8 +405,7 @@ test('Olhos fechados escalam rápido para alerta falado de sono/sonolência', ()
     pomodoroEnabled: false,
     graceSeconds: 8,
     voiceAlerts: true,
-    voiceAlertAfterSeconds: 18,
-    voiceCooldownSeconds: 55,
+    voiceCooldownSeconds: 30,
   }, {
     onLevel1Alert: (e) => lvl1.push(e),
     onVoiceAlert: (e) => {
@@ -477,4 +475,20 @@ test('describeFocusContext diz o contexto exato, não só "Centro · Olhos abert
     describeFocusContext({ ...base, yaw: 4, pitch: -3 }, config, { phase: 'RUNNING' }).key,
   );
   assert.notEqual(studying.key, second.key);
+});
+
+
+test('Alertas: um tempo só, espera padrão de 30s e frases personalizáveis', () => {
+  assert.equal(DEFAULT_FOCUS_CONFIG.voiceCooldownSeconds, 30);
+  assert.equal('voiceAlertAfterSeconds' in DEFAULT_FOCUS_CONFIG, false);
+  assert.equal(
+    pickAlertPhrase('looking_away', {}, 0, { looking_away: ['Volta aqui, campeão!'] }),
+    'Volta aqui, campeão!',
+  );
+  assert.equal(
+    pickAlertPhrase('distracting_app', { matched: 'YouTube' }, 0, { distracting_app: ['Fecha o {app} aí!'] }),
+    'Fecha o YouTube aí!',
+  );
+  // Sem personalização, usa as frases padrão
+  assert.match(pickAlertPhrase('drowsy', {}, 0, null), /sono|sonolento|acorda/i);
 });

@@ -17,6 +17,7 @@ import {
   createBackgroundTicker,
   formatDurationMs,
   pickAlertPhrase,
+  DEFAULT_ALERT_PHRASES,
 } from './focus-engine.js';
 import { JarvisAPI } from './api.js';
 import { Arquivos } from './conversas.js';
@@ -60,6 +61,12 @@ export class FocusController {
     // ativado numa visita anterior, ele só aparece se ativar de novo
     // nas configurações do Pomodoro.
     this.config.pomodoroEnabled = false;
+    try {
+      if (!localStorage.getItem('atom_alert_times_v2')) {
+        if (Number(this.config.voiceCooldownSeconds) === 55) this.config.voiceCooldownSeconds = 30;
+        localStorage.setItem('atom_alert_times_v2', '1');
+      }
+    } catch (e) {}
     this.vision = new FocusVision();
     this.ticker = null;
     this.previewTicker = null;
@@ -113,7 +120,7 @@ export class FocusController {
         } else if (this.config.soundAlerts) {
           this.app.audio.playFocusChimeSFX();
         }
-        const phrase = pickAlertPhrase(newPhase === 'break' ? 'break_start' : 'break_end');
+        const phrase = pickAlertPhrase(newPhase === 'break' ? 'break_start' : 'break_end', {}, 0, this.config.alertPhrases);
         if (this.config.browserNotifications) {
           this.sendBrowserNotification(
             newPhase === 'break' ? 'Atom · Hora da pausa' : 'Atom · De volta ao estudo',
@@ -269,12 +276,13 @@ export class FocusController {
     this.studyMinutesEl = document.getElementById('focus-study-minutes');
     this.breakMinutesEl = document.getElementById('focus-break-minutes');
     this.graceSecondsEl = document.getElementById('focus-grace-seconds');
-    this.voiceAfterEl = document.getElementById('focus-voice-after');
     this.voiceCooldownEl = document.getElementById('focus-voice-cooldown');
     this.voiceAlertsEl = document.getElementById('focus-voice-alerts');
     this.soundAlertsEl = document.getElementById('focus-sound-alerts');
     this.browserNotifEl = document.getElementById('focus-browser-notif');
     this.testVoiceBtn = document.getElementById('focus-test-voice-btn');
+    this.phraseEls = [...document.querySelectorAll('[data-phrase-cat]')];
+    this.phrasesResetBtn = document.getElementById('focus-phrases-reset-btn');
 
     // Histórico
     this.clearHistoryBtn = document.getElementById('focus-clear-history-btn');
@@ -389,8 +397,23 @@ export class FocusController {
     bindNum(this.studyMinutesEl, 'studyMinutes', 1, 180, 25);
     bindNum(this.breakMinutesEl, 'breakMinutes', 1, 60, 5);
     bindNum(this.graceSecondsEl, 'graceSeconds', 0, 60, 8);
-    bindNum(this.voiceAfterEl, 'voiceAlertAfterSeconds', 3, 120, 18);
-    bindNum(this.voiceCooldownEl, 'voiceCooldownSeconds', 10, 300, 55);
+    bindNum(this.voiceCooldownEl, 'voiceCooldownSeconds', 10, 300, 30);
+
+    this.phraseEls.forEach((el) => {
+      el.addEventListener('change', () => {
+        const cat = el.getAttribute('data-phrase-cat');
+        const lines = el.value.split('\n').map((t) => t.trim()).filter(Boolean);
+        const alertPhrases = { ...(this.config.alertPhrases || {}) };
+        if (lines.length) alertPhrases[cat] = lines;
+        else delete alertPhrases[cat];
+        this.updateConfig({ alertPhrases: Object.keys(alertPhrases).length ? alertPhrases : null });
+        this.syncPhraseFields();
+      });
+    });
+    this.phrasesResetBtn?.addEventListener('click', () => {
+      this.updateConfig({ alertPhrases: null });
+      this.syncPhraseFields();
+    });
 
     this.voiceAlertsEl?.addEventListener('change', () => {
       this.updateConfig({ voiceAlerts: this.voiceAlertsEl.checked });
@@ -435,7 +458,7 @@ export class FocusController {
     this.testVoiceBtn?.addEventListener('click', () => {
       this.app.audio.ensureAudioContext();
       if (this.config.soundAlerts) this.app.audio.playFocusWarningSFX();
-      const phrase = pickAlertPhrase('looking_away');
+      const phrase = pickAlertPhrase('looking_away', {}, 0, this.config.alertPhrases);
       this.app.audio.speakAlert(phrase);
     });
 
@@ -644,6 +667,15 @@ export class FocusController {
     this.applyPipAppearance();
   }
 
+  syncPhraseFields() {
+    (this.phraseEls || []).forEach((el) => {
+      const cat = el.getAttribute('data-phrase-cat');
+      const custom = this.config.alertPhrases?.[cat];
+      const lines = Array.isArray(custom) && custom.length ? custom : (DEFAULT_ALERT_PHRASES[cat] || []);
+      el.value = lines.join('\n');
+    });
+  }
+
   syncCameraPowerUi() {
     const running = this.vision.isRunning();
     this.camOffOverlay?.classList.toggle('hidden', running);
@@ -665,6 +697,7 @@ export class FocusController {
     if (ok && this.engine.phase === 'IDLE' && this.vision.isRunning()) {
       this.ensurePreviewTicker();
     }
+    this.syncPhraseFields();
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
     return ok;
@@ -745,8 +778,7 @@ export class FocusController {
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
     if (this.breakMinutesEl) this.breakMinutesEl.value = String(c.breakMinutes ?? 5);
     if (this.graceSecondsEl) this.graceSecondsEl.value = String(c.graceSeconds ?? 8);
-    if (this.voiceAfterEl) this.voiceAfterEl.value = String(c.voiceAlertAfterSeconds ?? 18);
-    if (this.voiceCooldownEl) this.voiceCooldownEl.value = String(c.voiceCooldownSeconds ?? 55);
+    if (this.voiceCooldownEl) this.voiceCooldownEl.value = String(c.voiceCooldownSeconds ?? 30);
     if (this.voiceAlertsEl) this.voiceAlertsEl.checked = !!c.voiceAlerts;
     if (this.soundAlertsEl) this.soundAlertsEl.checked = !!c.soundAlerts;
     if (this.browserNotifEl) this.browserNotifEl.checked = !!c.browserNotifications;

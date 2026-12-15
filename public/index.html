@@ -898,7 +898,7 @@
         <!-- POMODORO & ALERTAS FALADOS -->
         <div class="settings-section">
           <h4>POMODORO (RELÓGIO E CICLOS)</h4>
-          <span class="settings-desc">Só o relógio: ativar, modelo, tempo de estudo e de pausa. Os alertas de voz do Atom ficam na seção abaixo.</span>
+          <span class="settings-desc">Ativar, modelo do relógio, tempo de estudo e tempo de pausa.</span>
           <label class="focus-check-row">
             <span>Ativar ciclos Pomodoro</span>
             <input type="checkbox" id="focus-pomodoro-enabled">
@@ -929,22 +929,17 @@
         <!-- ALERTAS DO ATOM (VOZ) -->
         <div class="settings-section">
           <h4>ALERTAS DO ATOM (QUANDO ELE FALA)</h4>
-          <span class="settings-desc">Só os avisos de distração: tolerância, voz, bip e notificações. Não muda o Pomodoro.</span>
+          <span class="settings-desc">Passou da tolerância distraído, o Atom fala. Depois ele espera o intervalo antes de falar de novo.</span>
 
           <div class="focus-inline-group">
             <div class="focus-field">
-              <label class="hud-label" for="focus-grace-seconds">TOLERÂNCIA (SEG):</label>
+              <label class="hud-label" for="focus-grace-seconds">TOLERÂNCIA ANTES DE FALAR (SEG):</label>
               <input type="number" id="focus-grace-seconds" class="hud-input" min="0" max="60" value="8">
             </div>
             <div class="focus-field">
-              <label class="hud-label" for="focus-voice-after">FALAR APÓS (SEG):</label>
-              <input type="number" id="focus-voice-after" class="hud-input" min="3" max="120" value="18">
+              <label class="hud-label" for="focus-voice-cooldown">ESPERA ENTRE AVISOS (SEG):</label>
+              <input type="number" id="focus-voice-cooldown" class="hud-input" min="10" max="300" value="30">
             </div>
-          </div>
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-voice-cooldown">INTERVALO MÍNIMO ENTRE FALAS (SEG):</label>
-            <input type="number" id="focus-voice-cooldown" class="hud-input" min="10" max="300" value="55">
           </div>
 
           <label class="focus-check-row">
@@ -961,6 +956,46 @@
             <span>Notificações do navegador</span>
             <input type="checkbox" id="focus-browser-notif" checked>
           </label>
+
+          <details class="focus-phrases-box">
+            <summary>Frases que o Atom fala (dá pra personalizar)</summary>
+            <span class="settings-desc">Uma frase por linha. Ele sorteia entre elas. Apague tudo de uma situação para voltar ao padrão dela, ou escreva o que quiser no lugar.</span>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_away">DESVIOU O OLHAR DOS MONITORES:</label>
+              <textarea id="focus-phrases-looking_away" class="focus-textarea-small" data-phrase-cat="looking_away" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_down">OLHANDO PARA BAIXO:</label>
+              <textarea id="focus-phrases-looking_down" class="focus-textarea-small" data-phrase-cat="looking_down" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_up">OLHANDO PARA CIMA:</label>
+              <textarea id="focus-phrases-looking_up" class="focus-textarea-small" data-phrase-cat="looking_up" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-absent">AUSENTE DA MESA:</label>
+              <textarea id="focus-phrases-absent" class="focus-textarea-small" data-phrase-cat="absent" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-drowsy">SONOLENTO / OLHOS FECHADOS:</label>
+              <textarea id="focus-phrases-drowsy" class="focus-textarea-small" data-phrase-cat="drowsy" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-distracting_app">APP OU SITE DISTRATIVO (USE {APP} PARA O NOME):</label>
+              <textarea id="focus-phrases-distracting_app" class="focus-textarea-small" data-phrase-cat="distracting_app" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-break_start">COMEÇO DA PAUSA DO POMODORO:</label>
+              <textarea id="focus-phrases-break_start" class="focus-textarea-small" data-phrase-cat="break_start" rows="3"></textarea>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-break_end">FIM DA PAUSA DO POMODORO:</label>
+              <textarea id="focus-phrases-break_end" class="focus-textarea-small" data-phrase-cat="break_end" rows="3"></textarea>
+            </div>
+            <div>
+              <button type="button" id="focus-phrases-reset-btn" class="hud-btn-subtle">Voltar todas as frases ao padrão</button>
+            </div>
+          </details>
 
           <div>
             <button type="button" id="focus-test-voice-btn" class="hud-btn-subtle"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Testar voz de alerta</button>

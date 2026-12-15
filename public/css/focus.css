@@ -242,6 +242,22 @@
   cursor: pointer;
 }
 
+.focus-phrases-box {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.focus-phrases-box summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+.focus-phrases-box .focus-field {
+  margin-top: 8px;
+}
+
 /* Véu atrás do painel do Modo Foco: clicar fora não fecha, só o X */
 .focus-drawer-scrim {
   position: fixed;

@@ -10,6 +10,48 @@ const CONFIG_KEY = 'atom_focus_config';
 const HISTORY_KEY = 'atom_focus_history';
 const MAX_HISTORY = 30;
 
+export const DEFAULT_ALERT_PHRASES = {
+  looking_away: [
+    'Ei, notei que você desviou o olhar dos monitores. Bora voltar para o foco?',
+    'Atenção! Faz alguns segundos que você não olha para a tela de estudo.',
+    'Opa, algo tirou sua atenção dos monitores. Vamos retomar os estudos?',
+  ],
+  looking_down: [
+    'Você está olhando para baixo no modo Somente PC. Se pegou o caderno, ative o modo PC mais Caderno.',
+    'Notei que você olhou para baixo. Se estiver anotando no caderno, troque para o modo Caderno; senão, foco na tela!',
+    'Cuidado para não se distrair olhando para baixo. Se estiver usando caderno físico, ative o modo PC mais Caderno.',
+  ],
+  looking_up: [
+    'Ei, você está olhando para cima longe das telas. Bora voltar para o foco?',
+    'Atenção! Seu olhar subiu acima da área dos monitores faz alguns segundos.',
+    'Opa, foco nas telas de estudo! Se a sua tela for mais alta, calibre o limite de cima.',
+  ],
+  absent: [
+    'Não estou te vendo na mesa. Se for pausa rápida tudo bem, senão bora voltar a estudar!',
+    'Cadê você? Você saiu da frente da câmera faz um tempinho.',
+    'Mesa vazia detectada. Quando voltar, vamos retomar o ritmo!',
+  ],
+  drowsy: [
+    'Ei, você está com sono? Notei seus olhos fechados faz alguns segundos. Dá uma levantada e bebe uma água!',
+    'Estou percebendo que você está ficando sonolento. Melhor fazer uma pausa rápida para não dormir estudando!',
+    'Ei, acorda aí! Você parece sonolento com os olhos fechados. Respira fundo ou faz um intervalo curto.',
+  ],
+  distracting_app: [
+    `Você abriu {app}. Se não faz parte do estudo, feche e volte ao foco — ou clique em liberar esta janela.`,
+    `Detectei {app} em foco. Hora de estudar! Se for aula ou material, você pode liberar esta janela no painel.`,
+    `Atenção: {app} está na sua frente. Bora voltar para o estudo ou liberar esta janela se for conteúdo da aula?`,
+  ],
+  break_start: [
+    'Bloco de estudo concluído! Hora da pausa. Descanse um pouco os olhos.',
+    'Mandou bem, bloco fechado! Aproveite esses minutos de descanso.',
+  ],
+  break_end: [
+    'Pausa encerrada! Hora de voltar para o próximo bloco de estudo.',
+    'Intervalo finalizado. Vamos retomar os estudos com foco total?',
+  ],
+};
+
+
 export const DEFAULT_FOCUS_CONFIG = {
   studyMode: 'caderno', // 'caderno' | 'pc'
   dualMonitor: true,
@@ -19,10 +61,10 @@ export const DEFAULT_FOCUS_CONFIG = {
   pomodoroClockTheme: 'creme', // 'creme' | 'noite'
   studyMinutes: 25,
   breakMinutes: 5,
-  graceSeconds: 8,
+  graceSeconds: 8, // tolerância: passou disso distraído, conta e o Atom fala
   voiceAlerts: true,
-  voiceAlertAfterSeconds: 18,
-  voiceCooldownSeconds: 55,
+  voiceCooldownSeconds: 30, // espera mínima entre um aviso falado e outro
+  alertPhrases: null, // null = frases padrão; objeto por situação = personalizadas
   soundAlerts: true,
   browserNotifications: true,
   cameraPlacement: 'docked', // 'docked' | 'floating'
@@ -51,6 +93,9 @@ export function mergeFocusConfig(base, override) {
   return {
     ...base,
     ...src,
+    alertPhrases: src.alertPhrases && typeof src.alertPhrases === 'object'
+      ? { ...(base.alertPhrases || {}), ...src.alertPhrases }
+      : (base.alertPhrases || null),
     calibration: {
       ...(base.calibration || {
         yaw1: null,
@@ -118,52 +163,16 @@ export function classifyWindowTitle(title, processName = '', config = DEFAULT_FO
 /**
  * Seleciona frases faladas naturais para o Atom em cada situação do Modo Foco.
  */
-export function pickAlertPhrase(reason, context = {}, seedIndex = 0) {
+export function pickAlertPhrase(reason, context = {}, seedIndex = 0, customPhrases = null) {
   const appName = context.matched || context.process || context.title || 'essa janela';
-  const banks = {
-    looking_away: [
-      'Ei, notei que você desviou o olhar dos monitores. Bora voltar para o foco?',
-      'Atenção! Faz alguns segundos que você não olha para a tela de estudo.',
-      'Opa, algo tirou sua atenção dos monitores. Vamos retomar os estudos?',
-    ],
-    looking_down: [
-      'Você está olhando para baixo no modo Somente PC. Se pegou o caderno, ative o modo PC mais Caderno.',
-      'Notei que você olhou para baixo. Se estiver anotando no caderno, troque para o modo Caderno; senão, foco na tela!',
-      'Cuidado para não se distrair olhando para baixo. Se estiver usando caderno físico, ative o modo PC mais Caderno.',
-    ],
-    looking_up: [
-      'Ei, você está olhando para cima longe das telas. Bora voltar para o foco?',
-      'Atenção! Seu olhar subiu acima da área dos monitores faz alguns segundos.',
-      'Opa, foco nas telas de estudo! Se a sua tela for mais alta, calibre o limite de cima.',
-    ],
-    absent: [
-      'Não estou te vendo na mesa. Se for pausa rápida tudo bem, senão bora voltar a estudar!',
-      'Cadê você? Você saiu da frente da câmera faz um tempinho.',
-      'Mesa vazia detectada. Quando voltar, vamos retomar o ritmo!',
-    ],
-    drowsy: [
-      'Ei, você está com sono? Notei seus olhos fechados faz alguns segundos. Dá uma levantada e bebe uma água!',
-      'Estou percebendo que você está ficando sonolento. Melhor fazer uma pausa rápida para não dormir estudando!',
-      'Ei, acorda aí! Você parece sonolento com os olhos fechados. Respira fundo ou faz um intervalo curto.',
-    ],
-    distracting_app: [
-      `Você abriu ${appName}. Se não faz parte do estudo, feche e volte ao foco — ou clique em liberar esta janela.`,
-      `Detectei ${appName} em foco. Hora de estudar! Se for aula ou material, você pode liberar esta janela no painel.`,
-      `Atenção: ${appName} está na sua frente. Bora voltar para o estudo ou liberar esta janela se for conteúdo da aula?`,
-    ],
-    break_start: [
-      'Bloco de estudo concluído! Hora da pausa. Descanse um pouco os olhos.',
-      'Mandou bem, bloco fechado! Aproveite esses minutos de descanso.',
-    ],
-    break_end: [
-      'Pausa encerrada! Hora de voltar para o próximo bloco de estudo.',
-      'Intervalo finalizado. Vamos retomar os estudos com foco total?',
-    ],
-  };
-
-  const list = banks[reason] || banks.looking_away;
+  const custom = customPhrases && Array.isArray(customPhrases[reason])
+    ? customPhrases[reason].map((t) => String(t || '').trim()).filter(Boolean)
+    : [];
+  const list = custom.length
+    ? custom
+    : (DEFAULT_ALERT_PHRASES[reason] || DEFAULT_ALERT_PHRASES.looking_away);
   const idx = Math.abs(Math.floor(Number(seedIndex) || 0)) % list.length;
-  return list[idx];
+  return list[idx].replaceAll('{app}', appName);
 }
 
 export function formatDurationMs(ms) {
@@ -605,12 +614,12 @@ export class FocusEngine {
       };
     }
 
+    // Um tempo só: passou da tolerância distraído, conta como distração
+    // e o Atom fala na hora. Depois, espera o intervalo entre avisos.
     const graceMs = Math.max(0, Number(this.config.graceSeconds ?? 8)) * 1000;
-    const voiceAfterMs = Math.max(graceMs, Number(this.config.voiceAlertAfterSeconds ?? 18) * 1000);
     const isDrowsy = !!(rawIssue && rawIssue.reason === 'drowsy');
     const effectiveGraceMs = isDrowsy ? Math.min(graceMs, 1000) : graceMs;
-    const effectiveVoiceAfterMs = isDrowsy ? Math.min(voiceAfterMs, 2000) : voiceAfterMs;
-    const voiceCooldownMs = Math.max(5000, Number(this.config.voiceCooldownSeconds ?? 55) * 1000);
+    const voiceCooldownMs = Math.max(5000, Number(this.config.voiceCooldownSeconds ?? 30) * 1000);
     const returnDebounceMs = 1000;
 
     if (rawIssue) {
@@ -626,7 +635,7 @@ export class FocusEngine {
         const lastEv = this.events[this.events.length - 1];
         if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
 
-        if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveVoiceAfterMs) {
+        if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveGraceMs) {
           if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
             this.lastVoiceAlertAt = now;
             const phrase = pickAlertPhrase(
@@ -636,7 +645,8 @@ export class FocusEngine {
                 title: this.lastWindow?.title,
                 process: this.lastWindow?.process,
               },
-              this.voiceAlertSeed++
+              this.voiceAlertSeed++,
+              this.config.alertPhrases
             );
             this.callbacks.onVoiceAlert?.({
               ...rawIssue,
@@ -676,7 +686,7 @@ export class FocusEngine {
             durationMs: this.activeIssueDurationMs,
           });
 
-          if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveVoiceAfterMs) {
+          if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveGraceMs) {
             if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
               this.lastVoiceAlertAt = now;
               const phrase = pickAlertPhrase(
