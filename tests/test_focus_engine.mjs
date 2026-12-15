@@ -384,3 +384,49 @@ test('FocusEngine calibra monitor 1/2, caderno, topo e reseta todos os campos', 
   });
 });
 
+
+test('Padrões atualizados: Pomodoro desligado, câmera fixa na Telemetria e tamanho M', () => {
+  assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroEnabled, false);
+  assert.equal(DEFAULT_FOCUS_CONFIG.cameraPlacement, 'docked');
+  assert.equal(DEFAULT_FOCUS_CONFIG.pipSize, 'md');
+});
+
+test('Olhos fechados escalam rápido para alerta falado de sono/sonolência', () => {
+  const lvl1 = [];
+  const voice = [];
+  let voiceAt = null;
+
+  const engine = new FocusEngine({
+    ...DEFAULT_FOCUS_CONFIG,
+    useWebcam: true,
+    useWindowMonitor: false,
+    studyMode: 'pc',
+    pomodoroEnabled: false,
+    graceSeconds: 8,
+    voiceAlerts: true,
+    voiceAlertAfterSeconds: 18,
+    voiceCooldownSeconds: 55,
+  }, {
+    onLevel1Alert: (e) => lvl1.push(e),
+    onVoiceAlert: (e) => {
+      voice.push(e);
+      if (voiceAt === null) voiceAt = currentNow;
+    },
+  });
+
+  engine.start();
+  const sleepySample = { facePresent: true, yaw: 0, pitch: 0, blink: 0.9 };
+  let currentNow = 0;
+
+  for (let i = 1; i <= 12; i++) {
+    currentNow = i * 500;
+    engine.step(500, { visionSample: sleepySample, now: currentNow });
+  }
+
+  assert.equal(lvl1.length, 1);
+  assert.equal(lvl1[0].reason, 'drowsy');
+  assert.equal(voice.length, 1);
+  assert.equal(voice[0].reason, 'drowsy');
+  assert.ok(voiceAt !== null && voiceAt <= 5500, `Esperado alerta de sono <= 5500ms, veio em ${voiceAt}ms`);
+  assert.match(voice[0].phrase, /sono|sonolento/i);
+});

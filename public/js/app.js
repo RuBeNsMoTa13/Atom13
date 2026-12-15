@@ -361,6 +361,7 @@ class JarvisApp {
         const id = btn.getAttribute('data-drawer');
         if (id) {
           document.getElementById(id).classList.remove('open');
+          this.focus?.onDrawerVisibilityChange();
         } else {
           this.dossierModal.classList.add('hidden');
         }
@@ -1416,6 +1417,7 @@ class JarvisApp {
         this.loadResearches();
       }
     }
+    this.focus?.onDrawerVisibilityChange();
     this.audio.playToolBeep();
   }
 
@@ -2288,6 +2290,7 @@ class JarvisApp {
       this.settingsDrawer?.classList.remove('open');
       this.focusDrawer?.classList.remove('open');
       this.renderHistory();
+      this.focus?.onDrawerVisibilityChange();
     }
   }
 

@@ -1,12 +1,12 @@
 /**
  * CONTROLADOR DE INTERFACE DO MODO FOCO & ATENÇÃO
- * Integra FocusEngine, FocusVision, PiP arrastável da webcam, Mapa 2D, Landmarks e Calibração Guiada.
+ * Integra FocusEngine, FocusVision, Câmera fixa na Telemetria ou flutuante (4 tamanhos),
+ * Relógio Pomodoro animado ao lado do Atom, Mapa 2D arrastável, Landmarks oficiais e Calibração Guiada.
  */
 
 import {
   FocusVision,
   computeAttentionBounds,
-  drawFaceLandmarks,
   evaluateVisionSample,
 } from './focus-vision.js';
 import {
@@ -19,6 +19,10 @@ import {
 } from './focus-engine.js';
 import { JarvisAPI } from './api.js';
 import { Arquivos } from './conversas.js';
+
+const PIP_SIZES = ['sm', 'md', 'lg', 'xl'];
+const PIP_SIZE_LABELS = { sm: 'P', md: 'M', lg: 'G', xl: 'GG' };
+const POMO_CIRC = 2 * Math.PI * 50; // <circle r="50"> => ~314.16
 
 function formatClock(ms) {
   const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -62,12 +66,14 @@ export class FocusController {
     this.windowPollInFlight = false;
     this.savingReport = false;
 
-    this.calState = null; // { target, timer, step, samples, restorePreview }
+    this.calState = null; // { target, timer, samples }
 
     this.engine = new FocusEngine(this.config, {
       onStateChange: (snap) => {
         this.renderSnapshot(snap);
         this.syncReactor(snap);
+        this.syncCameraPowerUi();
+        this.syncCameraPlacement();
       },
       onTick: (snap) => {
         this.renderSnapshot(snap);
@@ -136,6 +142,7 @@ export class FocusController {
     this.bindDOM();
     this.bindEvents();
     this.setupPipDrag();
+    this.setupRadarDrag();
     this.syncControlsFromConfig();
     this.renderHistory();
     this.updateAttentionRadar(0, 0, 'focused', false);
@@ -143,6 +150,7 @@ export class FocusController {
   }
 
   bindDOM() {
+    this.hudContainer = document.querySelector('.hud-container');
     this.drawer = document.getElementById('focus-drawer');
     this.toggleBtn = document.getElementById('focus-toggle-btn');
     this.btnLabel = document.getElementById('focus-btn-label');
@@ -158,6 +166,14 @@ export class FocusController {
     this.cardModeBtn = document.getElementById('focus-card-mode-btn');
     this.cardPauseBtn = document.getElementById('focus-card-pause-btn');
     this.cardOpenBtn = document.getElementById('focus-card-open-btn');
+
+    // Relógio Pomodoro animado ao lado do Atom
+    this.pomoClock = document.getElementById('atom-pomodoro-clock');
+    this.pomoRing = document.getElementById('atom-pomo-ring');
+    this.pomoTime = document.getElementById('atom-pomo-time');
+    this.pomoPhase = document.getElementById('atom-pomo-phase');
+    this.pomoCycle = document.getElementById('atom-pomo-cycle');
+    this.pomoActionBtn = document.getElementById('atom-pomo-action-btn');
 
     // Drawer status e controles
     this.statusPill = document.getElementById('focus-status-pill');
@@ -180,25 +196,32 @@ export class FocusController {
     this.modeButtons = Array.from(document.querySelectorAll('#focus-mode-seg [data-study-mode]'));
     this.monitorButtons = Array.from(document.querySelectorAll('#focus-monitors-seg [data-dual-monitor]'));
 
-    // PiP flutuante da webcam
-    this.pipEl = document.getElementById('focus-pip');
-    this.pipHead = document.getElementById('focus-pip-head');
+    // Dock & widget único da webcam (fixa acima da telemetria ou flutuante)
+    this.camDock = document.getElementById('focus-cam-dock');
+    this.camWidget = document.getElementById('focus-cam-widget');
+    this.camHead = document.getElementById('focus-cam-head');
     this.pipDot = document.getElementById('focus-pip-dot');
     this.pipLandmarksBtn = document.getElementById('focus-pip-landmarks-btn');
-    this.pipSizeBtn = document.getElementById('focus-pip-size-btn');
-    this.pipCloseBtn = document.getElementById('focus-pip-close-btn');
+    this.pipShrinkBtn = document.getElementById('focus-pip-shrink-btn');
+    this.pipSizeTag = document.getElementById('focus-pip-size-tag');
+    this.pipGrowBtn = document.getElementById('focus-pip-grow-btn');
+    this.camFloatBtn = document.getElementById('focus-cam-float-btn');
+    this.camPowerBtn = document.getElementById('focus-cam-power-btn');
     this.pipStage = document.getElementById('focus-pip-stage');
     this.videoEl = document.getElementById('focus-video');
     this.landmarksCanvas = document.getElementById('focus-landmarks-canvas');
+    this.camOffOverlay = document.getElementById('focus-cam-off-overlay');
+    this.camTurnOnBtn = document.getElementById('focus-cam-turnon-btn');
     this.pipStatus = document.getElementById('focus-pip-status');
     this.poseReadout = document.getElementById('focus-pose-readout');
 
     // Visão / Mapa 2D / Calibração
     this.useWebcamEl = document.getElementById('focus-use-webcam');
-    this.showPreviewEl = document.getElementById('focus-show-preview');
+    this.camPlacementButtons = Array.from(document.querySelectorAll('#focus-cam-placement-seg [data-cam-placement]'));
     this.showLandmarksEl = document.getElementById('focus-show-landmarks');
     this.mirrorYawEl = document.getElementById('focus-mirror-yaw');
 
+    this.radarEl = document.getElementById('focus-radar-2d');
     this.radarScreenZone = document.getElementById('focus-radar-screen-zone');
     this.radarNotebookZone = document.getElementById('focus-radar-notebook-zone');
     this.pinM1 = document.getElementById('focus-pin-m1');
@@ -249,6 +272,10 @@ export class FocusController {
     this.startBtn?.addEventListener('click', () => this.startSession());
     this.pauseBtn?.addEventListener('click', () => this.togglePause());
     this.cardPauseBtn?.addEventListener('click', () => this.togglePause());
+    this.pomoActionBtn?.addEventListener('click', () => {
+      if (this.engine.phase === 'IDLE') this.startSession();
+      else this.togglePause();
+    });
     this.breakBtn?.addEventListener('click', () => this.toggleManualBreak());
     this.stopBtn?.addEventListener('click', () => this.stopSession());
     this.saveReportBtn?.addEventListener('click', () => this.saveReport(this.lastSession || this.engine.buildSessionSummary()));
@@ -266,36 +293,34 @@ export class FocusController {
       btn.addEventListener('click', () => this.setDualMonitor(btn.dataset.dualMonitor === '1'));
     });
 
-    // Webcam, PiP flutuante, Landmarks e Inverter eixo
+    // Controles unificados da câmera (liga/desliga, posição fixa/flutuante, 4 tamanhos, landmarks)
     this.useWebcamEl?.addEventListener('change', async () => {
-      this.updateConfig({ useWebcam: this.useWebcamEl.checked });
-      if (!this.config.useWebcam) {
-        this.cancelCalibration();
-        this.stopPreviewTicker();
-        this.vision.stop();
-        this.lastVisionSample = null;
-        this.clearLandmarksCanvas();
-        this.updatePreviewVisibility();
-      } else if (this.engine.phase !== 'IDLE' || this.config.showPreview) {
-        await this.startWebcamSensor();
-        if (this.engine.phase === 'IDLE') this.ensurePreviewTicker();
+      if (this.useWebcamEl.checked) {
+        await this.turnCameraOn();
+      } else {
+        this.turnCameraOff();
       }
     });
 
-    this.showPreviewEl?.addEventListener('change', () => this.setPreviewVisible(this.showPreviewEl.checked));
+    this.camTurnOnBtn?.addEventListener('click', () => this.turnCameraOn());
+    this.camPowerBtn?.addEventListener('click', () => {
+      if (this.vision.isRunning()) this.turnCameraOff();
+      else this.turnCameraOn();
+    });
+
+    this.camPlacementButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.setCameraPlacement(btn.dataset.camPlacement));
+    });
+    this.camFloatBtn?.addEventListener('click', () => {
+      const next = this.config.cameraPlacement === 'floating' ? 'docked' : 'floating';
+      this.setCameraPlacement(next);
+    });
+
+    this.pipShrinkBtn?.addEventListener('click', () => this.stepPipSize(-1));
+    this.pipGrowBtn?.addEventListener('click', () => this.stepPipSize(1));
 
     this.showLandmarksEl?.addEventListener('change', () => this.setShowLandmarks(this.showLandmarksEl.checked));
     this.pipLandmarksBtn?.addEventListener('click', () => this.setShowLandmarks(!this.config.showLandmarks));
-
-    this.pipSizeBtn?.addEventListener('click', () => {
-      this.updateConfig({ pipLarge: !this.config.pipLarge });
-      this.applyPipAppearance();
-    });
-
-    this.pipCloseBtn?.addEventListener('click', () => {
-      this.cancelCalibration();
-      this.setPreviewVisible(false);
-    });
 
     this.mirrorYawEl?.addEventListener('change', () => {
       this.updateConfig({ mirrorYaw: this.mirrorYawEl.checked });
@@ -314,8 +339,14 @@ export class FocusController {
     });
 
     this.pomodoroEnabledEl?.addEventListener('change', () => {
-      this.updateConfig({ pomodoroEnabled: this.pomodoroEnabledEl.checked });
-      this.renderSnapshot(this.engine.getSnapshot());
+      const enabled = this.pomodoroEnabledEl.checked;
+      this.updateConfig({ pomodoroEnabled: enabled });
+      if (enabled && (this.engine.phase === 'RUNNING' || this.engine.phase === 'BREAK') && this.engine.phaseRemainingMs <= 0) {
+        this.engine.phaseRemainingMs = Math.max(1, Number(this.config.studyMinutes) || 25) * 60000;
+      }
+      const snap = this.engine.getSnapshot();
+      this.renderSnapshot(snap);
+      this.updatePomodoroClock(snap);
     });
 
     const bindNum = (el, key, min, max, fallback) => {
@@ -323,6 +354,9 @@ export class FocusController {
         const val = Math.max(min, Math.min(max, Number(el.value) || fallback));
         el.value = String(val);
         this.updateConfig({ [key]: val });
+        if (key === 'studyMinutes' || key === 'breakMinutes') {
+          this.updatePomodoroClock(this.engine.getSnapshot());
+        }
       });
     };
     bindNum(this.studyMinutesEl, 'studyMinutes', 1, 180, 25);
@@ -387,90 +421,239 @@ export class FocusController {
     window.addEventListener('resize', () => this.clampPipPosition());
   }
 
+  onDrawerVisibilityChange() {
+    this.syncCameraPlacement();
+  }
+
   setupPipDrag() {
-    if (!this.pipEl || !this.pipHead) return;
+    if (!this.camWidget || !this.camHead) return;
     let drag = null;
 
-    this.pipHead.addEventListener('pointerdown', (e) => {
+    this.camHead.addEventListener('pointerdown', (e) => {
+      if (!this.camWidget.classList.contains('is-floating')) return;
       if (e.target && e.target.closest('button')) return;
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
-      const rect = this.pipEl.getBoundingClientRect();
+      const rect = this.camWidget.getBoundingClientRect();
       drag = {
         pointerId: e.pointerId,
         offsetX: e.clientX - rect.left,
         offsetY: e.clientY - rect.top,
       };
-      try { this.pipHead.setPointerCapture(e.pointerId); } catch (err) {}
+      try { this.camHead.setPointerCapture(e.pointerId); } catch (err) {}
     });
 
-    this.pipHead.addEventListener('pointermove', (e) => {
+    this.camHead.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
-      const w = this.pipEl.offsetWidth || 268;
-      const h = this.pipEl.offsetHeight || 200;
+      const w = this.camWidget.offsetWidth || 290;
+      const h = this.camWidget.offsetHeight || 200;
       const maxX = Math.max(8, window.innerWidth - w - 8);
       const maxY = Math.max(8, window.innerHeight - h - 8);
       const left = clamp(Math.round(e.clientX - drag.offsetX), 8, maxX);
       const top = clamp(Math.round(e.clientY - drag.offsetY), 8, maxY);
-      this.pipEl.style.left = `${left}px`;
-      this.pipEl.style.top = `${top}px`;
-      this.pipEl.style.right = 'auto';
-      this.pipEl.style.bottom = 'auto';
+      this.camWidget.style.left = `${left}px`;
+      this.camWidget.style.top = `${top}px`;
+      this.camWidget.style.right = 'auto';
+      this.camWidget.style.bottom = 'auto';
     });
 
     const endDrag = (e) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       drag = null;
-      const rect = this.pipEl.getBoundingClientRect();
-      if (this.pipEl.style.left && this.pipEl.style.top) {
+      const rect = this.camWidget.getBoundingClientRect();
+      if (this.camWidget.style.left && this.camWidget.style.top) {
         this.updateConfig({ pipPos: { left: Math.round(rect.left), top: Math.round(rect.top) } });
       }
     };
-    this.pipHead.addEventListener('pointerup', endDrag);
-    this.pipHead.addEventListener('pointercancel', endDrag);
+    this.camHead.addEventListener('pointerup', endDrag);
+    this.camHead.addEventListener('pointercancel', endDrag);
+  }
+
+  setupRadarDrag() {
+    if (!this.radarEl) return;
+    const pins = [this.pinM1, this.pinM2, this.pinCad, this.pinTop].filter(Boolean);
+    if (!pins.length) return;
+
+    let active = null;
+
+    const applyDragPoint = (pin, target, clientX, clientY) => {
+      const rect = this.radarEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const pctX = clamp((clientX - rect.left) / rect.width, 0, 1);
+      const pctY = clamp((clientY - rect.top) / rect.height, 0, 1);
+      const yaw = clamp(Math.round(((pctX * 140) - 70) * 10) / 10, -65, 65);
+      const pitch = clamp(Math.round((55 - (pctY * 120)) * 10) / 10, -60, 48);
+
+      if (target === 'mon1') {
+        this.engine.calibrateMonitor(1, { yaw, pitch });
+      } else if (target === 'mon2') {
+        if (this.config.calibration?.yaw1 == null) {
+          this.engine.calibrateMonitor(1, { yaw: 0, pitch: 0 });
+        }
+        this.engine.calibrateMonitor(2, { yaw, pitch });
+      } else if (target === 'notebook') {
+        this.engine.calibrateNotebook({ pitch: clamp(pitch, -62, -10) });
+      } else if (target === 'top') {
+        this.engine.calibrateTop({ pitch: clamp(pitch, 5, 48) });
+      }
+
+      this.config = this.engine.config;
+      this.updateCalibrationSummary(this.config.calibration);
+      this.refreshRadarFromLastSample();
+    };
+
+    pins.forEach((pin) => {
+      pin.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const target = pin.dataset.dragPin;
+        if (!target) return;
+        e.preventDefault();
+        e.stopPropagation();
+        active = { pin, target, pointerId: e.pointerId };
+        pin.classList.add('is-dragging');
+        try { pin.setPointerCapture(e.pointerId); } catch (err) {}
+        applyDragPoint(pin, target, e.clientX, e.clientY);
+      });
+
+      pin.addEventListener('pointermove', (e) => {
+        if (!active || active.pin !== pin || e.pointerId !== active.pointerId) return;
+        applyDragPoint(pin, active.target, e.clientX, e.clientY);
+      });
+
+      const finish = (e) => {
+        if (!active || active.pin !== pin || e.pointerId !== active.pointerId) return;
+        pin.classList.remove('is-dragging');
+        active = null;
+        FocusStorage.saveConfig(this.config);
+      };
+      pin.addEventListener('pointerup', finish);
+      pin.addEventListener('pointercancel', finish);
+    });
   }
 
   clampPipPosition() {
-    if (!this.pipEl || this.pipEl.classList.contains('hidden')) return;
+    if (!this.camWidget || this.camWidget.classList.contains('hidden')) return;
+    if (!this.camWidget.classList.contains('is-floating')) return;
     const pos = this.config.pipPos;
     if (!pos || pos.left == null || pos.top == null) return;
-    const w = this.pipEl.offsetWidth || 268;
-    const h = this.pipEl.offsetHeight || 200;
+    const w = this.camWidget.offsetWidth || 290;
+    const h = this.camWidget.offsetHeight || 200;
     const maxX = Math.max(8, window.innerWidth - w - 8);
     const maxY = Math.max(8, window.innerHeight - h - 8);
-    this.pipEl.style.left = `${clamp(pos.left, 8, maxX)}px`;
-    this.pipEl.style.top = `${clamp(pos.top, 8, maxY)}px`;
-    this.pipEl.style.right = 'auto';
-    this.pipEl.style.bottom = 'auto';
+    this.camWidget.style.left = `${clamp(pos.left, 8, maxX)}px`;
+    this.camWidget.style.top = `${clamp(pos.top, 8, maxY)}px`;
+    this.camWidget.style.right = 'auto';
+    this.camWidget.style.bottom = 'auto';
   }
 
   applyPipAppearance() {
-    if (!this.pipEl) return;
-    this.pipEl.classList.toggle('is-large', !!this.config.pipLarge);
-    if (this.pipSizeBtn) this.pipSizeBtn.textContent = this.config.pipLarge ? '−' : '+';
+    if (!this.camWidget) return;
+    const size = PIP_SIZES.includes(this.config.pipSize) ? this.config.pipSize : 'md';
+    PIP_SIZES.forEach((s) => this.camWidget.classList.toggle(`size-${s}`, s === size));
+    const idx = PIP_SIZES.indexOf(size);
+    if (this.pipSizeTag) this.pipSizeTag.textContent = PIP_SIZE_LABELS[size] || 'M';
+    if (this.pipShrinkBtn) this.pipShrinkBtn.disabled = idx <= 0;
+    if (this.pipGrowBtn) this.pipGrowBtn.disabled = idx >= PIP_SIZES.length - 1;
     if (this.pipLandmarksBtn) this.pipLandmarksBtn.classList.toggle('active', !!this.config.showLandmarks);
-    this.clampPipPosition();
+    if (this.camWidget.classList.contains('is-floating')) {
+      this.clampPipPosition();
+    }
   }
 
-  async setPreviewVisible(visible) {
-    const show = !!visible;
-    this.updateConfig({ showPreview: show });
-    if (this.showPreviewEl) this.showPreviewEl.checked = show;
-    this.updatePreviewVisibility();
+  stepPipSize(delta) {
+    const current = PIP_SIZES.includes(this.config.pipSize) ? this.config.pipSize : 'md';
+    const idx = PIP_SIZES.indexOf(current);
+    const nextIdx = clamp(idx + delta, 0, PIP_SIZES.length - 1);
+    const nextSize = PIP_SIZES[nextIdx];
+    this.updateConfig({ pipSize: nextSize });
+    this.applyPipAppearance();
+  }
 
-    if (show && this.config.useWebcam) {
-      if (!this.vision.isRunning()) {
-        await this.startWebcamSensor();
+  setCameraPlacement(mode) {
+    const clean = mode === 'floating' ? 'floating' : 'docked';
+    this.updateConfig({ cameraPlacement: clean });
+    this.syncCameraPlacement();
+  }
+
+  syncCameraPlacement() {
+    if (!this.camWidget) return;
+    const drawerOpen = !!(this.drawer && this.drawer.classList.contains('open'));
+    const shouldShow = drawerOpen || this.engine.phase !== 'IDLE' || this.vision.isRunning() || !!this.calState;
+    const isFloating = this.config.cameraPlacement === 'floating';
+
+    if (isFloating && this.hudContainer) {
+      if (this.camWidget.parentElement !== this.hudContainer) {
+        this.hudContainer.appendChild(this.camWidget);
       }
-      if (this.engine.phase === 'IDLE' && this.vision.isRunning()) {
-        this.ensurePreviewTicker();
+      this.camWidget.classList.add('is-floating');
+      this.camDock?.classList.add('hidden');
+      this.camWidget.classList.toggle('hidden', !shouldShow);
+      if (shouldShow) this.clampPipPosition();
+    } else if (this.camDock) {
+      if (this.camWidget.parentElement !== this.camDock) {
+        this.camDock.appendChild(this.camWidget);
       }
-    } else if (!show && this.engine.phase === 'IDLE') {
-      this.stopPreviewTicker();
-      this.vision.stop();
-      this.lastVisionSample = null;
-      this.clearLandmarksCanvas();
+      this.camWidget.classList.remove('is-floating');
+      this.camWidget.style.left = '';
+      this.camWidget.style.top = '';
+      this.camWidget.style.right = '';
+      this.camWidget.style.bottom = '';
+      this.camDock.classList.toggle('hidden', !shouldShow);
+      this.camWidget.classList.toggle('hidden', !shouldShow);
     }
+
+    this.camPlacementButtons.forEach((b) => {
+      const active = b.dataset.camPlacement === (isFloating ? 'floating' : 'docked');
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+
+    if (this.camFloatBtn) {
+      this.camFloatBtn.textContent = isFloating ? 'Fixar' : 'Flutuar';
+      this.camFloatBtn.classList.toggle('active', isFloating);
+    }
+
+    this.applyPipAppearance();
+  }
+
+  syncCameraPowerUi() {
+    const running = this.vision.isRunning();
+    this.camOffOverlay?.classList.toggle('hidden', running);
+    this.pipStatus?.classList.toggle('hidden', !running);
+    if (this.camPowerBtn) {
+      this.camPowerBtn.textContent = running ? 'Desligar' : 'Ligar';
+      this.camPowerBtn.classList.toggle('active', running);
+    }
+    if (!running) {
+      this.pipDot?.classList.remove('is-focused', 'is-alert');
+      if (this.poseReadout) this.poseReadout.textContent = 'Câmera desligada';
+    }
+  }
+
+  async turnCameraOn() {
+    this.updateConfig({ useWebcam: true });
+    if (this.useWebcamEl) this.useWebcamEl.checked = true;
+    const ok = this.vision.isRunning() ? true : await this.startWebcamSensor();
+    if (ok && this.engine.phase === 'IDLE' && this.vision.isRunning()) {
+      this.ensurePreviewTicker();
+    }
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
+    return ok;
+  }
+
+  turnCameraOff() {
+    this.cancelCalibration();
+    this.updateConfig({ useWebcam: false });
+    if (this.useWebcamEl) this.useWebcamEl.checked = false;
+    this.stopPreviewTicker();
+    this.vision.stop();
+    this.lastVisionSample = null;
+    this.clearLandmarksCanvas();
+    this.refreshRadarFromLastSample();
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
   }
 
   setShowLandmarks(enabled) {
@@ -525,7 +708,6 @@ export class FocusController {
     }
 
     if (this.useWebcamEl) this.useWebcamEl.checked = !!c.useWebcam;
-    if (this.showPreviewEl) this.showPreviewEl.checked = !!c.showPreview;
     if (this.showLandmarksEl) this.showLandmarksEl.checked = !!c.showLandmarks;
     if (this.mirrorYawEl) this.mirrorYawEl.checked = !!c.mirrorYaw;
     if (this.useWindowEl) this.useWindowEl.checked = !!c.useWindowMonitor;
@@ -541,17 +723,10 @@ export class FocusController {
     if (this.soundAlertsEl) this.soundAlertsEl.checked = !!c.soundAlerts;
     if (this.browserNotifEl) this.browserNotifEl.checked = !!c.browserNotifications;
 
-    this.applyPipAppearance();
-    this.updatePreviewVisibility();
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
     this.updateCalibrationSummary(c.calibration);
-  }
-
-  updatePreviewVisibility() {
-    if (!this.pipEl) return;
-    const activeCal = !!this.calState;
-    const show = (!!this.config.showPreview || activeCal) && !!this.config.useWebcam && (this.vision.isRunning() || this.engine.phase !== 'IDLE' || activeCal);
-    this.pipEl.classList.toggle('hidden', !show);
-    if (show) this.clampPipPosition();
+    this.updatePomodoroClock(this.engine.getSnapshot());
   }
 
   updateCalibrationSummary(cal = {}) {
@@ -625,7 +800,7 @@ export class FocusController {
       }
     }
 
-    // Pins calibrados
+    // Pinos sempre visíveis nas suas posições atuais (ou padrão) para poder arrastar direto
     const setPin = (el, visible, xDeg, yDeg) => {
       if (!el) return;
       el.classList.toggle('hidden', !visible);
@@ -634,10 +809,10 @@ export class FocusController {
         el.style.top = `${mapY(yDeg).toFixed(1)}%`;
       }
     };
-    setPin(this.pinM1, cal.yaw1 != null, cal.yaw1 ?? 0, cal.pitch1 ?? cal.pitch ?? 0);
-    setPin(this.pinM2, this.config.dualMonitor && cal.yaw2 != null, cal.yaw2 ?? 0, cal.pitch2 ?? cal.pitch ?? 0);
-    setPin(this.pinCad, this.config.studyMode === 'caderno' && cal.pitchNotebook != null, cal.yaw1 ?? 0, cal.pitchNotebook ?? -30);
-    setPin(this.pinTop, cal.pitchTop != null, cal.yaw1 ?? 0, cal.pitchTop ?? 18);
+    setPin(this.pinM1, true, cal.yaw1 ?? 0, cal.pitch1 ?? cal.pitch ?? 0);
+    setPin(this.pinM2, !!this.config.dualMonitor, cal.yaw2 ?? 22, cal.pitch2 ?? cal.pitch1 ?? 0);
+    setPin(this.pinCad, this.config.studyMode === 'caderno', cal.yaw1 ?? 0, cal.pitchNotebook ?? -34);
+    setPin(this.pinTop, true, cal.yaw1 ?? 0, cal.pitchTop ?? 16);
 
     if (this.radarDot) {
       this.radarDot.style.left = `${mapX(yaw).toFixed(1)}%`;
@@ -702,7 +877,7 @@ export class FocusController {
 
     const ctx = this.landmarksCanvas.getContext('2d');
     const norm = this.getNormalizedPose(sample);
-    drawFaceLandmarks(ctx, sample.landmarks, vw, vh, {
+    this.vision.drawLandmarks(ctx, sample, vw, vh, {
       status: statusKey,
       yaw: norm ? norm.yaw : 0,
       pitch: norm ? norm.pitch : 0,
@@ -727,12 +902,15 @@ export class FocusController {
       if (this.pipStage && this.videoEl && this.videoEl.videoWidth && this.videoEl.videoHeight) {
         this.pipStage.style.aspectRatio = `${this.videoEl.videoWidth} / ${this.videoEl.videoHeight}`;
       }
-      this.updatePreviewVisibility();
+      this.syncCameraPowerUi();
+      this.syncCameraPlacement();
       return true;
     } catch (err) {
       const msg = (err && err.message) || 'Não foi possível acessar a webcam.';
       this.showVisionError(`Webcam indisponível: ${msg} A sessão segue com Pomodoro e monitor de janelas.`);
       this.app.logTerminal(`[FOCO/VISÃO]: ${msg}`, 'sys');
+      this.syncCameraPowerUi();
+      this.syncCameraPlacement();
       return false;
     }
   }
@@ -792,25 +970,24 @@ export class FocusController {
       }
     }
     if (this.poseReadout && visionEval) {
-      const blinkPct = Math.round((visionEval.blink || 0) * 100);
+      const bounds = computeAttentionBounds(this.config);
+      const blinkThreshold = visionEval.inNotebookZone
+        ? bounds.blinkThresholdNotebook
+        : bounds.blinkThresholdNormal;
+      const eyesClosed = visionEval.reason === 'drowsy' || (visionEval.blink || 0) >= blinkThreshold;
+      const eyesLabel = eyesClosed ? 'Olhos fechados' : 'Olhos abertos';
       this.poseReadout.textContent = facePresent
-        ? `${formatDirectionLabel(visionEval.yaw, visionEval.pitch)} · Olhos: ${blinkPct}%`
-        : `Rosto fora da câmera`;
+        ? `${formatDirectionLabel(visionEval.yaw, visionEval.pitch)} · ${eyesLabel}`
+        : 'Rosto fora da câmera';
     }
   }
 
   cancelCalibration() {
     if (!this.calState) return;
     clearInterval(this.calState.timer);
-    const restorePreview = this.calState.restorePreview;
     this.calState = null;
     this.calGuideEl?.classList.add('hidden');
-    if (restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
-      this.stopPreviewTicker();
-      this.vision.stop();
-      this.clearLandmarksCanvas();
-    }
-    this.updatePreviewVisibility();
+    this.syncCameraPlacement();
   }
 
   async startGuidedCalibration(target) {
@@ -828,19 +1005,18 @@ export class FocusController {
       top: 'Olhe para a borda de cima da tela',
     };
 
-    const hadPreview = !!this.config.showPreview;
+    this.calState = { target, timer: null, samples: [] };
+    this.syncCameraPlacement();
+
     if (!this.vision.isRunning()) {
-      this.calState = { target, timer: null, step: 3, samples: [], restorePreview: !hadPreview };
-      this.updatePreviewVisibility();
-      const ok = await this.startWebcamSensor();
+      const ok = await this.turnCameraOn();
       if (!ok) {
         this.cancelCalibration();
         return;
       }
-      if (this.engine.phase === 'IDLE') this.ensurePreviewTicker();
-    } else {
-      this.calState = { target, timer: null, step: 3, samples: [], restorePreview: false };
-      this.updatePreviewVisibility();
+    }
+    if (this.engine.phase === 'IDLE' && this.vision.isRunning()) {
+      this.ensurePreviewTicker();
     }
 
     const promptText = labels[target] || 'Olhe para o alvo';
@@ -880,12 +1056,7 @@ export class FocusController {
 
     if (samples.length === 0) {
       this.showVisionError('Rosto não detectado ao finalizar calibração. Garanta boa iluminação e tente novamente.');
-      if (state.restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
-        this.stopPreviewTicker();
-        this.vision.stop();
-        this.clearLandmarksCanvas();
-      }
-      this.updatePreviewVisibility();
+      this.syncCameraPlacement();
       return;
     }
 
@@ -921,13 +1092,7 @@ export class FocusController {
     this.updateAttentionRadar(avg.yaw, avg.pitch, 'focused', true);
     if (this.config.soundAlerts) this.app.audio.playFocusChimeSFX();
     this.app.logTerminal(`[FOCO]: ${logDesc}.`, 'sys');
-
-    if (state.restorePreview && !this.config.showPreview && this.engine.phase === 'IDLE') {
-      this.stopPreviewTicker();
-      this.vision.stop();
-      this.clearLandmarksCanvas();
-    }
-    this.updatePreviewVisibility();
+    this.syncCameraPlacement();
   }
 
   async startSession() {
@@ -955,7 +1120,8 @@ export class FocusController {
       this.vision.stop();
       this.clearLandmarksCanvas();
     }
-    this.updatePreviewVisibility();
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
 
     if (this.ticker) this.ticker.stop();
     this.ticker = createBackgroundTicker(250, (dt, now) => this.tick(dt, now));
@@ -992,7 +1158,8 @@ export class FocusController {
     this.vision.stop();
     this.lastVisionSample = null;
     this.clearLandmarksCanvas();
-    this.updatePreviewVisibility();
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
   }
 
   tick(dt, now) {
@@ -1053,12 +1220,59 @@ export class FocusController {
     this.app.reactor.setFocusState(snap.attentionState === 'focused' ? 'focado' : 'alerta');
   }
 
+  updatePomodoroClock(snap) {
+    if (!this.pomoClock) return;
+    if (!this.config.pomodoroEnabled) {
+      this.pomoClock.classList.add('hidden');
+      this.pomoClock.classList.remove('is-running', 'is-paused', 'is-break', 'is-ending');
+      return;
+    }
+
+    this.pomoClock.classList.remove('hidden');
+    const phase = snap ? snap.phase : 'IDLE';
+    const isIdle = phase === 'IDLE';
+    const isPaused = phase === 'PAUSED';
+    const isBreak = phase === 'BREAK' || (isPaused && this.engine?.pausedFromPhase === 'BREAK');
+
+    const studyMin = Math.max(1, Number(this.config.studyMinutes) || 25);
+    const breakMin = Math.max(1, Number(this.config.breakMinutes) || 5);
+    const totalMs = (isBreak ? breakMin : studyMin) * 60000;
+    const rem = isIdle ? totalMs : Math.max(0, Number(snap?.phaseRemainingMs) || 0);
+    const frac = isIdle ? 1 : clamp(rem / Math.max(1, totalMs), 0, 1);
+    const offset = POMO_CIRC * (1 - frac);
+
+    if (this.pomoRing) this.pomoRing.style.strokeDashoffset = offset.toFixed(2);
+    if (this.pomoTime) this.pomoTime.textContent = formatClock(rem);
+    if (this.pomoPhase) {
+      this.pomoPhase.textContent = isIdle
+        ? 'POMODORO'
+        : isBreak
+        ? 'PAUSA'
+        : isPaused
+        ? 'PAUSADO'
+        : 'ESTUDO';
+    }
+    if (this.pomoCycle) {
+      this.pomoCycle.textContent = `Bloco ${(snap?.pomodorosCompleted || 0) + 1}`;
+    }
+    if (this.pomoActionBtn) {
+      this.pomoActionBtn.textContent = isIdle ? 'Iniciar' : isPaused ? 'Retomar' : 'Pausar';
+    }
+
+    this.pomoClock.classList.toggle('is-running', phase === 'RUNNING' || phase === 'BREAK');
+    this.pomoClock.classList.toggle('is-paused', isPaused);
+    this.pomoClock.classList.toggle('is-break', isBreak);
+    this.pomoClock.classList.toggle('is-ending', !isIdle && !isPaused && rem > 0 && rem < 60000);
+  }
+
   renderSnapshot(snap) {
     if (!snap) return;
     const isIdle = snap.phase === 'IDLE';
     const isPaused = snap.phase === 'PAUSED';
     const isBreak = snap.phase === 'BREAK';
     const isAlert = snap.phase === 'RUNNING' && snap.attentionState !== 'focused';
+
+    this.updatePomodoroClock(snap);
 
     // Botão central
     if (this.toggleBtn && this.btnLabel) {

@@ -112,6 +112,41 @@
       
       <!-- LEFT PANEL: TELEMETRY & HARDWARE -->
       <aside class="hud-sidebar hud-telemetry-panel">
+        <!-- CÂMERA DO MODO FOCO (fixa em cima da Telemetria ou flutuante) -->
+        <div id="focus-cam-dock" class="focus-cam-dock hidden">
+          <aside id="focus-cam-widget" class="focus-cam-widget size-md" aria-label="Câmera do Modo Foco">
+            <div class="focus-cam-head" id="focus-cam-head">
+              <div class="focus-pip-title">
+                <span id="focus-pip-dot" class="focus-pip-dot"></span>
+                <span>CÂMERA · FOCO</span>
+              </div>
+              <div class="focus-pip-actions">
+                <button type="button" id="focus-pip-landmarks-btn" class="focus-pip-btn" title="Mostrar ou ocultar landmarks oficiais">Malha</button>
+                <div class="focus-pip-size-group" id="focus-pip-size-group" title="Tamanho da câmera flutuante">
+                  <button type="button" id="focus-pip-shrink-btn" class="focus-pip-btn" title="Diminuir janela">−</button>
+                  <span id="focus-pip-size-tag" class="focus-pip-size-tag">M</span>
+                  <button type="button" id="focus-pip-grow-btn" class="focus-pip-btn" title="Aumentar janela">+</button>
+                </div>
+                <button type="button" id="focus-cam-float-btn" class="focus-pip-btn" title="Alternar entre fixa na Telemetria e flutuante">Flutuar</button>
+                <button type="button" id="focus-cam-power-btn" class="focus-pip-btn" title="Ligar ou desligar webcam">Ligar</button>
+              </div>
+            </div>
+            <div id="focus-pip-stage" class="focus-pip-stage">
+              <video id="focus-video" class="focus-video" autoplay muted playsinline></video>
+              <canvas id="focus-landmarks-canvas" class="focus-landmarks-canvas"></canvas>
+              <div id="focus-cam-off-overlay" class="focus-cam-off-overlay">
+                <svg class="ic focus-cam-off-ic" aria-hidden="true"><use href="#i-camera"/></svg>
+                <span class="focus-cam-off-text">Câmera desligada</span>
+                <button type="button" id="focus-cam-turnon-btn" class="hud-action-btn focus-cam-turnon-btn">Ligar Câmera</button>
+              </div>
+              <span id="focus-pip-status" class="focus-pip-status hidden">PRONTO</span>
+            </div>
+            <div class="focus-pip-foot">
+              <span id="focus-pose-readout" class="focus-pose-readout">Câmera em espera</span>
+            </div>
+          </aside>
+        </div>
+
         <div class="panel-header">
           <span class="panel-tag" id="env-tag">WEB</span>
           <h3>TELEMETRIA</h3>
@@ -253,7 +288,29 @@
         
         <!-- ARC REACTOR CANVAS VISUALIZER -->
         <div class="atom-stage">
-          <div id="atom-char" class="atom-char s-parado" title="Clique no Atom"></div>
+          <div class="atom-stage-row">
+            <div id="atom-char" class="atom-char s-parado" title="Clique no Atom"></div>
+
+            <!-- RELÓGIO POMODORO ANIMADO (visível apenas quando Pomodoro está ativado) -->
+            <div id="atom-pomodoro-clock" class="atom-pomodoro-clock hidden" aria-label="Relógio Pomodoro">
+              <div class="pomo-ring-wrap">
+                <svg class="pomo-svg" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="pomo-ring-track" cx="60" cy="60" r="50" />
+                  <circle id="atom-pomo-ring" class="pomo-ring-progress" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0" />
+                  <g class="pomo-orbit">
+                    <circle class="pomo-orbit-dot" cx="60" cy="10" r="3.5" />
+                  </g>
+                </svg>
+                <div class="pomo-center">
+                  <span id="atom-pomo-time" class="pomo-time">25:00</span>
+                  <span id="atom-pomo-phase" class="pomo-phase">POMODORO</span>
+                  <span id="atom-pomo-cycle" class="pomo-cycle">Bloco 1</span>
+                </div>
+              </div>
+              <button type="button" id="atom-pomo-action-btn" class="hud-btn-subtle atom-pomo-btn">Iniciar</button>
+            </div>
+          </div>
+
           <div class="reactor-core-info atom-core-info">
             <span class="core-subtitle" id="core-state-subtitle">ONLINE</span>
             <h2 class="core-title" id="core-state-title">Atom</h2>
@@ -732,23 +789,26 @@
           <span class="settings-desc">A análise facial roda 100% no seu navegador via MediaPipe. Nenhuma imagem sai do seu computador.</span>
 
           <label class="focus-check-row">
-            <span>Usar Webcam (atenção visual)</span>
+            <span>Câmera ligada (atenção visual)</span>
             <input type="checkbox" id="focus-use-webcam" checked>
           </label>
 
-          <label class="focus-check-row">
-            <span>Mostrar câmera flutuante</span>
-            <input type="checkbox" id="focus-show-preview">
-          </label>
+          <div class="focus-field">
+            <span class="hud-label">POSIÇÃO DA CÂMERA:</span>
+            <div class="atom-seg" id="focus-cam-placement-seg" role="radiogroup" aria-label="Posição da câmera">
+              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa na Telemetria</button>
+              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Flutuante</button>
+            </div>
+          </div>
 
           <label class="focus-check-row">
-            <span>Mostrar landmarks faciais</span>
+            <span>Mostrar landmarks oficiais (MediaPipe)</span>
             <input type="checkbox" id="focus-show-landmarks">
           </label>
 
           <div class="focus-radar-wrap">
             <span class="hud-label">MAPA DE ATENÇÃO 2D (CIMA / BAIXO / ESQ / DIR):</span>
-            <div class="focus-radar-2d" id="focus-radar-2d" title="Área válida de visão nos monitores e no caderno">
+            <div class="focus-radar-2d" id="focus-radar-2d" title="Arraste os pinos para ajustar ou use os botões de calibração">
               <div class="focus-radar-axis-h"></div>
               <div class="focus-radar-axis-v"></div>
               <span class="focus-radar-lbl top">CIMA</span>
@@ -757,10 +817,10 @@
               <span class="focus-radar-lbl right">DIREITA</span>
               <div id="focus-radar-screen-zone" class="focus-radar-screen-zone"></div>
               <div id="focus-radar-notebook-zone" class="focus-radar-notebook-zone"><span>CADERNO</span></div>
-              <div id="focus-pin-m1" class="focus-radar-pin hidden" title="Tela Principal calibrada">M1</div>
-              <div id="focus-pin-m2" class="focus-radar-pin hidden" title="Outro Monitor calibrado">M2</div>
-              <div id="focus-pin-cad" class="focus-radar-pin is-cad hidden" title="Caderno calibrado">CAD</div>
-              <div id="focus-pin-top" class="focus-radar-pin is-top hidden" title="Limite Cima calibrado">CIMA</div>
+              <div id="focus-pin-m1" class="focus-radar-pin" data-drag-pin="mon1" title="Arraste para ajustar a Tela Principal">M1</div>
+              <div id="focus-pin-m2" class="focus-radar-pin" data-drag-pin="mon2" title="Arraste para ajustar o Outro Monitor">M2</div>
+              <div id="focus-pin-cad" class="focus-radar-pin is-cad" data-drag-pin="notebook" title="Arraste para ajustar o Caderno">CAD</div>
+              <div id="focus-pin-top" class="focus-radar-pin is-top" data-drag-pin="top" title="Arraste para ajustar o Limite de Cima">CIMA</div>
               <div id="focus-radar-dot" class="focus-radar-dot"></div>
             </div>
             <div class="focus-radar-meta">
@@ -774,7 +834,7 @@
             <button type="button" id="focus-cal-cancel-btn" class="hud-btn-subtle">Cancelar</button>
           </div>
 
-          <span class="settings-desc">Clique no alvo e olhe para ele durante os 3s. O Atom identifica automaticamente se o 2º monitor está à esquerda ou à direita.</span>
+          <span class="settings-desc">Arraste os pinos no mapa ou clique no alvo e olhe durante 3s. O Atom detecta se o 2º monitor está à esquerda ou à direita.</span>
 
           <div class="focus-cal-grid">
             <button type="button" id="focus-cal-mon1-btn" class="hud-btn-subtle focus-cal-btn">1. Tela Principal</button>
@@ -822,8 +882,9 @@
           <h4>POMODORO &amp; ALERTAS DO ATOM</h4>
           <label class="focus-check-row">
             <span>Ativar ciclos Pomodoro</span>
-            <input type="checkbox" id="focus-pomodoro-enabled" checked>
+            <input type="checkbox" id="focus-pomodoro-enabled">
           </label>
+          <span class="settings-desc">Quando ativado, exibe um relógio animado ao lado do Atom com ciclos de estudo e pausa.</span>
 
           <div class="focus-inline-group">
             <div class="focus-field">
@@ -904,29 +965,6 @@
         </div>
       </div>
     </div>
-
-    <!-- JANELA FLUTUANTE ARRASTÁVEL DA WEBCAM (MODO FOCO) -->
-    <aside id="focus-pip" class="focus-pip hidden" aria-label="Câmera do Modo Foco">
-      <div class="focus-pip-head" id="focus-pip-head" title="Arraste para mover a câmera pela tela">
-        <div class="focus-pip-title">
-          <span id="focus-pip-dot" class="focus-pip-dot"></span>
-          <span>CÂMERA · LOCAL</span>
-        </div>
-        <div class="focus-pip-actions">
-          <button type="button" id="focus-pip-landmarks-btn" class="focus-pip-btn" title="Mostrar ou ocultar landmarks faciais">Malha</button>
-          <button type="button" id="focus-pip-size-btn" class="focus-pip-btn" title="Alternar tamanho da janela">+</button>
-          <button type="button" id="focus-pip-close-btn" class="focus-pip-btn" title="Ocultar câmera flutuante (o monitoramento continua)">×</button>
-        </div>
-      </div>
-      <div id="focus-pip-stage" class="focus-pip-stage">
-        <video id="focus-video" class="focus-video" autoplay muted playsinline></video>
-        <canvas id="focus-landmarks-canvas" class="focus-landmarks-canvas"></canvas>
-        <span id="focus-pip-status" class="focus-pip-status">PRONTO</span>
-      </div>
-      <div class="focus-pip-foot">
-        <span id="focus-pose-readout" class="focus-pose-readout">Centro · Olhos: 0%</span>
-      </div>
-    </aside>
 
   </div>
 

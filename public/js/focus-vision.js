@@ -453,6 +453,8 @@ export function drawFaceLandmarks(ctx, landmarks, width, height, opts = {}) {
 export class FocusVision {
   constructor() {
     this.landmarker = null;
+    this.DrawingUtilsClass = null;
+    this.FaceLandmarkerClass = null;
     this.loadingPromise = null;
     this.stream = null;
     this.video = null;
@@ -467,7 +469,9 @@ export class FocusVision {
 
     this.loadingPromise = (async () => {
       const visionMod = await import(MEDIAPIPE_BUNDLE_URL);
-      const { FilesetResolver, FaceLandmarker } = visionMod;
+      const { FilesetResolver, FaceLandmarker, DrawingUtils } = visionMod;
+      this.FaceLandmarkerClass = FaceLandmarker || null;
+      this.DrawingUtilsClass = DrawingUtils || null;
       const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
 
       const createWithDelegate = async (delegate) => FaceLandmarker.createFromOptions(fileset, {
@@ -494,6 +498,77 @@ export class FocusVision {
     });
 
     return this.loadingPromise;
+  }
+
+  drawLandmarks(ctx, sample, width, height, opts = {}) {
+    if (!ctx || !width || !height) return;
+    ctx.clearRect(0, 0, width, height);
+    if (!sample || !sample.facePresent || !Array.isArray(sample.landmarks) || sample.landmarks.length === 0) {
+      return;
+    }
+
+    const palette = {
+      issue: '#ef4444',
+      notebook: '#f59e0b',
+      focused: '#10b981',
+    };
+    const color = palette[opts.status] || palette.focused;
+    const FL = this.FaceLandmarkerClass;
+    const DU = this.DrawingUtilsClass;
+
+    if (DU && FL) {
+      try {
+        const drawingUtils = new DU(ctx);
+        const lm = sample.landmarks;
+        if (FL.FACE_LANDMARKS_TESSELATION) {
+          drawingUtils.drawConnectors(lm, FL.FACE_LANDMARKS_TESSELATION, {
+            color: `${color}45`,
+            lineWidth: 0.6,
+          });
+        }
+        const contourGroups = [
+          [FL.FACE_LANDMARKS_FACE_OVAL, 1.3],
+          [FL.FACE_LANDMARKS_RIGHT_EYE, 1.4],
+          [FL.FACE_LANDMARKS_LEFT_EYE, 1.4],
+          [FL.FACE_LANDMARKS_RIGHT_EYEBROW, 1.3],
+          [FL.FACE_LANDMARKS_LEFT_EYEBROW, 1.3],
+          [FL.FACE_LANDMARKS_LIPS, 1.3],
+          [FL.FACE_LANDMARKS_RIGHT_IRIS, 1.5],
+          [FL.FACE_LANDMARKS_LEFT_IRIS, 1.5],
+        ];
+        contourGroups.forEach(([conn, lineWidth]) => {
+          if (conn) drawingUtils.drawConnectors(lm, conn, { color, lineWidth });
+        });
+
+        const nose = lm[1];
+        if (nose) {
+          const yawRad = (Number(opts.yaw) || 0) * DEG_TO_RAD;
+          const pitchRad = (Number(opts.pitch) || 0) * DEG_TO_RAD;
+          const len = Math.min(width, height) * 0.16;
+          const nx = nose.x * width;
+          const ny = nose.y * height;
+          const tx = nx - Math.sin(yawRad) * len;
+          const ty = ny - Math.sin(pitchRad) * len;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        return;
+      } catch (e) {
+        // Fallback para renderer Canvas local caso DrawingUtils falhe
+      }
+    }
+
+    drawFaceLandmarks(ctx, sample.landmarks, width, height, opts);
   }
 
   async start(videoEl = null) {

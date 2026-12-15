@@ -15,7 +15,7 @@ export const DEFAULT_FOCUS_CONFIG = {
   dualMonitor: true,
   useWebcam: true,
   useWindowMonitor: true,
-  pomodoroEnabled: true,
+  pomodoroEnabled: false,
   studyMinutes: 25,
   breakMinutes: 5,
   graceSeconds: 8,
@@ -24,10 +24,10 @@ export const DEFAULT_FOCUS_CONFIG = {
   voiceCooldownSeconds: 55,
   soundAlerts: true,
   browserNotifications: true,
-  showPreview: false,
+  cameraPlacement: 'docked', // 'docked' | 'floating'
+  pipSize: 'md', // 'sm' | 'md' | 'lg' | 'xl'
   showLandmarks: false,
   mirrorYaw: false,
-  pipLarge: false,
   pipPos: null,
   calibration: {
     yaw1: null,
@@ -141,9 +141,9 @@ export function pickAlertPhrase(reason, context = {}, seedIndex = 0) {
       'Mesa vazia detectada. Quando voltar, vamos retomar o ritmo!',
     ],
     drowsy: [
-      'Ei, seus olhos ficaram fechados por vários segundos. Que tal levantar, beber uma água e voltar?',
-      'Estou percebendo sinais de sono. Dá uma respirada ou faça uma pausa rápida para não perder o foco.',
-      'Atenção, não dorme no ponto! Se estiver cansado, use o intervalo do Pomodoro.',
+      'Ei, você está com sono? Notei seus olhos fechados faz alguns segundos. Dá uma levantada e bebe uma água!',
+      'Estou percebendo que você está ficando sonolento. Melhor fazer uma pausa rápida para não dormir estudando!',
+      'Ei, acorda aí! Você parece sonolento com os olhos fechados. Respira fundo ou faz um intervalo curto.',
     ],
     distracting_app: [
       `Você abriu ${appName}. Se não faz parte do estudo, feche e volte ao foco — ou clique em liberar esta janela.`,
@@ -606,6 +606,9 @@ export class FocusEngine {
 
     const graceMs = Math.max(0, Number(this.config.graceSeconds ?? 8)) * 1000;
     const voiceAfterMs = Math.max(graceMs, Number(this.config.voiceAlertAfterSeconds ?? 18) * 1000);
+    const isDrowsy = !!(rawIssue && rawIssue.reason === 'drowsy');
+    const effectiveGraceMs = isDrowsy ? Math.min(graceMs, 1000) : graceMs;
+    const effectiveVoiceAfterMs = isDrowsy ? Math.min(voiceAfterMs, 2000) : voiceAfterMs;
     const voiceCooldownMs = Math.max(5000, Number(this.config.voiceCooldownSeconds ?? 55) * 1000);
     const returnDebounceMs = 1000;
 
@@ -622,7 +625,7 @@ export class FocusEngine {
         const lastEv = this.events[this.events.length - 1];
         if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
 
-        if (this.config.voiceAlerts && this.activeIssueDurationMs >= voiceAfterMs) {
+        if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveVoiceAfterMs) {
           if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
             this.lastVoiceAlertAt = now;
             const phrase = pickAlertPhrase(
@@ -650,7 +653,7 @@ export class FocusEngine {
         this.pendingIssue = { ...rawIssue };
         this.pendingIssueMs += dt;
 
-        if (this.pendingIssueMs >= graceMs) {
+        if (this.pendingIssueMs >= effectiveGraceMs) {
           this.attentionState = rawIssue.reason === 'absent' ? 'absent' : 'distracted';
           this.activeIssue = { ...rawIssue };
           this.activeIssueDurationMs = this.pendingIssueMs;
@@ -672,7 +675,7 @@ export class FocusEngine {
             durationMs: this.activeIssueDurationMs,
           });
 
-          if (this.config.voiceAlerts && this.activeIssueDurationMs >= voiceAfterMs) {
+          if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveVoiceAfterMs) {
             if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
               this.lastVoiceAlertAt = now;
               const phrase = pickAlertPhrase(
