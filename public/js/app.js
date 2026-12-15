@@ -813,11 +813,11 @@ class JarvisApp {
     }
   }
 
-  /** Abas do celular: cada aba mostra um painel; no Chat a webcam flutua mini. */
+  /** Celular: Atom fixo no topo; abas Chat/Foco dividem a parte de baixo. */
   initMobileTabs() {
     const bar = document.getElementById('mobile-tabbar');
     if (!bar) return;
-    document.body.dataset.mobileTab = 'atom';
+    document.body.dataset.mobileTab = 'chat';
     bar.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tab = btn.getAttribute('data-mobile-tab');

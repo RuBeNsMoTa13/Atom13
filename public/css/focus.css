@@ -1313,3 +1313,30 @@
   .focus-cam-widget.is-floating.size-xl { width: min(92vw, 420px) !important; max-width: min(92vw, 420px) !important; }
   body[data-mobile-tab="chat"] #focus-cam-widget { touch-action: none; }
 }
+
+
+/* Celular: sem aba do Atom — ele fica fixo no topo e a tela divide embaixo */
+@media (max-width: 760px) {
+  .hud-cockpit { display: flex !important; flex-direction: column; gap: 10px; }
+  .hud-centerstage {
+    display: flex !important; flex-direction: column;
+    flex: 0 0 auto; height: auto; max-height: 38dvh;
+    overflow: hidden; padding: 8px 10px; order: 1;
+  }
+  .hud-chat-panel, .hud-telemetry-panel {
+    flex: 1 1 auto; min-height: 0; height: auto; order: 2;
+  }
+  body[data-mobile-tab="chat"] .hud-telemetry-panel,
+  body[data-mobile-tab="foco"] .hud-chat-panel { display: none !important; }
+  body[data-mobile-tab="chat"] .hud-chat-panel,
+  body[data-mobile-tab="foco"] .hud-telemetry-panel { display: flex !important; flex-direction: column; }
+
+  .atom-stage { flex: 0 1 auto; width: 100%; justify-content: center; min-height: 0; }
+  #atom-char { width: min(150px, 42vw, 19dvh); height: min(150px, 42vw, 19dvh); }
+  .atom-stage-row { flex-direction: row; align-items: center; justify-content: center; }
+  .voice-controls-bar {
+    width: 100%; display: flex; flex-wrap: nowrap; gap: 6px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px;
+  }
+  .voice-controls-bar > button { flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
+}
