@@ -1272,3 +1272,31 @@
     font-size: 9.5px; -webkit-line-clamp: 2;
   }
 }
+
+/* Celular: webcam flutuante é mini de verdade (não pega a interface inteira)
+   e a aba Atom preenche a tela sem buraco no meio. */
+@media (max-width: 760px) {
+  .focus-cam-widget.is-floating {
+    position: fixed;
+    width: min(62vw, 260px) !important;
+    max-width: min(62vw, 260px) !important;
+    max-height: 46dvh;
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    z-index: 170;
+  }
+  .focus-cam-widget.is-floating .focus-pip-stage { aspect-ratio: 16 / 9; }
+  .focus-cam-widget.is-floating .focus-pip-actions { display: none; }
+
+  body[data-mobile-tab="atom"] .hud-centerstage { justify-content: flex-start; }
+  body[data-mobile-tab="atom"] .atom-stage {
+    flex: 1; width: 100%; justify-content: center; min-height: 0;
+  }
+  body[data-mobile-tab="atom"] #atom-char {
+    width: min(240px, 62vw, 34dvh); height: min(240px, 62vw, 34dvh);
+  }
+  body[data-mobile-tab="atom"] .voice-controls-bar {
+    width: 100%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  }
+  body[data-mobile-tab="atom"] .voice-controls-bar > button { flex: 1 1 42%; min-height: 46px; }
+}
