@@ -273,6 +273,8 @@ export class FocusController {
     // Pomodoro & alertas
     this.pomodoroEnabledEl = document.getElementById('focus-pomodoro-enabled');
     this.pomodoroThemeEl = document.getElementById('focus-pomodoro-theme');
+    this.alarmSoundsEl = document.getElementById('focus-alarm-sounds');
+    this.alarmVolumeEl = document.getElementById('focus-alarm-volume');
     this.studyMinutesEl = document.getElementById('focus-study-minutes');
     this.breakMinutesEl = document.getElementById('focus-break-minutes');
     this.graceSecondsEl = document.getElementById('focus-grace-seconds');
@@ -378,6 +380,11 @@ export class FocusController {
       this.renderSnapshot(snap);
       this.updatePomodoroClock(snap);
     });
+
+    this.alarmVolumeEl?.addEventListener('input', () => {
+      this.updateConfig({ pomodoroAlarmVolume: Number(this.alarmVolumeEl.value) });
+    });
+    this.renderAlarmSounds();
 
     this.pomodoroThemeEl?.addEventListener('change', () => {
       this.updateConfig({ pomodoroClockTheme: this.pomodoroThemeEl.value === 'noite' ? 'noite' : 'creme' });
@@ -656,6 +663,52 @@ export class FocusController {
     this.applyPipAppearance();
   }
 
+  renderAlarmSounds() {
+    if (!this.alarmSoundsEl) return;
+    const sounds = [
+      ['classico', 'Clássico', 'dois sinos, o de sempre'],
+      ['grave', 'Grave', 'sinos mais baixos e lentos'],
+      ['agudo', 'Agudo', 'sinos mais altos e rápidos'],
+      ['campainha', 'Campainha', 'um sino só, bem rápido'],
+      ['digital', 'Digital', 'bip de relógio digital'],
+      ['suave', 'Suave', 'sininhos calmos'],
+      ['silencioso', 'Silencioso', 'só treme, sem som'],
+    ];
+    const current = this.config.pomodoroAlarmSound || 'classico';
+    this.alarmSoundsEl.innerHTML = '';
+    sounds.forEach(([id, name, desc]) => {
+      const row = document.createElement('div');
+      row.className = 'focus-phrase-row focus-alarm-row' + (id === current ? ' is-selected' : '');
+
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'focus-alarm-pick';
+      pick.setAttribute('role', 'radio');
+      pick.setAttribute('aria-checked', id === current ? 'true' : 'false');
+      pick.innerHTML = `<strong>${name}</strong><small>${desc}</small>`;
+      pick.addEventListener('click', () => {
+        this.updateConfig({ pomodoroAlarmSound: id });
+        this.renderAlarmSounds();
+        this.previewAlarmSound(id);
+      });
+
+      const listenBtn = document.createElement('button');
+      listenBtn.type = 'button';
+      listenBtn.className = 'hud-btn-subtle focus-phrase-btn';
+      listenBtn.textContent = 'Ouvir';
+      listenBtn.title = `Ouvir o som ${name}`;
+      listenBtn.addEventListener('click', () => this.previewAlarmSound(id));
+
+      row.append(pick, listenBtn);
+      this.alarmSoundsEl.appendChild(row);
+    });
+  }
+
+  previewAlarmSound(style) {
+    this.app.audio.ensureAudioContext();
+    this.app.audio.playRetroAlarmSFX(2200, style, this.config.pomodoroAlarmVolume ?? 80);
+  }
+
   syncPhraseFields() {
     (this.phraseBoxes || []).forEach((box) => {
       const cat = box.getAttribute('data-phrase-box');
@@ -828,6 +881,8 @@ export class FocusController {
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
     if (this.pomodoroEnabledEl) this.pomodoroEnabledEl.checked = !!c.pomodoroEnabled;
     if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = c.pomodoroClockTheme === 'noite' ? 'noite' : 'creme';
+    if (this.alarmVolumeEl) this.alarmVolumeEl.value = String(c.pomodoroAlarmVolume ?? 80);
+    this.renderAlarmSounds();
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
     if (this.breakMinutesEl) this.breakMinutesEl.value = String(c.breakMinutes ?? 5);
     if (this.graceSecondsEl) this.graceSecondsEl.value = String(c.graceSeconds ?? 8);
@@ -1350,7 +1405,11 @@ export class FocusController {
   /** Despertador retrô: treme, balança sinos/martelo e toca por ~3,6s. */
   ringPomodoroAlarm() {
     const ringMs = this.config.soundAlerts
-      ? this.app.audio.playRetroAlarmSFX(3600)
+      ? (this.app.audio.playRetroAlarmSFX(
+          3600,
+          this.config.pomodoroAlarmSound || 'classico',
+          this.config.pomodoroAlarmVolume ?? 80,
+        ) || 3600)
       : 3600;
     if (this.pomoClock) {
       this.pomoClock.classList.remove('is-ringing');

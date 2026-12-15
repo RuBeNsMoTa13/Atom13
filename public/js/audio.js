@@ -237,39 +237,46 @@ export class JarvisAudio {
    * (martelo indo de um sino ao outro), sintetizadas sem arquivo de áudio.
    * Retorna a duração em ms; stopRetroAlarmSFX() silencia na hora.
    */
-  playRetroAlarmSFX(durationMs = 3600) {
-    if (!this.audioCtx) return 0;
+  playRetroAlarmSFX(durationMs = 3600, style = 'classico', volume = 80) {
+    if (!this.audioCtx || style === 'silencioso') return 0;
     this.stopRetroAlarmSFX();
     this.ensureAudioContext();
     const ctx = this.audioCtx;
     const startAt = ctx.currentTime + 0.02;
-    const strikeEvery = 0.078; // ~13 batidas/s, ritmo de despertador antigo
-    const strikes = Math.max(1, Math.floor(durationMs / 1000 / strikeEvery));
+    // Cada modelo: frequências dos dois sinos, ritmo e timbre
+    const styles = {
+      classico:  { freqs: [1567.98, 2093.0], every: 0.078, type: 'sine',   partials: [[1, 0.16], [2.74, 0.07], [5.43, 0.03]], decay: 0.16 },
+      grave:     { freqs: [783.99, 1046.5],  every: 0.11,  type: 'sine',   partials: [[1, 0.2], [2.74, 0.08], [5.43, 0.03]],  decay: 0.22 },
+      agudo:     { freqs: [2093.0, 2637.02], every: 0.06,  type: 'sine',   partials: [[1, 0.13], [2.74, 0.06], [5.43, 0.025]], decay: 0.13 },
+      campainha: { freqs: [1760.0, 1760.0],  every: 0.05,  type: 'sine',   partials: [[1, 0.15], [3.01, 0.06]],               decay: 0.1 },
+      digital:   { freqs: [880.0, 880.0],    every: 0.25,  type: 'square', partials: [[1, 0.07]],                              decay: 0.14 },
+      suave:     { freqs: [1046.5, 1318.51], every: 0.3,   type: 'sine',   partials: [[1, 0.18], [2.0, 0.05]],                decay: 0.45 },
+    };
+    const cfg = styles[style] || styles.classico;
+    const strikes = Math.max(1, Math.floor(durationMs / 1000 / cfg.every));
     const master = ctx.createGain();
-    master.gain.setValueAtTime(0.9, startAt);
+    master.gain.setValueAtTime(Math.max(0, Math.min(100, Number(volume) || 0)) / 100, startAt);
     master.connect(ctx.destination);
     this.retroAlarmMaster = master;
 
     for (let i = 0; i < strikes; i++) {
-      const t = startAt + i * strikeEvery;
-      // Sino esquerdo mais grave, direito mais agudo; volume respira em ondas
-      const base = i % 2 === 0 ? 1567.98 : 2093.0;
+      const t = startAt + i * cfg.every;
+      const base = cfg.freqs[i % 2];
       const wave = 0.75 + 0.25 * Math.sin((i / strikes) * Math.PI * 4);
-      // Parciais inarmônicas = timbre metálico de sino, não de apito
-      [[1, 0.16], [2.74, 0.07], [5.43, 0.03]].forEach(([ratio, vol]) => {
+      cfg.partials.forEach(([ratio, vol]) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
+        osc.type = cfg.type;
         osc.frequency.setValueAtTime(base * ratio, t);
         gain.gain.setValueAtTime(vol * wave, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + cfg.decay);
         osc.connect(gain);
         gain.connect(master);
         osc.start(t);
-        osc.stop(t + 0.17);
+        osc.stop(t + cfg.decay + 0.01);
       });
     }
-    const totalMs = Math.round(strikes * strikeEvery * 1000);
+    const totalMs = Math.round(strikes * cfg.every * 1000);
     this.retroAlarmTimer = setTimeout(() => this.stopRetroAlarmSFX(), totalMs + 250);
     return totalMs;
   }

@@ -59,6 +59,8 @@ export const DEFAULT_FOCUS_CONFIG = {
   useWindowMonitor: true,
   pomodoroEnabled: false,
   pomodoroClockTheme: 'creme', // 'creme' | 'noite'
+  pomodoroAlarmSound: 'classico', // classico | grave | agudo | campainha | digital | suave | silencioso
+  pomodoroAlarmVolume: 80, // 0-100
   studyMinutes: 25,
   breakMinutes: 5,
   graceSeconds: 8, // tolerância: passou disso distraído, conta e o Atom fala

@@ -280,6 +280,35 @@
   margin-top: 6px;
   font-size: 11px;
 }
+.focus-alarm-row {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 5px 6px 5px 10px;
+}
+.focus-alarm-row.is-selected {
+  border-color: var(--accent-red);
+  background: rgba(225, 29, 29, 0.08);
+}
+.focus-alarm-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+}
+.focus-alarm-pick small {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
 
 /* Véu atrás do painel do Modo Foco: clicar fora não fecha, só o X */
 .focus-drawer-scrim {
