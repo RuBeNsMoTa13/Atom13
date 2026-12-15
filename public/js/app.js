@@ -186,6 +186,7 @@ class JarvisApp {
       this.stopScreenShareBtn.addEventListener('click', () => this.stopScreenShare());
     }
     document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
+    this.initMobileTabs();
     // iPhone/Android: sair do navegador suspende a página e a captura de tela
     // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
     // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
@@ -810,6 +811,26 @@ class JarvisApp {
       console.warn("Compartilhamento de tela cancelado ou negado:", err);
       this.stopScreenShare();
     }
+  }
+
+  /** Abas do celular: cada aba mostra um painel; no Chat a webcam flutua mini. */
+  initMobileTabs() {
+    const bar = document.getElementById('mobile-tabbar');
+    if (!bar) return;
+    document.body.dataset.mobileTab = 'atom';
+    bar.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-mobile-tab');
+        if (tab === 'mais') {
+          document.getElementById('toggle-settings-btn')?.click();
+          return;
+        }
+        document.body.dataset.mobileTab = tab;
+        bar.querySelectorAll('.mobile-tab').forEach((b) =>
+          b.classList.toggle('is-active', b === btn));
+        window.scrollTo(0, 0);
+      });
+    });
   }
 
   async requestScreenWakeLock() {
