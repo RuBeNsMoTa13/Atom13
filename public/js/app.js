@@ -361,11 +361,18 @@ class JarvisApp {
         const id = btn.getAttribute('data-drawer');
         if (id) {
           document.getElementById(id).classList.remove('open');
+          this.syncFocusDrawerScrim();
           this.focus?.onDrawerVisibilityChange();
         } else {
           this.dossierModal.classList.add('hidden');
         }
       });
+    });
+
+    // Clicar fora do painel do Modo Foco não fecha: o véu só bloqueia
+    // o clique. Quem fecha é o X (ou o botão que abriu o painel).
+    document.getElementById('focus-drawer-scrim')?.addEventListener('click', (e) => {
+      e.stopPropagation();
     });
 
     this.openResearchFolderBtn.addEventListener('click', () => {
@@ -1417,8 +1424,15 @@ class JarvisApp {
         this.loadResearches();
       }
     }
+    this.syncFocusDrawerScrim();
     this.focus?.onDrawerVisibilityChange();
     this.audio.playToolBeep();
+  }
+
+  syncFocusDrawerScrim() {
+    const scrim = document.getElementById('focus-drawer-scrim');
+    if (!scrim) return;
+    scrim.classList.toggle('hidden', !this.focusDrawer?.classList.contains('open'));
   }
 
   logTerminal(text, type = 'out') {
@@ -2289,6 +2303,7 @@ class JarvisApp {
       this.researchesDrawer?.classList.remove('open');
       this.settingsDrawer?.classList.remove('open');
       this.focusDrawer?.classList.remove('open');
+      this.syncFocusDrawerScrim();
       this.renderHistory();
       this.focus?.onDrawerVisibilityChange();
     }

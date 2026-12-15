@@ -726,6 +726,9 @@
       </div>
     </div>
 
+    <!-- Véu do painel do Modo Foco: clicar fora NÃO fecha, só o X -->
+    <div id="focus-drawer-scrim" class="focus-drawer-scrim hidden" aria-hidden="true"></div>
+
     <!-- DRAWER: MODO FOCO & ATENÇÃO -->
     <div class="hud-drawer" id="focus-drawer">
       <div class="drawer-header">
@@ -894,7 +897,8 @@
 
         <!-- POMODORO & ALERTAS FALADOS -->
         <div class="settings-section">
-          <h4>POMODORO &amp; ALERTAS DO ATOM</h4>
+          <h4>POMODORO (RELÓGIO E CICLOS)</h4>
+          <span class="settings-desc">Só o relógio: ativar, modelo, tempo de estudo e de pausa. Os alertas de voz do Atom ficam na seção abaixo.</span>
           <label class="focus-check-row">
             <span>Ativar ciclos Pomodoro</span>
             <input type="checkbox" id="focus-pomodoro-enabled">
@@ -902,10 +906,10 @@
           <span class="settings-desc">Ele não aparece sozinho ao abrir a página: só quando você ativa aqui. Aí exibe um despertador retrô analógico ao lado do Atom. No fim de cada ciclo ele treme, balança os sinos e toca como despertador antigo; clique nele para silenciar.</span>
 
           <div class="focus-field">
-            <label class="hud-label" for="focus-pomodoro-theme">VISUAL DO DESPERTADOR:</label>
+            <label class="hud-label" for="focus-pomodoro-theme">MODELO DO RELÓGIO:</label>
             <select id="focus-pomodoro-theme" class="hud-input">
-              <option value="creme">Creme Clássico</option>
-              <option value="noite">Azul Noite (100% cores do Atom)</option>
+              <option value="creme">Creme</option>
+              <option value="noite">Azul Noite</option>
             </select>
           </div>
 
@@ -919,6 +923,13 @@
               <input type="number" id="focus-break-minutes" class="hud-input" min="1" max="60" value="5">
             </div>
           </div>
+
+        </div>
+
+        <!-- ALERTAS DO ATOM (VOZ) -->
+        <div class="settings-section">
+          <h4>ALERTAS DO ATOM (QUANDO ELE FALA)</h4>
+          <span class="settings-desc">Só os avisos de distração: tolerância, voz, bip e notificações. Não muda o Pomodoro.</span>
 
           <div class="focus-inline-group">
             <div class="focus-field">

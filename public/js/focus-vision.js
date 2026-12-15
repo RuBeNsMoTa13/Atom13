@@ -762,8 +762,10 @@ export class FocusVision {
 
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
-        width: { ideal: 640 },
-        height: { ideal: 360 },
+        // Horizontal igual no PC, mesmo no celular em pé
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        aspectRatio: { ideal: 16 / 9 },
         frameRate: { ideal: 15, max: 20 },
         facingMode: 'user',
       },
