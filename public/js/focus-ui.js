@@ -281,7 +281,7 @@ export class FocusController {
     this.soundAlertsEl = document.getElementById('focus-sound-alerts');
     this.browserNotifEl = document.getElementById('focus-browser-notif');
     this.testVoiceBtn = document.getElementById('focus-test-voice-btn');
-    this.phraseEls = [...document.querySelectorAll('[data-phrase-cat]')];
+    this.phraseBoxes = [...document.querySelectorAll('[data-phrase-box]')];
     this.phrasesResetBtn = document.getElementById('focus-phrases-reset-btn');
 
     // Histórico
@@ -399,17 +399,6 @@ export class FocusController {
     bindNum(this.graceSecondsEl, 'graceSeconds', 0, 60, 8);
     bindNum(this.voiceCooldownEl, 'voiceCooldownSeconds', 10, 300, 30);
 
-    this.phraseEls.forEach((el) => {
-      el.addEventListener('change', () => {
-        const cat = el.getAttribute('data-phrase-cat');
-        const lines = el.value.split('\n').map((t) => t.trim()).filter(Boolean);
-        const alertPhrases = { ...(this.config.alertPhrases || {}) };
-        if (lines.length) alertPhrases[cat] = lines;
-        else delete alertPhrases[cat];
-        this.updateConfig({ alertPhrases: Object.keys(alertPhrases).length ? alertPhrases : null });
-        this.syncPhraseFields();
-      });
-    });
     this.phrasesResetBtn?.addEventListener('click', () => {
       this.updateConfig({ alertPhrases: null });
       this.syncPhraseFields();
@@ -668,11 +657,75 @@ export class FocusController {
   }
 
   syncPhraseFields() {
-    (this.phraseEls || []).forEach((el) => {
-      const cat = el.getAttribute('data-phrase-cat');
+    (this.phraseBoxes || []).forEach((box) => {
+      const cat = box.getAttribute('data-phrase-box');
+      const defaults = DEFAULT_ALERT_PHRASES[cat] || [];
       const custom = this.config.alertPhrases?.[cat];
-      const lines = Array.isArray(custom) && custom.length ? custom : (DEFAULT_ALERT_PHRASES[cat] || []);
-      el.value = lines.join('\n');
+      const lines = Array.isArray(custom) && custom.length ? custom : defaults;
+      box.innerHTML = '';
+
+      const save = () => {
+        const values = [...box.querySelectorAll('.focus-phrase-input')]
+          .map((el) => el.value.trim()).filter(Boolean);
+        const alertPhrases = { ...(this.config.alertPhrases || {}) };
+        const isDefault = values.length === defaults.length
+          && values.every((v, i) => v === defaults[i]);
+        if (!values.length || isDefault) delete alertPhrases[cat];
+        else alertPhrases[cat] = values;
+        this.updateConfig({ alertPhrases: Object.keys(alertPhrases).length ? alertPhrases : null });
+        this.syncPhraseFields();
+      };
+
+      lines.forEach((text, idx) => {
+        const row = document.createElement('div');
+        row.className = 'focus-phrase-row';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'hud-input focus-phrase-input';
+        input.value = text;
+        input.setAttribute('aria-label', `Frase ${idx + 1}`);
+        input.addEventListener('change', save);
+
+        const listenBtn = document.createElement('button');
+        listenBtn.type = 'button';
+        listenBtn.className = 'hud-btn-subtle focus-phrase-btn';
+        listenBtn.textContent = 'Ouvir';
+        listenBtn.title = 'Ouvir esta frase na voz do Atom';
+        listenBtn.addEventListener('click', () => {
+          this.app.audio.ensureAudioContext();
+          this.app.audio.speakAlert(input.value.replaceAll('{app}', 'essa janela'));
+        });
+
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'hud-btn-subtle focus-phrase-btn';
+        resetBtn.textContent = 'Reset';
+        resetBtn.title = defaults[idx]
+          ? `Voltar para a frase padrão: ${defaults[idx]}`
+          : 'Remover esta frase extra';
+        resetBtn.disabled = text === defaults[idx];
+        resetBtn.addEventListener('click', () => {
+          if (defaults[idx]) input.value = defaults[idx];
+          else input.value = '';
+          save();
+        });
+
+        row.append(input, listenBtn, resetBtn);
+        box.appendChild(row);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'hud-btn-subtle focus-phrase-add';
+      addBtn.textContent = '+ Adicionar frase';
+      addBtn.addEventListener('click', () => {
+        const alertPhrases = { ...(this.config.alertPhrases || {}) };
+        alertPhrases[cat] = [...lines, 'Nova frase do Atom'];
+        this.updateConfig({ alertPhrases });
+        this.syncPhraseFields();
+      });
+      box.appendChild(addBtn);
     });
   }
 

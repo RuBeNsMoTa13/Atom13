@@ -257,6 +257,29 @@
 .focus-phrases-box .focus-field {
   margin-top: 8px;
 }
+.focus-phrase-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.focus-phrase-input {
+  flex: 1;
+  min-width: 0;
+}
+.focus-phrase-btn {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+.focus-phrase-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.focus-phrase-add {
+  margin-top: 6px;
+  font-size: 11px;
+}
 
 /* Véu atrás do painel do Modo Foco: clicar fora não fecha, só o X */
 .focus-drawer-scrim {
