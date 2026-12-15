@@ -1340,3 +1340,29 @@
   }
   .voice-controls-bar > button { flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
 }
+
+/* Celular: tamanhos de botão pensados pro dedo (alvo mínimo ~44px) */
+@media (max-width: 760px) {
+  /* Abas: as mais usadas, maiores */
+  .mobile-tab { min-height: 54px; font-size: 15px; border-radius: 10px; }
+  /* Topo: ícones quadrados tocáveis, sem espremer */
+  .hud-header .hud-btn-nav, .hud-header .atom-square-btn,
+  .hud-header .hud-icon-btn { width: 44px; height: 44px; min-width: 44px; }
+  .hud-header .hud-select { min-height: 44px; font-size: 13px; }
+  /* Controles do Atom: altura de dedo, texto legível */
+  .voice-controls-bar > button { min-height: 48px; padding: 10px 16px; font-size: 13px; }
+  /* Chat */
+  .hud-mini-btn { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+  .chat-header .hud-icon-btn { width: 40px; height: 40px; }
+  .composer-toolbar button, .composer-toolbar label { min-height: 44px; }
+  .hud-send-btn { min-height: 52px; padding: 12px 20px; font-size: 14px; }
+  .chat-composer textarea, .chat-composer input[type="text"] { font-size: 16px; }
+  /* Gavetas/painéis */
+  .close-drawer-btn { width: 44px; height: 44px; }
+  .hud-action-btn, .hud-btn-subtle { min-height: 44px; padding: 10px 14px; font-size: 13px; }
+  .focus-check-row { min-height: 48px; }
+  .focus-check-row input[type="checkbox"] { width: 24px; height: 24px; }
+  .hud-input, select.hud-input { min-height: 46px; font-size: 14px; }
+  /* Câmera: compactos, mas ainda tocáveis (não são os principais) */
+  .focus-pip-btn { min-height: 40px; padding: 8px 11px; font-size: 12px; }
+}
