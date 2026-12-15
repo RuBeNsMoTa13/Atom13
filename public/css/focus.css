@@ -1266,7 +1266,6 @@
     width: 38vw !important; max-width: 180px !important;
     box-shadow: 0 10px 28px rgba(0,0,0,.45); margin: 0;
   }
-  body[data-mobile-tab="chat"] #focus-cam-widget .focus-pip-actions,
   body[data-mobile-tab="chat"] #focus-cam-widget .focus-pip-foot { display: none; }
   body[data-mobile-tab="chat"] #focus-cam-widget .focus-pose-readout {
     font-size: 9.5px; -webkit-line-clamp: 2;
@@ -1286,7 +1285,6 @@
     z-index: 170;
   }
   .focus-cam-widget.is-floating .focus-pip-stage { aspect-ratio: 16 / 9; }
-  .focus-cam-widget.is-floating .focus-pip-actions { display: none; }
 
   body[data-mobile-tab="atom"] .hud-centerstage { justify-content: flex-start; }
   body[data-mobile-tab="atom"] .atom-stage {
@@ -1299,4 +1297,19 @@
     width: 100%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
   }
   body[data-mobile-tab="atom"] .voice-controls-bar > button { flex: 1 1 42%; min-height: 46px; }
+}
+
+
+/* Celular: botões da câmera sempre visíveis e tocáveis; arrastar de qualquer lugar */
+@media (max-width: 760px) {
+  .focus-cam-widget.is-floating { touch-action: none; cursor: grab; }
+  .focus-cam-widget.is-floating:active { cursor: grabbing; }
+  .focus-cam-head { flex-wrap: wrap; row-gap: 4px; }
+  .focus-pip-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .focus-pip-btn { min-height: 34px; padding: 6px 9px; font-size: 11.5px; }
+  .focus-cam-widget.is-floating.size-sm { width: min(46vw, 190px) !important; max-width: min(46vw, 190px) !important; }
+  .focus-cam-widget.is-floating.size-md { width: min(62vw, 260px) !important; max-width: min(62vw, 260px) !important; }
+  .focus-cam-widget.is-floating.size-lg { width: min(80vw, 340px) !important; max-width: min(80vw, 340px) !important; }
+  .focus-cam-widget.is-floating.size-xl { width: min(92vw, 420px) !important; max-width: min(92vw, 420px) !important; }
+  body[data-mobile-tab="chat"] #focus-cam-widget { touch-action: none; }
 }

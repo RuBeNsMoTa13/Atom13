@@ -476,11 +476,16 @@ export class FocusController {
   }
 
   setupPipDrag() {
-    if (!this.camWidget || !this.camHead) return;
+    if (!this.camWidget) return;
     let drag = null;
+    const draggable = () =>
+      this.camWidget.classList.contains('is-floating') ||
+      (window.innerWidth <= 760 && document.body.dataset.mobileTab === 'chat');
 
-    this.camHead.addEventListener('pointerdown', (e) => {
-      if (!this.camWidget.classList.contains('is-floating')) return;
+    // Arrasta pegando em qualquer lugar da câmera (vídeo, título, rodapé),
+    // menos nos botões.
+    this.camWidget.addEventListener('pointerdown', (e) => {
+      if (!draggable()) return;
       if (e.target && e.target.closest('button')) return;
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
@@ -490,10 +495,10 @@ export class FocusController {
         offsetX: e.clientX - rect.left,
         offsetY: e.clientY - rect.top,
       };
-      try { this.camHead.setPointerCapture(e.pointerId); } catch (err) {}
+      try { this.camWidget.setPointerCapture(e.pointerId); } catch (err) {}
     });
 
-    this.camHead.addEventListener('pointermove', (e) => {
+    this.camWidget.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       const w = this.camWidget.offsetWidth || 290;
       const h = this.camWidget.offsetHeight || 200;
@@ -515,8 +520,8 @@ export class FocusController {
         this.updateConfig({ pipPos: { left: Math.round(rect.left), top: Math.round(rect.top) } });
       }
     };
-    this.camHead.addEventListener('pointerup', endDrag);
-    this.camHead.addEventListener('pointercancel', endDrag);
+    this.camWidget.addEventListener('pointerup', endDrag);
+    this.camWidget.addEventListener('pointercancel', endDrag);
   }
 
   setupRadarDrag() {
