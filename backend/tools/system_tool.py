@@ -395,3 +395,81 @@ def get_system_telemetry() -> Dict[str, Any]:
             "success": False,
             "error": str(e)
         }
+
+
+def get_active_window() -> Dict[str, Any]:
+    """
+    Retorna título e processo da janela em foco no Windows local.
+    Em ambiente nuvem ou sistemas não-Windows retorna supported=False sem erro.
+    """
+    if is_cloud_environment():
+        return {
+            "success": False,
+            "supported": False,
+            "reason": "cloud",
+            "title": "",
+            "process": "",
+            "pid": None,
+        }
+
+    if platform.system() != "Windows":
+        return {
+            "success": False,
+            "supported": False,
+            "reason": "unsupported_os",
+            "title": "",
+            "process": "",
+            "pid": None,
+        }
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return {
+                "success": True,
+                "supported": True,
+                "title": "",
+                "process": "",
+                "pid": None,
+            }
+
+        length = user32.GetWindowTextLengthW(hwnd)
+        title = ""
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value
+
+        pid_val = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid_val))
+        pid = int(pid_val.value) if pid_val.value else None
+
+        proc_name = ""
+        if pid:
+            try:
+                import psutil
+                proc_name = psutil.Process(pid).name() or ""
+            except Exception:
+                proc_name = ""
+
+        return {
+            "success": True,
+            "supported": True,
+            "title": title,
+            "process": proc_name,
+            "pid": pid,
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "supported": False,
+            "reason": f"error: {e}",
+            "title": "",
+            "process": "",
+            "pid": None,
+        }
+

@@ -180,6 +180,58 @@ export class JarvisAudio {
     });
   }
 
+  playFocusWarningSFX() {
+    if (!this.audioCtx) return;
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+
+    [520, 440].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + i * 0.14;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      osc.stop(start + 0.13);
+    });
+  }
+
+  playFocusChimeSFX() {
+    if (!this.audioCtx) return;
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + i * 0.09;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.09, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      osc.stop(start + 0.29);
+    });
+  }
+
   /* ==========================================================================
      RECONHECIMENTO DE FALA (STT) - MOTOR HÍBRIDO NATIVO + HARDWARE BACKEND
      ========================================================================== */
@@ -695,6 +747,22 @@ export class JarvisAudio {
     if (!cleanText) return false;
     this.isSpeakingNow = true;
     this.isPreview = false;
+    if (this.voiceEngine === 'natural') {
+      this.speakNatural(cleanText, this.geminiVoice).catch(() => this.speakBrowser(cleanText));
+    } else {
+      this.speakBrowser(cleanText);
+    }
+    return true;
+  }
+
+  /** Fala alerta do Modo Foco sem acionar conversa contínua e mesmo com TTS do chat desligado. */
+  speakAlert(text) {
+    if (this.blocked) return false;
+    this.stopSpeaking(true);
+    const cleanText = this.cleanForSpeech(text);
+    if (!cleanText) return false;
+    this.isSpeakingNow = true;
+    this.isPreview = true;
     if (this.voiceEngine === 'natural') {
       this.speakNatural(cleanText, this.geminiVoice).catch(() => this.speakBrowser(cleanText));
     } else {

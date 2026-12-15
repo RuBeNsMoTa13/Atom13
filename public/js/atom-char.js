@@ -14,6 +14,8 @@ const LABELS = {
   pensando: ['PROCESSANDO', 'PENSANDO'],
   falando:  ['RESPONDENDO', 'FALANDO'],
   vendo:    ['VISÃO ATIVA', 'VENDO A TELA'],
+  focado:   ['MODO FOCO', 'ESTUDANDO'],
+  alerta:   ['ATENÇÃO', 'DISTRAÍDO'],
   feliz:    ['PRONTO', 'FEITO'],
   dormindo: ['EM ESPERA', 'DORMINDO'],
   confuso:  ['ALGO DEU ERRADO', 'HMM?'],
@@ -28,6 +30,7 @@ export class AtomCharacter {
     this.appState = 'IDLE';
     this.face = 'parado';
     this.seeing = false;
+    this.focusState = null;
     this.flashTimer = null;
     this.sleepTimer = null;
     if (!this.el) return;
@@ -83,6 +86,12 @@ export class AtomCharacter {
     if (!this.flashTimer) this.apply();
   }
 
+  /** Estado do Modo Foco: 'focado' | 'alerta' | null. */
+  setFocusState(state) {
+    this.focusState = (state === 'focado' || state === 'alerta') ? state : null;
+    if (!this.flashTimer) this.apply();
+  }
+
   /** Reação curta (feliz, confuso) que volta sozinha para o estado atual. */
   flash(face, ms = 1800) {
     clearTimeout(this.flashTimer);
@@ -92,10 +101,13 @@ export class AtomCharacter {
 
   apply() {
     const map = { LISTENING: 'ouvindo', THINKING: 'pensando', SPEAKING: 'falando' };
-    let face = map[this.appState] || (this.seeing ? 'vendo' : 'parado');
+    let face = map[this.appState]
+      || (this.focusState === 'alerta' ? 'alerta'
+        : (this.seeing ? 'vendo'
+          : (this.focusState === 'focado' ? 'focado' : 'parado')));
     this.show(face);
     clearTimeout(this.sleepTimer);
-    if (face === 'parado') {
+    if (face === 'parado' && !this.focusState) {
       this.sleepTimer = setTimeout(() => { if (!this.flashTimer) this.show('dormindo'); }, SLEEP_AFTER_MS);
     }
   }

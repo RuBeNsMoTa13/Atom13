@@ -12,6 +12,7 @@ const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 import { JarvisAudio } from './audio.js';
 import { AtomLive } from './live.js';
 import { JarvisAPI } from './api.js';
+import { FocusController } from './focus-ui.js';
 
 class JarvisApp {
   constructor() {
@@ -49,6 +50,7 @@ class JarvisApp {
     this.setupKeyboardShortcuts();
     this.setupAppearance();
     this.setupConversations();
+    this.focus = new FocusController(this);
 
     // Inicialização do Sistema
     this.bootSystem();
@@ -111,6 +113,7 @@ class JarvisApp {
     this.toggleSettingsBtn = document.getElementById('toggle-settings-btn');
     this.researchesDrawer = document.getElementById('researches-drawer');
     this.settingsDrawer = document.getElementById('settings-drawer');
+    this.focusDrawer = document.getElementById('focus-drawer');
     this.researchesList = document.getElementById('researches-list');
     this.openResearchFolderBtn = document.getElementById('open-research-folder-btn');
 
@@ -260,6 +263,13 @@ class JarvisApp {
       if ((e.key === 'l' || e.key === 'L') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         this.toggleLive();
+        return;
+      }
+
+      // F abre e fecha o Modo Foco
+      if ((e.key === 'f' || e.key === 'F') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.toggleDrawer('focus-drawer');
         return;
       }
 
@@ -1398,6 +1408,7 @@ class JarvisApp {
     this.toggleHistory(false);
     this.researchesDrawer.classList.remove('open');
     this.settingsDrawer.classList.remove('open');
+    this.focusDrawer?.classList.remove('open');
 
     if (!isOpen) {
       drawer.classList.add('open');
@@ -2275,6 +2286,7 @@ class JarvisApp {
       // uma gaveta por vez
       this.researchesDrawer?.classList.remove('open');
       this.settingsDrawer?.classList.remove('open');
+      this.focusDrawer?.classList.remove('open');
       this.renderHistory();
     }
   }
