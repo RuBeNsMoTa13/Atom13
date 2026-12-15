@@ -185,6 +185,25 @@ class JarvisApp {
     if (this.stopScreenShareBtn) {
       this.stopScreenShareBtn.addEventListener('click', () => this.stopScreenShare());
     }
+    document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
+    // iPhone/Android: sair do navegador suspende a página e a captura de tela
+    // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
+    // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
+    document.addEventListener('visibilitychange', () => {
+      if (!this.isScreenSharing) return;
+      if (document.hidden) {
+        this.screenHiddenAt = Date.now();
+        this.logTerminal('[VISÃO DE TELA]: Você saiu do navegador; no celular a captura pausa aqui e retoma ao voltar.', 'sys');
+      } else {
+        const track = this.screenStream?.getVideoTracks?.()[0];
+        if (track && track.readyState === 'live') {
+          this.screenVideo?.play().catch(() => {});
+          document.getElementById('screen-live-preview')?.play().catch(() => {});
+          this.requestScreenWakeLock();
+          this.logTerminal('[VISÃO DE TELA]: Voltou ao navegador; captura retomada.', 'sys');
+        }
+      }
+    });
 
     // Envio de Mensagem
     this.sendBtn.addEventListener('click', () => this.handleUserSubmit());
@@ -771,19 +790,52 @@ class JarvisApp {
       const track = this.screenStream.getVideoTracks()[0];
       if (track) {
         track.onended = () => {
+          const wasHidden = !!this.screenHiddenAt;
           this.stopScreenShare();
+          if (wasHidden && this.screenBtnLabel) {
+            this.screenBtnLabel.innerText = 'RECONECTAR TELA';
+            this.logTerminal('[VISÃO DE TELA]: O sistema encerrou a captura enquanto você estava fora do navegador. Toque em RECONECTAR TELA para ligar de novo.', 'sys');
+          }
+          this.screenHiddenAt = null;
         };
       }
 
+      this.requestScreenWakeLock();
       this.audio.playToolBeep();
       this.logTerminal('[VISÃO DE TELA]: Transmissão iniciada. o Atom agora enxerga a tela.', 'sys');
+      if (/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+        this.logTerminal('[VISÃO DE TELA]: No celular, sair do navegador pausa/encerra a captura (limite do iPhone/Android). Use FLUTUAR na prévia e mantenha esta página aberta; ao voltar, ela retoma ou pede reconectar.', 'sys');
+      }
     } catch (err) {
       console.warn("Compartilhamento de tela cancelado ou negado:", err);
       this.stopScreenShare();
     }
   }
 
+  async requestScreenWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !this.screenWakeLock) {
+        this.screenWakeLock = await navigator.wakeLock.request('screen');
+        this.screenWakeLock.addEventListener('release', () => { this.screenWakeLock = null; });
+      }
+    } catch (e) {}
+  }
+
+  async floatScreenPreview() {
+    const livePreview = document.getElementById('screen-live-preview');
+    if (!livePreview) return;
+    try {
+      if (livePreview.requestPictureInPicture) await livePreview.requestPictureInPicture();
+      else if (livePreview.webkitSetPresentationMode) livePreview.webkitSetPresentationMode('picture-in-picture');
+      else this.logTerminal('[VISÃO DE TELA]: Este navegador não tem janela flutuante para a prévia.', 'sys');
+    } catch (e) {
+      this.logTerminal('[VISÃO DE TELA]: Não deu para flutuar a prévia aqui; mantenha esta página aberta.', 'sys');
+    }
+  }
+
   stopScreenShare() {
+    try { this.screenWakeLock?.release(); } catch (e) {}
+    this.screenWakeLock = null;
     if (this.screenStream) {
       try {
         this.screenStream.getTracks().forEach(track => track.stop());
