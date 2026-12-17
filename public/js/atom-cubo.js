@@ -17,10 +17,9 @@ const FACE = `
   </g>
   <g transform="translate(345,262) rotate(-11.7)"><rect class="a3-beam" x="-125" y="-3" width="250" height="6" rx="3"/></g>
   <g class="a3-phones">
-    <path class="a3-band" d="M14,178 C0,-70 512,-95 504,160"/>
-    <path class="a3-band-in" d="M14,178 C0,-70 512,-95 504,160"/>
-    <g transform="translate(16,232)"><rect class="a3-cup" x="-24" y="-56" width="48" height="112" rx="20"/><rect class="a3-led" x="-5" y="-30" width="10" height="60" rx="5"/></g>
-    <g transform="translate(504,214)"><rect class="a3-cup" x="-24" y="-56" width="48" height="112" rx="20"/><rect class="a3-led" x="-5" y="-30" width="10" height="60" rx="5"/></g>
+    <path class="a3-band" d="M74,206 C30,-50 500,-120 503,150"/>
+    <path class="a3-band-in" d="M74,206 C30,-50 500,-120 503,150"/>
+    <g transform="matrix(0.945,0.327,0.051,0.999,104.0,262.0)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,96.2,263.6)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,88.3,265.2)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,80.5,266.8)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,72.6,268.4)"><rect class="a3-cup-plate" x="-42" y="-62" width="84" height="124" rx="32"/><rect class="a3-led" x="-24" y="-6" width="48" height="12" rx="6"/></g>
   </g>
   <g class="a3-dots"><circle cx="420" cy="40" r="10"/><circle cx="452" cy="14" r="13"/><circle cx="490" cy="-16" r="16"/></g>
   <text class="a3-mark a3-q" x="470" y="30">?</text>
@@ -28,8 +27,11 @@ const FACE = `
   <text class="a3-mark a3-zz" x="460" y="40">z</text>
 </svg>`;
 
+// Concha direita do fone: fica atrás do cubo (só a borda aparece).
+const BACK = `<svg class="a3-face a3-back" viewBox="0 0 510 478" aria-hidden="true"><g class="a3-phones"><path class="a3-band" d="M503,150 L500,160"/><g transform="matrix(0.945,0.327,0.051,0.999,459.0,188.0)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,468.8,186.0)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,478.6,184.0)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,488.4,182.0)"><rect class="a3-cup" x="-42" y="-62" width="84" height="124" rx="32"/></g><g transform="matrix(0.945,0.327,0.051,0.999,498.2,180.0)"><rect class="a3-cup-plate" x="-42" y="-62" width="84" height="124" rx="32"/></g></g></svg>`;
+
 export const ATOM_CUBO = {
   id: 'atom',
   name: 'Atom',
-  html: `<span class="a3-shadow"></span><div class="a3"><img class="a3-img" src="/img/atom/cubo.webp" alt="" draggable="false">${FACE}</div>`,
+  html: `<span class="a3-shadow"></span><div class="a3">${BACK}<img class="a3-img" src="/img/atom/cubo.webp" alt="" draggable="false">${FACE}</div>`,
 };

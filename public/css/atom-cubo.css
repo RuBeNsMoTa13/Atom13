@@ -2,6 +2,7 @@
 .a3{position:absolute;left:0;right:0;top:2em;height:93.7em;animation:a3-float 2.4s ease-in-out infinite}
 .a3-img{position:absolute;inset:0;width:100%;height:100%;user-select:none;pointer-events:none}
 .a3-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.a3-back{z-index:0}.a3-img{z-index:1}.a3-face:not(.a3-back){z-index:2}
 .a3-shadow{position:absolute;left:22em;right:22em;top:93em;height:5em;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(1.6em);animation:a3-shadow 2.4s ease-in-out infinite}
 .a3-face *{transform-box:fill-box;transform-origin:center}
 .a3-eye rect,.a3-mouth{fill:#1A1323;transition:fill .25s}
@@ -17,7 +18,8 @@
 .a3-phones{transform:translateY(-14px)}
 .a3-band{fill:none;stroke:#1A1323;stroke-width:20;stroke-linecap:round}
 .a3-band-in{fill:none;stroke:#3a2f4a;stroke-width:6;stroke-linecap:round}
-.a3-cup{fill:#1A1323;stroke:#3a2f4a;stroke-width:4}
+.a3-cup{fill:#140f1c}
+.a3-cup-plate{fill:#1A1323;stroke:#3a2f4a;stroke-width:4}
 .a3-led{fill:#00F0FF;filter:drop-shadow(0 0 6px #00F0FF)}
 .atom-char.s-ouvindo .a3-led{animation:a3-dot 1s ease-in-out infinite}
 .a3-mark{font:700 64px 'JetBrains Mono',monospace;fill:#00F0FF}
