@@ -1,0 +1,67 @@
+/* A.T.O.M. — corpo padrão "Atom": cubo da referência + rosto SVG animado. */
+.a3{position:absolute;left:0;right:0;top:2em;height:93.7em;animation:a3-float 2.4s ease-in-out infinite}
+.a3-img{position:absolute;inset:0;width:100%;height:100%;user-select:none;pointer-events:none}
+.a3-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.a3-shadow{position:absolute;left:22em;right:22em;top:93em;height:5em;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(1.6em);animation:a3-shadow 2.4s ease-in-out infinite}
+.a3-face *{transform-box:fill-box;transform-origin:center}
+.a3-eye,.a3-mouth,.a3-bars rect{fill:#1A1323}
+.a3-eye{animation:a3-blink 4.6s infinite;transition:transform .25s}
+.a3-eye-r{animation-delay:.02s}
+.a3-mouth{transition:transform .25s,opacity .2s}
+.a3-smile{fill:none;stroke:#1A1323;stroke-width:8;stroke-linecap:round;opacity:0;transition:opacity .2s}
+.a3-bars,.a3-dots,.a3-scan,.a3-mark{opacity:0}
+.a3-bars rect{animation:a3-bar .7s ease-in-out infinite}
+.a3-bars rect:nth-child(2){animation-delay:.15s}.a3-bars rect:nth-child(3){animation-delay:.3s}.a3-bars rect:nth-child(4){animation-delay:.1s}
+.a3-dots circle{fill:#00F0FF;animation:a3-dot 1.2s ease-in-out infinite}
+.a3-dots circle:nth-child(2){animation-delay:.25s}.a3-dots circle:nth-child(3){animation-delay:.5s}
+.a3-scan{fill:#00F0FF;filter:drop-shadow(0 0 6px #00F0FF)}
+.a3-mark{font:700 64px 'JetBrains Mono',monospace;fill:#00F0FF}
+.a3-zz{fill:var(--text-muted,#9aa4b8)}
+
+@keyframes a3-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-3em)}}
+@keyframes a3-shadow{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.85);opacity:.7}}
+@keyframes a3-blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.12)}}
+@keyframes a3-talk{0%,100%{transform:scale(1,1)}25%{transform:scale(.75,4)}50%{transform:scale(.9,1.8)}75%{transform:scale(.8,3.2)}}
+@keyframes a3-bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@keyframes a3-dot{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes a3-scan{0%{transform:translateX(0)}100%{transform:translateX(200px)}}
+@keyframes a3-hop{0%,100%{transform:translateY(0) scale(1,1)}30%{transform:translateY(-9em) scale(.97,1.03)}55%{transform:translateY(0) scale(1.04,.96)}70%{transform:translateY(-3em)}85%{transform:translateY(0)}}
+@keyframes a3-zz{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(30px,-60px);opacity:0}}
+@keyframes a3-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes a3-wob{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+
+/* falando: boca mexe; com áudio real (data-lip) segue o volume */
+.atom-char.s-falando .a3-mouth{animation:a3-talk .45s ease-in-out infinite}
+.atom-char[data-lip].s-falando .a3-mouth{animation:none;transform:scale(calc(1 - var(--boca,0)*.25),calc(1 + var(--boca,0)*3.2))}
+/* ouvindo: olhos atentos, barrinhas no lugar da boca */
+.atom-char.s-ouvindo .a3-eye{transform:scale(1.08)}
+.atom-char.s-ouvindo .a3-mouth{opacity:0}
+.atom-char.s-ouvindo .a3-bars{opacity:1}
+/* pensando: pontinhos ciano */
+.atom-char.s-pensando .a3-dots{opacity:1}
+/* vendo a tela: linha ciano varrendo o painel */
+.atom-char.s-vendo .a3-scan{opacity:.85;animation:a3-scan 1.6s ease-in-out infinite alternate}
+.atom-char.s-vendo .a3-eye{transform:scaleY(.8)}
+/* foco */
+.atom-char.s-focado .a3-eye{animation:none;transform:scaleY(.62)}
+.atom-char.s-alerta .a3-eye{animation:none;transform:scale(1.15)}
+.atom-char.s-alerta .a3-ex{opacity:1;animation:a3-bob .8s ease-in-out infinite}
+/* feliz */
+.atom-char.s-feliz .a3-eye{animation:none;transform:scaleY(.35)}
+.atom-char.s-feliz .a3-mouth{opacity:0}
+.atom-char.s-feliz .a3-smile{opacity:1}
+.atom-char.s-feliz .a3{animation:a3-hop 1.2s ease-in-out infinite}
+/* dormindo */
+.atom-char.s-dormindo .a3-eye{animation:none;transform:scaleY(.1)}
+.atom-char.s-dormindo .a3-mouth{transform:scaleX(.5)}
+.atom-char.s-dormindo .a3-zz{opacity:1;animation:a3-zz 2.6s ease-out infinite}
+.atom-char.s-dormindo .a3{opacity:.75;animation-duration:6s}
+/* confuso */
+.atom-char.s-confuso .a3-eye{animation:none}
+.atom-char.s-confuso .a3-eye-l{transform:scaleY(.55)}
+.atom-char.s-confuso .a3-mouth{transform:rotate(-12deg) scaleX(.7)}
+.atom-char.s-confuso .a3-q{opacity:1;animation:a3-bob 1.4s ease-in-out infinite}
+.atom-char.s-confuso .a3{animation:a3-wob 2.4s ease-in-out infinite}
+
+/* miniatura do vestiário: parada */
+.atom-body-mini .a3,.atom-body-mini .a3-eye,.atom-body-mini .a3-shadow{animation:none}
