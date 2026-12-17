@@ -393,7 +393,7 @@ export class FocusController {
     this.renderAlarmSounds();
 
     this.pomodoroThemeEl?.addEventListener('change', () => {
-      this.updateConfig({ pomodoroClockTheme: this.pomodoroThemeEl.value === 'noite' ? 'noite' : 'creme' });
+      this.updateConfig({ pomodoroClockTheme: ['noite', 'anel'].includes(this.pomodoroThemeEl.value) ? this.pomodoroThemeEl.value : 'creme' });
       this.updatePomodoroClock(this.engine.getSnapshot());
     });
 
@@ -891,7 +891,7 @@ export class FocusController {
     if (this.distractingKeywordsEl) this.distractingKeywordsEl.value = c.distractingKeywords || '';
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
     if (this.pomodoroEnabledEl) this.pomodoroEnabledEl.checked = !!c.pomodoroEnabled;
-    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = c.pomodoroClockTheme === 'noite' ? 'noite' : 'creme';
+    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = ['noite', 'anel'].includes(c.pomodoroClockTheme) ? c.pomodoroClockTheme : 'creme';
     if (this.alarmVolumeEl) this.alarmVolumeEl.value = String(c.pomodoroAlarmVolume ?? 80);
     this.renderAlarmSounds();
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
@@ -1465,8 +1465,8 @@ export class FocusController {
     const offset = POMO_CIRC * (1 - frac);
 
     if (this.pomoRing) this.pomoRing.style.strokeDashoffset = offset.toFixed(2);
-    this.pomoClock.classList.toggle('theme-noite', this.config.pomodoroClockTheme === 'noite');
-    this.pomoClock.classList.toggle('theme-creme', this.config.pomodoroClockTheme !== 'noite');
+    const clockTheme = ['noite', 'anel'].includes(this.config.pomodoroClockTheme) ? this.config.pomodoroClockTheme : 'creme';
+    ['creme', 'noite', 'anel'].forEach((t) => this.pomoClock.classList.toggle(`theme-${t}`, t === clockTheme));
     // Ponteiros: o grande aponta os minutos que faltam no mostrador
     // (25 min = no 5, andando até o 12); o pequeno marca o bloco atual.
     const minuteDeg = clamp((rem / 60000 / 60) * 360, 0, 360);

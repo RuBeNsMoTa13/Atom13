@@ -540,6 +540,310 @@
   overflow-wrap: anywhere;
 }
 
+/* Despertador retrô do Pomodoro ao lado do Atom: sem rosto, só nas cores
+   do Atom (vermelho #e11d1d, painel #d93838, azul noite #0a0e1a e
+   destaque tech #00f0ff). No fim do ciclo (.is-ringing) ele treme e toca. */
+.atom-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 28px);
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+@keyframes pomo-enter {
+  from { opacity: 0; transform: scale(0.92) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes pomo-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes pomo-shake {
+  0%, 100% { transform: rotate(-2.6deg) translateX(-1.5px); }
+  50% { transform: rotate(2.6deg) translateX(1.5px); }
+}
+@keyframes pomo-hammer-ring {
+  from { transform: rotate(-30deg); }
+  to { transform: rotate(30deg); }
+}
+@keyframes pomo-bell-left-ring {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(-14deg); }
+}
+@keyframes pomo-bell-right-ring {
+  from { transform: rotate(14deg); }
+  to { transform: rotate(38deg); }
+}
+@keyframes pomo-bell-warn {
+  0%, 100% { transform: rotate(var(--bell-rot)); }
+  50% { transform: rotate(calc(var(--bell-rot) + 4deg)); }
+}
+.atom-pomodoro-clock {
+  --pomo-body: #e11d1d;
+  --pomo-body-dark: #8f1212;
+  --pomo-panel: #d93838;
+  --pomo-night: #0a0e1a;
+  --pomo-tech: #00f0ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  animation: pomo-enter 0.25s ease-out;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.atom-pomodoro-clock.hidden { display: none; }
+.atom-pomodoro-clock.is-break {
+  --pomo-body: #0a0e1a;
+  --pomo-body-dark: #000000;
+  --pomo-panel: #00f0ff;
+}
+.pomo-retro {
+  position: relative;
+  width: 132px;
+  height: 146px;
+  transform-origin: 50% 88%;
+}
+.atom-pomodoro-clock.is-ringing .pomo-retro {
+  animation: pomo-shake 0.09s ease-in-out infinite alternate;
+}
+/* Sinos vermelhos */
+.pomo-bell {
+  position: absolute;
+  top: 2px;
+  width: 46px;
+  height: 30px;
+  border-radius: 46px 46px 8px 8px;
+  background: linear-gradient(160deg, #f05252 0%, var(--pomo-body) 45%, var(--pomo-body-dark) 100%);
+  box-shadow: inset 0 -5px 7px rgba(0,0,0,.35), 0 2px 5px rgba(0,0,0,.35);
+  z-index: 1;
+}
+.pomo-bell-left { --bell-rot: -26deg; left: 2px; transform: rotate(-26deg); transform-origin: 85% 100%; }
+.pomo-bell-right { --bell-rot: 26deg; right: 2px; transform: rotate(26deg); transform-origin: 15% 100%; }
+.atom-pomodoro-clock.is-ending:not(.is-ringing) .pomo-bell {
+  animation: pomo-bell-warn 0.5s ease-in-out infinite;
+}
+.atom-pomodoro-clock.is-ringing .pomo-bell-left { animation: pomo-bell-left-ring 0.09s ease-in-out infinite alternate; }
+.atom-pomodoro-clock.is-ringing .pomo-bell-right { animation: pomo-bell-right-ring 0.09s ease-in-out infinite alternate-reverse; }
+/* Martelo entre os sinos */
+.pomo-hammer {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 4px;
+  height: 26px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #475569;
+  transform-origin: 50% 100%;
+  z-index: 2;
+}
+.pomo-hammer-head {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #bffbff, var(--pomo-tech) 55%, #007a85);
+  box-shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+.atom-pomodoro-clock.is-ringing .pomo-hammer {
+  animation: pomo-hammer-ring 0.09s ease-in-out infinite alternate;
+}
+/* Corpo redondo vermelho + mostrador analógico (creme ou azul noite) */
+.pomo-ring-wrap {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  width: 118px;
+  height: 118px;
+  margin-left: -59px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #fff8e7 0 62%, #e8dcc0 63% 68%, transparent 69%),
+    linear-gradient(155deg, var(--pomo-panel) 0%, var(--pomo-body) 55%, var(--pomo-body-dark) 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(255,255,255,.35),
+    inset 0 -8px 14px rgba(0,0,0,.45),
+    0 6px 14px rgba(0,0,0,.4);
+  z-index: 3;
+  transition: background 0.3s ease;
+}
+/* Marcações das horas no mostrador */
+.pomo-ring-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -1.5deg, rgba(26,19,35,.8) 0deg 3deg, transparent 3deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 78%, #000 79% 88%, transparent 89%);
+          mask: radial-gradient(circle, transparent 0 78%, #000 79% 88%, transparent 89%);
+  pointer-events: none;
+}
+.pomo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.pomo-ring-track { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 5; }
+.pomo-ring-progress {
+  fill: none;
+  stroke: var(--pomo-tech);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s linear, stroke 0.25s ease;
+}
+.pomo-orbit { transform-origin: 60px 60px; display: none; }
+.pomo-orbit-dot { fill: var(--pomo-tech); }
+.atom-pomodoro-clock.is-running .pomo-orbit {
+  display: block;
+  animation: pomo-orbit 60s linear infinite;
+}
+.atom-pomodoro-clock.is-paused .pomo-orbit {
+  display: block;
+  animation: pomo-orbit 60s linear infinite;
+  animation-play-state: paused;
+  opacity: 0.5;
+}
+/* Números, ponteiros e digitalzinho do mostrador analógico */
+.pomo-num {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #1a1323;
+  z-index: 1;
+  pointer-events: none;
+}
+.pomo-num-t { top: 9px; left: 50%; transform: translateX(-50%); }
+.pomo-num-b { bottom: 9px; left: 50%; transform: translateX(-50%); }
+.pomo-num-l { left: 11px; top: 50%; transform: translateY(-50%); }
+.pomo-num-r { right: 11px; top: 50%; transform: translateY(-50%); }
+.pomo-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform-origin: 50% 100%;
+  border-radius: 3px;
+  z-index: 2;
+  pointer-events: none;
+}
+.pomo-hand-h {
+  width: 6px; height: 29px; margin-left: -3px;
+  background: #1a1323;
+  transition: transform 0.35s linear;
+}
+.pomo-hand-m {
+  width: 4px; height: 41px; margin-left: -2px;
+  background: var(--pomo-body);
+  transition: transform 0.35s linear;
+}
+.pomo-hand-s {
+  width: 2px; height: 45px; margin-left: -1px;
+  background: #00a8b5;
+}
+.atom-pomodoro-clock.is-running .pomo-hand-s {
+  animation: pomo-orbit 60s linear infinite;
+}
+.atom-pomodoro-clock.is-paused .pomo-hand-s {
+  animation: pomo-orbit 60s linear infinite;
+  animation-play-state: paused;
+  opacity: 0.5;
+}
+.pomo-pin {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 10px; height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: #1a1323;
+  z-index: 3;
+  pointer-events: none;
+}
+.pomo-digital {
+  position: absolute;
+  left: 50%;
+  bottom: 19px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--pomo-night);
+  border-radius: 5px;
+  padding: 1px 8px 2px;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.pomo-time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--pomo-tech);
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+}
+.pomo-phase {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #ffffff;
+}
+.pomo-cycle {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: #9aa3b8;
+}
+/* Variante Azul Noite: 100% nas cores do Atom */
+.atom-pomodoro-clock.theme-noite .pomo-ring-wrap {
+  background:
+    radial-gradient(circle at 50% 50%, #131a2c 0 62%, var(--pomo-night) 63% 68%, transparent 69%),
+    linear-gradient(155deg, var(--pomo-panel) 0%, var(--pomo-body) 55%, var(--pomo-body-dark) 100%);
+}
+.atom-pomodoro-clock.theme-noite .pomo-ring-wrap::before {
+  background: repeating-conic-gradient(from -1.5deg, rgba(0,240,255,.75) 0deg 3deg, transparent 3deg 30deg);
+}
+.atom-pomodoro-clock.theme-noite .pomo-num { color: #ffffff; }
+.atom-pomodoro-clock.theme-noite .pomo-hand-h { background: #ffffff; }
+.atom-pomodoro-clock.theme-noite .pomo-hand-s { background: var(--pomo-tech); }
+.atom-pomodoro-clock.theme-noite .pomo-pin { background: var(--pomo-tech); }
+
+/* Pezinhos inclinados */
+.pomo-leg {
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #64748b, #334155);
+  z-index: 0;
+}
+.pomo-leg-left { left: 26px; transform: rotate(18deg); }
+.pomo-leg-right { right: 26px; transform: rotate(-18deg); }
+.atom-pomo-btn {
+  font-size: 11px !important;
+  padding: 4px 12px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .atom-pomodoro-clock.is-ringing .pomo-retro,
+  .atom-pomodoro-clock.is-ringing .pomo-bell,
+  .atom-pomodoro-clock.is-ringing .pomo-hammer,
+  .atom-pomodoro-clock.is-ending .pomo-bell { animation-duration: 0.6s; }
+}
+
+
 /* Mapa de Atenção 2D (Cima, Baixo, Esquerda, Direita + Caderno) */
 .focus-radar-wrap {
   display: flex;
