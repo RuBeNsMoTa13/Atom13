@@ -5,7 +5,7 @@
  * Coordenadas no espaço da imagem (510x478).
  */
 const eye = (cls, x, y) =>
-  `<g transform="translate(${x},${y}) rotate(-11.7)"><g class="a3-eye ${cls}"><rect x="-16" y="-31" width="32" height="62" rx="8"/><rect class="a3-glint" x="-10" y="-24" width="9" height="16" rx="2"/><rect class="a3-glint a3-glint2" x="-10" y="-4" width="5" height="5" rx="1"/></g></g>`;
+  `<g transform="translate(${x},${y}) rotate(-11.7)"><g class="a3-eye ${cls}"><rect x="-16" y="-31" width="32" height="62" rx="8"/><rect class="a3-scanl" x="-16" y="-2" width="32" height="4"/></g></g>`;
 
 const FACE = `
 <svg class="a3-face" viewBox="0 0 510 478" aria-hidden="true">
@@ -15,7 +15,12 @@ const FACE = `
     <rect class="a3-mouth" x="-29" y="-4" width="58" height="8" rx="4"/>
     <path class="a3-smile" d="M-30,-6 Q0,22 30,-6"/>
   </g>
-  <g class="a3-waves"><path d="M528.6,243.5 A30,30 0 0 1 528.6,280.5"/><path d="M550.7,226.3 A58,58 0 0 1 550.7,297.7"/><path d="M572.8,209.1 A86,86 0 0 1 572.8,314.9"/></g>
+  <g transform="translate(345,262) rotate(-11.7)"><rect class="a3-beam" x="-125" y="-3" width="250" height="6" rx="3"/></g>
+  <g class="a3-mic" transform="translate(560,150)">
+    <circle class="a3-ring" r="34"/><circle class="a3-ring a3-ring2" r="34"/>
+    <rect x="-9" y="-22" width="18" height="30" rx="9"/>
+    <path d="M-16,-2 Q-16,18 0,18 Q16,18 16,-2 M0,18 V27 M-10,27 H10"/>
+  </g>
   <g class="a3-dots"><circle cx="420" cy="40" r="10"/><circle cx="452" cy="14" r="13"/><circle cx="490" cy="-16" r="16"/></g>
   <text class="a3-mark a3-q" x="470" y="30">?</text>
   <text class="a3-mark a3-ex" x="470" y="30">!</text>

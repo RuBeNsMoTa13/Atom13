@@ -4,17 +4,21 @@
 .a3-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .a3-shadow{position:absolute;left:22em;right:22em;top:93em;height:5em;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(1.6em);animation:a3-shadow 2.4s ease-in-out infinite}
 .a3-face *{transform-box:fill-box;transform-origin:center}
-.a3-eye rect,.a3-mouth{fill:#1A1323}
-.a3-eye rect.a3-glint{fill:#00F0FF;opacity:0;transition:opacity .2s}
+.a3-eye rect,.a3-mouth{fill:#1A1323;transition:fill .25s}
+.a3-eye rect.a3-scanl{fill:#fff;opacity:0}
+.a3-beam{fill:#00F0FF;opacity:0}
 .a3-eye{animation:a3-blink 4.6s infinite;transition:transform .25s}
 .a3-eye-r{animation-delay:.02s}
 .a3-mouth{transition:transform .25s,opacity .2s}
 .a3-smile{fill:none;stroke:#1A1323;stroke-width:8;stroke-linecap:round;opacity:0;transition:opacity .2s}
-.a3-waves,.a3-dots,.a3-mark{opacity:0}
+.a3-mic,.a3-dots,.a3-mark{opacity:0;transition:opacity .25s}
 .a3-dots circle{fill:#00F0FF;animation:a3-dot 1.2s ease-in-out infinite}
 .a3-dots circle:nth-child(2){animation-delay:.25s}.a3-dots circle:nth-child(3){animation-delay:.5s}
-.a3-waves path{fill:none;stroke:#00F0FF;stroke-width:8;stroke-linecap:round;opacity:0;animation:a3-wave 1.2s ease-in-out infinite}
-.a3-waves path:nth-child(2){animation-delay:.4s}.a3-waves path:nth-child(1){animation-delay:.8s}
+.a3-mic rect{fill:#00F0FF}
+.a3-mic path{fill:none;stroke:#00F0FF;stroke-width:5;stroke-linecap:round}
+.a3-ring{fill:none;stroke:#00F0FF;stroke-width:3;opacity:0}
+.atom-char.s-ouvindo .a3-ring{animation:a3-ring 1.6s ease-out infinite}
+.atom-char.s-ouvindo .a3-ring2{animation-delay:.8s}
 .a3-mark{font:700 64px 'JetBrains Mono',monospace;fill:#00F0FF}
 .a3-zz{fill:var(--text-muted,#9aa4b8)}
 
@@ -22,8 +26,9 @@
 @keyframes a3-shadow{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.85);opacity:.7}}
 @keyframes a3-blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.12)}}
 @keyframes a3-talk{0%,100%{transform:scale(1,1)}25%{transform:scale(.75,4)}50%{transform:scale(.9,1.8)}75%{transform:scale(.8,3.2)}}
-@keyframes a3-wave{0%,100%{opacity:0}40%{opacity:1}}
-@keyframes a3-screen{0%,100%{opacity:.95}50%{opacity:.55}}
+@keyframes a3-ring{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+@keyframes a3-scanl{0%{transform:translateY(-27px)}100%{transform:translateY(27px)}}
+@keyframes a3-beam{0%{transform:translateY(-75px);opacity:0}15%,85%{opacity:.55}100%{transform:translateY(75px);opacity:0}}
 @keyframes a3-dot{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes a3-hop{0%,100%{transform:translateY(0) scale(1,1)}30%{transform:translateY(-9em) scale(.97,1.03)}55%{transform:translateY(0) scale(1.04,.96)}70%{transform:translateY(-3em)}85%{transform:translateY(0)}}
 @keyframes a3-zz{0%{transform:translate(0,0);opacity:0}30%{opacity:1}100%{transform:translate(30px,-60px);opacity:0}}
@@ -33,15 +38,17 @@
 /* falando: boca mexe; com áudio real (data-lip) segue o volume */
 .atom-char.s-falando .a3-mouth{animation:a3-talk .45s ease-in-out infinite}
 .atom-char[data-lip].s-falando .a3-mouth{animation:none;transform:scale(calc(1 - var(--boca,0)*.25),calc(1 + var(--boca,0)*3.2))}
-/* ouvindo: olhos atentos e ondas de som chegando pela lateral */
+/* ouvindo: microfone ligado ao lado, olhos atentos e boquinha em "o" */
 .atom-char.s-ouvindo .a3-eye{animation:none;transform:scale(1.08)}
-.atom-char.s-ouvindo .a3-waves{opacity:1}
+.atom-char.s-ouvindo .a3-mouth{transform:scale(.45,2.6)}
+.atom-char.s-ouvindo .a3-mic{opacity:1}
 /* pensando: pontinhos ciano */
 .atom-char.s-pensando .a3-dots{opacity:1}
-/* vendo a tela: o brilho da tela refletido nos olhos */
-.atom-char.s-vendo .a3-eye{animation:none;transform:scale(1.1)}
-.atom-char.s-vendo .a3-glint{opacity:1;animation:a3-screen 1.8s ease-in-out infinite}
-.atom-char.s-vendo .a3-glint2{animation-delay:-.9s}
+/* vendo a tela: olhos acendem em ciano e escaneiam */
+.atom-char.s-vendo .a3-eye{animation:none;filter:drop-shadow(0 0 8px #00F0FF)}
+.atom-char.s-vendo .a3-eye rect{fill:#00F0FF}
+.atom-char.s-vendo .a3-eye rect.a3-scanl{fill:#fff;opacity:.95;animation:a3-scanl .9s ease-in-out infinite alternate}
+.atom-char.s-vendo .a3-beam{animation:a3-beam 1.8s ease-in-out infinite}
 /* foco */
 .atom-char.s-focado .a3-eye{animation:none;transform:scaleY(.62)}
 .atom-char.s-alerta .a3-eye{animation:none;transform:scale(1.15)}
