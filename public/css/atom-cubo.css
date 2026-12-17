@@ -1,5 +1,5 @@
 /* A.T.O.M. — corpo padrão "Atom": cubo da referência + rosto SVG animado. */
-.a3{position:absolute;left:0;right:0;top:2em;height:93.7em;animation:a3-float 2.4s ease-in-out infinite}
+.a3{position:absolute;animation:a3-float 2.4s ease-in-out infinite}
 .a3-img{position:absolute;inset:0;width:100%;height:100%;user-select:none;pointer-events:none}
 .a3-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .a3-back{z-index:0}.a3-img{z-index:1}.a3-face:not(.a3-back){z-index:2}

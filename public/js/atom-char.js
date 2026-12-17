@@ -3,11 +3,7 @@
  * Mesma API do antigo ArcReactor: setState('IDLE' | 'LISTENING' | 'THINKING' | 'SPEAKING').
  * Reações extras: vendo a tela, feliz, dormindo, confuso. Sempre de frente (só flutua).
  */
-import { BODIES as BODIES_3D } from './atom-bodies.js';
-import { ATOM_CUBO } from './atom-cubo.js';
-
-// O Atom da referência é o corpo padrão; os cubos 3D antigos continuam no vestiário.
-const BODIES = [ATOM_CUBO, ...BODIES_3D];
+import { ATOM_BODIES as BODIES } from './atom-cubo.js';
 
 const BODY_KEY = 'atom_corpo_v2';
 const SLEEP_AFTER_MS = 90 * 1000;
