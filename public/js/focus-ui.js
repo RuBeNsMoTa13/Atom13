@@ -61,6 +61,8 @@ export class FocusController {
     // ativado numa visita anterior, ele só aparece se ativar de novo
     // nas configurações do Pomodoro.
     this.config.pomodoroEnabled = false;
+    // A câmera sempre começa fixa no painel; destacar é escolha da sessão.
+    this.config.cameraPlacement = 'docked';
     try {
       if (!localStorage.getItem('atom_alert_times_v2')) {
         if (Number(this.config.voiceCooldownSeconds) === 55) this.config.voiceCooldownSeconds = 30;
@@ -478,9 +480,7 @@ export class FocusController {
   setupPipDrag() {
     if (!this.camWidget) return;
     let drag = null;
-    const draggable = () =>
-      this.camWidget.classList.contains('is-floating') ||
-      (window.innerWidth <= 760 && document.body.dataset.mobileTab === 'chat');
+    const draggable = () => this.camWidget.classList.contains('is-floating');
 
     // Arrasta pegando em qualquer lugar da câmera (vídeo, título, rodapé),
     // menos nos botões.
@@ -665,7 +665,7 @@ export class FocusController {
     });
 
     if (this.camFloatBtn) {
-      this.camFloatBtn.textContent = isFloating ? 'Fixar' : 'Flutuar';
+      this.camFloatBtn.textContent = isFloating ? 'Fixar' : 'Destacar';
       this.camFloatBtn.classList.toggle('active', isFloating);
     }
 
@@ -685,32 +685,34 @@ export class FocusController {
     ];
     const current = this.config.pomodoroAlarmSound || 'classico';
     this.alarmSoundsEl.innerHTML = '';
+    this.alarmSoundsEl.removeAttribute('role');
+
+    const select = document.createElement('select');
+    select.className = 'hud-input focus-alarm-select';
+    select.setAttribute('aria-label', 'Som do relógio');
     sounds.forEach(([id, name, desc]) => {
-      const row = document.createElement('div');
-      row.className = 'focus-phrase-row focus-alarm-row' + (id === current ? ' is-selected' : '');
-
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'focus-alarm-pick';
-      pick.setAttribute('role', 'radio');
-      pick.setAttribute('aria-checked', id === current ? 'true' : 'false');
-      pick.innerHTML = `<strong>${name}</strong><small>${desc}</small>`;
-      pick.addEventListener('click', () => {
-        this.updateConfig({ pomodoroAlarmSound: id });
-        this.renderAlarmSounds();
-        this.previewAlarmSound(id);
-      });
-
-      const listenBtn = document.createElement('button');
-      listenBtn.type = 'button';
-      listenBtn.className = 'hud-btn-subtle focus-phrase-btn';
-      listenBtn.textContent = 'Ouvir';
-      listenBtn.title = `Ouvir o som ${name}`;
-      listenBtn.addEventListener('click', () => this.previewAlarmSound(id));
-
-      row.append(pick, listenBtn);
-      this.alarmSoundsEl.appendChild(row);
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = `${name} · ${desc}`;
+      if (id === current) opt.selected = true;
+      select.appendChild(opt);
     });
+    select.addEventListener('change', () => {
+      this.updateConfig({ pomodoroAlarmSound: select.value });
+      this.previewAlarmSound(select.value);
+    });
+
+    const listenBtn = document.createElement('button');
+    listenBtn.type = 'button';
+    listenBtn.className = 'hud-btn-subtle focus-alarm-listen';
+    listenBtn.textContent = 'Ouvir';
+    listenBtn.title = 'Ouvir o som escolhido';
+    listenBtn.addEventListener('click', () => this.previewAlarmSound(select.value));
+
+    const row = document.createElement('div');
+    row.className = 'focus-alarm-row-min';
+    row.append(select, listenBtn);
+    this.alarmSoundsEl.appendChild(row);
   }
 
   previewAlarmSound(style) {

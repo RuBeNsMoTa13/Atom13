@@ -188,6 +188,7 @@ class JarvisApp {
     document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
     this.initMobileTabs();
     this.initMobileMenu();
+    this.initSidePanel();
     // iPhone/Android: sair do navegador suspende a página e a captura de tela
     // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
     // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
@@ -834,6 +835,31 @@ class JarvisApp {
     });
   }
 
+  /** Painel lateral (telemetria, comandos, terminal): escondido por padrão
+   *  para deixar a tela limpa; o botão do topo mostra ou esconde. */
+  initSidePanel() {
+    const btn = document.getElementById('side-panel-btn');
+    const apply = (open) => {
+      document.body.classList.toggle('side-panel-open', open);
+      if (btn) {
+        btn.classList.toggle('active', open);
+        btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+        btn.title = open ? 'Esconder telemetria, comandos e terminal' : 'Mostrar telemetria, comandos e terminal';
+      }
+    };
+    let open = false;
+    try { open = localStorage.getItem('atom_side_panel') === '1'; } catch (e) {}
+    apply(open);
+    btn?.addEventListener('click', () => {
+      open = !open;
+      apply(open);
+      try { localStorage.setItem('atom_side_panel', open ? '1' : '0'); } catch (e) {}
+    });
+    document.querySelectorAll('[data-proxy-click]').forEach((el) => {
+      el.addEventListener('click', () => document.getElementById(el.getAttribute('data-proxy-click'))?.click());
+    });
+  }
+
   /** Menu ⋯ do celular: extras fora da tela, sem perder função. */
   initMobileMenu() {
     const btn = document.getElementById('mobile-menu-btn');
@@ -1355,6 +1381,7 @@ class JarvisApp {
     }
 
     this.researchCountBadge.innerText = items.length;
+    this.researchCountBadge.closest('button')?.setAttribute('data-count', String(items.length));
     this.researchesList.innerHTML = '';
 
     if (items.length === 0) {

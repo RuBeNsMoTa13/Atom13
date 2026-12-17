@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v13';
+const CACHE_NAME = 'atom-v14';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -13,6 +13,7 @@ const STATIC_ASSETS = [
   '/css/atom-char.css',
   '/css/atom-ui.css',
   '/css/focus.css',
+  '/css/minimal.css',
   '/js/app.js',
   '/js/api.js',
   '/js/audio.js',

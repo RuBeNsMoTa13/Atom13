@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/atom-char.css">
   <link rel="stylesheet" href="css/atom-ui.css">
   <link rel="stylesheet" href="css/focus.css">
+  <link rel="stylesheet" href="css/minimal.css">
   <script>try{var m=localStorage.getItem('atom_modo')==='claro'?'claro':'escuro',p=localStorage.getItem('atom_pal_'+m);document.documentElement.dataset.modo=m;document.documentElement.dataset.tema=p||(m==='claro'?'nevoa':'azul-noite');}catch(e){}</script>
   <script>
     // Web ou local: palpite pelo endereço até o servidor confirmar (evita piscar o que não existe na web)
@@ -70,6 +71,9 @@
       </div>
 
       <div class="header-right">
+        <button id="side-panel-btn" class="atom-square-btn" title="Mostrar telemetria, comandos e terminal" aria-label="Painel lateral" aria-pressed="false">
+          <svg class="ic" aria-hidden="true"><use href="#i-grafico"/></svg>
+        </button>
         <div class="atom-pop-wrap">
           <button id="wardrobe-btn" class="hud-btn-nav atom-wardrobe-btn" title="Trocar o corpo do Atom" aria-haspopup="true" aria-expanded="false">
             <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-cabide"/></svg></span>
@@ -96,7 +100,7 @@
         <button id="mode-toggle-btn" class="atom-square-btn" title="Mudar para o tema claro" aria-label="Mudar para o tema claro">
           <svg class="ic" aria-hidden="true"><use href="#i-sol"/></svg>
         </button>
-        <button id="toggle-researches-btn" class="hud-btn-nav" title="Ver os arquivos Markdown salvos">
+        <button id="toggle-researches-btn" class="hud-btn-nav" data-count="0" title="Ver os arquivos Markdown salvos">
           <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg></span>
           <span>ARQUIVOS (<span id="research-count">0</span>)</span>
         </button>
@@ -119,7 +123,7 @@
             <div class="focus-cam-head" id="focus-cam-head">
               <div class="focus-pip-title">
                 <span id="focus-pip-dot" class="focus-pip-dot"></span>
-                <span>CÂMERA · FOCO</span>
+                <span>CÂMERA</span>
               </div>
               <div class="focus-pip-actions">
                 <button type="button" id="focus-pip-landmarks-btn" class="focus-pip-btn" title="Mostrar ou ocultar landmarks oficiais">Malha</button>
@@ -128,7 +132,7 @@
                   <span id="focus-pip-size-tag" class="focus-pip-size-tag">M</span>
                   <button type="button" id="focus-pip-grow-btn" class="focus-pip-btn" title="Aumentar janela">+</button>
                 </div>
-                <button type="button" id="focus-cam-float-btn" class="focus-pip-btn" title="Alternar entre fixa na Telemetria e flutuante">Flutuar</button>
+                <button type="button" id="focus-cam-float-btn" class="focus-pip-btn" title="Destacar a câmera numa janelinha que você arrasta">Destacar</button>
                 <button type="button" id="focus-cam-power-btn" class="focus-pip-btn" title="Ligar ou desligar webcam">Ligar</button>
               </div>
             </div>
@@ -146,6 +150,13 @@
               <span id="focus-pose-readout" class="focus-pose-readout">Câmera em espera</span>
             </div>
           </aside>
+        </div>
+
+        <div class="focus-empty-cta">
+          <svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg>
+          <strong>Modo Foco</strong>
+          <span>Pomodoro, câmera local e alertas do Atom.</span>
+          <button type="button" class="hud-action-btn" data-proxy-click="focus-toggle-btn">Abrir Modo Foco</button>
         </div>
 
         <div class="panel-header">
@@ -293,36 +304,18 @@
             <div id="atom-char" class="atom-char s-parado" title="Clique no Atom"></div>
 
             <!-- DESPERTADOR RETRÔ DO POMODORO (visível apenas quando Pomodoro está ativado) -->
-            <div id="atom-pomodoro-clock" class="atom-pomodoro-clock theme-creme hidden" aria-label="Despertador retrô do Pomodoro" title="Quando tocar, clique no relógio para silenciar">
-              <div class="pomo-retro" aria-hidden="true">
-                <span class="pomo-bell pomo-bell-left"></span>
-                <span class="pomo-bell pomo-bell-right"></span>
-                <span class="pomo-hammer"><span class="pomo-hammer-head"></span></span>
-                <div class="pomo-ring-wrap">
-                  <svg class="pomo-svg" viewBox="0 0 120 120" aria-hidden="true">
-                    <circle class="pomo-ring-track" cx="60" cy="60" r="50" />
-                    <circle id="atom-pomo-ring" class="pomo-ring-progress" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0" />
-                    <g class="pomo-orbit">
-                      <circle class="pomo-orbit-dot" cx="60" cy="10" r="3.5" />
-                    </g>
-                  </svg>
-                  <span class="pomo-num pomo-num-t">12</span>
-                  <span class="pomo-num pomo-num-r">3</span>
-                  <span class="pomo-num pomo-num-b">6</span>
-                  <span class="pomo-num pomo-num-l">9</span>
-                  <span id="atom-pomo-hand-h" class="pomo-hand pomo-hand-h"></span>
-                  <span id="atom-pomo-hand-m" class="pomo-hand pomo-hand-m"></span>
-                  <span class="pomo-hand pomo-hand-s"></span>
-                  <span class="pomo-pin"></span>
-                  <div class="pomo-digital">
-                    <span id="atom-pomo-time" class="pomo-time">25:00</span>
-                    <span id="atom-pomo-phase" class="pomo-phase">POMODORO</span>
-                    <span id="atom-pomo-cycle" class="pomo-cycle">Bloco 1</span>
-                  </div>
+            <div id="atom-pomodoro-clock" class="atom-pomodoro-clock pomo-min hidden" aria-label="Pomodoro" title="Quando tocar, clique no relógio para silenciar">
+              <div class="pomo-min-ring">
+                <svg class="pomo-svg" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="pomo-ring-track" cx="60" cy="60" r="50" />
+                  <circle id="atom-pomo-ring" class="pomo-ring-progress" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="0" />
+                </svg>
+                <div class="pomo-min-center">
+                  <span id="atom-pomo-time" class="pomo-time">25:00</span>
+                  <span id="atom-pomo-phase" class="pomo-phase">POMODORO</span>
                 </div>
-                <span class="pomo-leg pomo-leg-left"></span>
-                <span class="pomo-leg pomo-leg-right"></span>
               </div>
+              <span id="atom-pomo-cycle" class="pomo-cycle">Bloco 1</span>
               <button type="button" id="atom-pomo-action-btn" class="hud-btn-subtle atom-pomo-btn">Iniciar</button>
             </div>
           </div>
@@ -374,7 +367,7 @@
         </div>
 
         <!-- ATALHOS DE TECLADO -->
-        <details class="atom-shortcuts" id="atom-shortcuts" open>
+        <details class="atom-shortcuts" id="atom-shortcuts">
           <summary>ATALHOS</summary>
           <dl>
             <div><dt><kbd>Espaço</kbd> segure</dt><dd>fala enquanto segura</dd></div>
@@ -524,8 +517,7 @@
 
     <!-- ABAS DO CELULAR: Chat / Foco / Mais, Atom fixo no topo (só aparece no mobile) -->
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Navegação do celular">
-      <button type="button" data-mobile-tab="chat" class="mobile-tab is-active">Atom</button>
-      <button type="button" data-mobile-tab="chat" class="mobile-tab">Chat</button>
+      <button type="button" data-mobile-tab="chat" class="mobile-tab is-active">Chat</button>
       <button type="button" data-mobile-tab="foco" class="mobile-tab">Foco</button>
       <button type="button" data-mobile-tab="mais" class="mobile-tab">Mais</button>
     </nav>
@@ -805,10 +797,9 @@
 
         <!-- CONTEXTO DE ESTUDO -->
         <div class="settings-section">
-          <h4>CONTEXTO DE ESTUDO (TROCA RÁPIDA)</h4>
+          <h4>COMO VOCÊ ESTÁ ESTUDANDO</h4>
           <div class="focus-field">
-            <span class="hud-label">COMO VOCÊ ESTÁ ESTUDANDO AGORA?</span>
-            <div class="atom-seg" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
+                        <div class="atom-seg" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
               <button type="button" class="atom-seg-btn active" data-study-mode="caderno" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg> PC + Caderno</button>
               <button type="button" class="atom-seg-btn" data-study-mode="pc" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg> Somente PC</button>
             </div>
@@ -825,8 +816,8 @@
         </div>
 
         <!-- WEBCAM LOCAL & CALIBRAÇÃO -->
-        <div class="settings-section">
-          <h4><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg> WEBCAM LOCAL (PRIVACIDADE TOTAL)</h4>
+        <details class="settings-section focus-group">
+          <summary>Câmera e calibração</summary>
           <span class="settings-desc">A análise facial roda 100% no seu navegador via MediaPipe. Nenhuma imagem sai do seu computador.</span>
 
           <label class="focus-check-row">
@@ -837,8 +828,8 @@
           <div class="focus-field">
             <span class="hud-label">POSIÇÃO DA CÂMERA:</span>
             <div class="atom-seg" id="focus-cam-placement-seg" role="radiogroup" aria-label="Posição da câmera">
-              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa na Telemetria</button>
-              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Flutuante</button>
+              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa no painel</button>
+              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Destacada</button>
             </div>
           </div>
 
@@ -891,11 +882,11 @@
               <input type="checkbox" id="focus-mirror-yaw">
             </label>
           </div>
-        </div>
+        </details>
 
         <!-- MONITOR DE JANELA ATIVA (WINDOWS LOCAL) -->
-        <div class="settings-section so-local">
-          <h4>MONITOR DE JANELAS (WINDOWS LOCAL)</h4>
+        <details class="settings-section focus-group so-local">
+          <summary>Monitor de janelas (Windows)</summary>
           <label class="focus-check-row">
             <span>Detectar apps/sites distrativos</span>
             <input type="checkbox" id="focus-use-window" checked>
@@ -916,25 +907,17 @@
             <label class="hud-label" for="focus-allowed-keywords">PALAVRAS DE ESTUDO PERMITIDAS (SEMPRE LIBERADAS):</label>
             <textarea id="focus-allowed-keywords" class="focus-textarea-small"></textarea>
           </div>
-        </div>
+        </details>
 
         <!-- POMODORO & ALERTAS FALADOS -->
-        <div class="settings-section">
-          <h4>POMODORO (RELÓGIO E CICLOS)</h4>
-          <span class="settings-desc">Ativar, modelo do relógio, tempo de estudo e tempo de pausa.</span>
-          <label class="focus-check-row">
+        <details class="settings-section focus-group" open>
+          <summary>Pomodoro</summary>
+                    <label class="focus-check-row">
             <span>Ativar ciclos Pomodoro</span>
             <input type="checkbox" id="focus-pomodoro-enabled">
           </label>
-          <span class="settings-desc">Ele não aparece sozinho ao abrir a página: só quando você ativa aqui. Aí exibe um despertador retrô analógico ao lado do Atom. No fim de cada ciclo ele treme, balança os sinos e toca como despertador antigo; clique nele para silenciar.</span>
+          <span class="settings-desc">Mostra um anel de tempo ao lado do Atom. No fim de cada ciclo ele toca; clique nele para silenciar.</span>
 
-          <div class="focus-field">
-            <label class="hud-label" for="focus-pomodoro-theme">MODELO DO RELÓGIO:</label>
-            <select id="focus-pomodoro-theme" class="hud-input">
-              <option value="creme">Creme</option>
-              <option value="noite">Azul Noite</option>
-            </select>
-          </div>
 
           <div class="focus-field">
             <span class="hud-label">SOM DO RELÓGIO AO TOCAR:</span>
@@ -954,11 +937,11 @@
             </div>
           </div>
 
-        </div>
+        </details>
 
         <!-- ALERTAS DO ATOM (VOZ) -->
-        <div class="settings-section">
-          <h4>ALERTAS DO ATOM (QUANDO ELE FALA)</h4>
+        <details class="settings-section focus-group">
+          <summary>Alertas do Atom</summary>
           <span class="settings-desc">Passou da tolerância distraído, o Atom fala. Depois ele espera o intervalo antes de falar de novo.</span>
 
           <div class="focus-inline-group">
@@ -987,7 +970,7 @@
             <input type="checkbox" id="focus-browser-notif" checked>
           </label>
 
-          <details class="focus-phrases-box" open>
+          <details class="focus-phrases-box">
             <summary>Frases que o Atom fala (dá pra personalizar)</summary>
             <span class="settings-desc">A frase escrita é a que ele fala, e ele sorteia entre as da mesma situação. Edite para personalizar, ouça no botão ao lado e volte ao padrão no reset de cada frase.</span>
             <div class="focus-field">
@@ -1030,18 +1013,19 @@
           <div>
             <button type="button" id="focus-test-voice-btn" class="hud-btn-subtle"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Testar voz de alerta</button>
           </div>
-        </div>
+        </details>
 
         <!-- HISTÓRICO DE SESSÕES -->
-        <div class="settings-section">
+        <details class="settings-section focus-group">
+          <summary>Histórico de sessões</summary>
           <div class="focus-status-row">
-            <h4>HISTÓRICO DE SESSÕES</h4>
+            <span class="settings-desc">Sessões salvas neste navegador.</span>
             <button type="button" id="focus-clear-history-btn" class="hud-btn-subtle text-red">Limpar</button>
           </div>
           <div id="focus-history-list" class="focus-history-list">
             <div class="focus-history-empty">Nenhuma sessão de foco concluída ainda.</div>
           </div>
-        </div>
+        </details>
       </div>
     </div>
 
