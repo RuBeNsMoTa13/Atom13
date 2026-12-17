@@ -16,10 +16,11 @@ const FACE = `
     <path class="a3-smile" d="M-30,-6 Q0,22 30,-6"/>
   </g>
   <g transform="translate(345,262) rotate(-11.7)"><rect class="a3-beam" x="-125" y="-3" width="250" height="6" rx="3"/></g>
-  <g class="a3-mic" transform="translate(560,150)">
-    <circle class="a3-ring" r="34"/><circle class="a3-ring a3-ring2" r="34"/>
-    <rect x="-9" y="-22" width="18" height="30" rx="9"/>
-    <path d="M-16,-2 Q-16,18 0,18 Q16,18 16,-2 M0,18 V27 M-10,27 H10"/>
+  <g class="a3-phones">
+    <path class="a3-band" d="M14,178 C0,-70 512,-95 504,160"/>
+    <path class="a3-band-in" d="M14,178 C0,-70 512,-95 504,160"/>
+    <g transform="translate(16,232)"><rect class="a3-cup" x="-24" y="-56" width="48" height="112" rx="20"/><rect class="a3-led" x="-5" y="-30" width="10" height="60" rx="5"/></g>
+    <g transform="translate(504,214)"><rect class="a3-cup" x="-24" y="-56" width="48" height="112" rx="20"/><rect class="a3-led" x="-5" y="-30" width="10" height="60" rx="5"/></g>
   </g>
   <g class="a3-dots"><circle cx="420" cy="40" r="10"/><circle cx="452" cy="14" r="13"/><circle cx="490" cy="-16" r="16"/></g>
   <text class="a3-mark a3-q" x="470" y="30">?</text>
