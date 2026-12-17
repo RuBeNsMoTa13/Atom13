@@ -31,26 +31,18 @@
 /* Botões do topo só com ícone (o título explica no hover) */
 @media (min-width: 761px) {
   .header-right .hud-btn-nav {
-    width: 40px; height: 40px; min-width: 40px;
-    padding: 0 !important;
+    height: 40px;
+    padding: 0 12px !important;
+    gap: 6px;
     justify-content: center;
+    font-size: 12px !important;
     position: relative;
     border-color: var(--border-color) !important;
     background: transparent !important;
     color: var(--text-secondary) !important;
   }
   .header-right .hud-btn-nav:hover { border-color: var(--text-primary) !important; color: var(--text-primary) !important; }
-  .header-right .hud-btn-nav > span:not(.btn-icon) { font-size: 0; }
   .header-right .hud-btn-nav .btn-icon { margin: 0 !important; }
-  /* contador de arquivos vira bolinha */
-  #toggle-researches-btn #research-count {
-    position: absolute; top: -5px; right: -5px;
-    min-width: 16px; height: 16px; padding: 0 4px;
-    border-radius: 999px; background: var(--accent-red); color: #fff;
-    font: 600 10px/16px var(--font-mono); text-align: center;
-  }
-  #toggle-researches-btn #research-count:empty,
-  #toggle-researches-btn[data-count="0"] #research-count { display: none; }
 }
 .atom-square-btn.active { border-color: var(--accent-red); color: var(--accent-red); }
 
@@ -343,3 +335,39 @@
 /* Câmera destacada tem mais botões (tamanho): deixa quebrar linha */
 .focus-cam-widget.is-floating .focus-cam-head,
 .focus-cam-widget.is-floating .focus-pip-actions { flex-wrap: wrap !important; row-gap: 4px; }
+
+/* ---------- Nomes curtos nos ícones (ninguém precisa adivinhar) ---------- */
+@media (min-width: 761px) {
+  .voice-controls-bar { align-items: flex-start !important; row-gap: 22px !important; margin-bottom: 18px; }
+  .voice-controls-bar .hud-control-toggle { position: relative; overflow: visible !important; }
+  .voice-controls-bar .hud-control-toggle[data-short]::after,
+  .header-right .atom-square-btn[data-short]::after {
+    content: attr(data-short);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font: 500 10.5px/1 var(--font-hud);
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .voice-controls-bar .hud-control-toggle.active::after { color: var(--accent-red); }
+  .voice-controls-bar #mic-toggle-btn { align-self: center; }
+  /* topo: ícones quadrados ganham nome ao lado */
+  .header-right .atom-square-btn[data-short] {
+    width: auto !important; padding: 0 12px !important; gap: 6px; display: inline-flex; align-items: center;
+  }
+  .header-right .atom-square-btn[data-short]::after {
+    position: static; transform: none; color: inherit;
+    font: inherit; letter-spacing: inherit; text-transform: uppercase;
+  }
+  .header-right .atom-square-btn[data-short], .header-right .hud-btn-nav {
+    font-family: var(--font-hud) !important; font-size: 12px !important;
+    font-weight: 600 !important; letter-spacing: 0.04em !important;
+  }
+  /* "Claro/Escuro" e "Tema" juntos ficam longos: o do modo só mostra ícone */
+  #mode-toggle-btn[data-short]::after { content: none; }
+  #mode-toggle-btn[data-short] { width: 40px !important; padding: 0 !important; justify-content: center; }
+}
