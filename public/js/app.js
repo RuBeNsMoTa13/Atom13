@@ -2195,19 +2195,29 @@ class JarvisApp {
     // ---- Vestiário: corpo do Atom (separado do tema do site)
     const grid = document.getElementById('body-grid');
     bindMenu(document.getElementById('wardrobe-btn'), document.getElementById('wardrobe-pop'));
+    const reactor = this.reactor;
     const markBody = () => grid.querySelectorAll('.atom-body-card').forEach((c) => {
-      c.classList.toggle('active', c.dataset.body === this.reactor.bodyId);
+      c.classList.toggle('active', c.dataset.body === reactor.bodyId);
     });
-    AtomCharacter.bodies.forEach((b) => {
+    AtomCharacter.bodyCategories.forEach(([cat, label]) => {
+      const list = AtomCharacter.bodies.filter((b) => b.cat === cat);
+      if (!list.length) return;
+      const head = document.createElement('div');
+      head.className = 'atom-body-cat';
+      head.textContent = `${label} · ${list.length}`;
+      grid.appendChild(head);
+      list.forEach((b) => addCard(b));
+    });
+    markBody();
+    function addCard(b) {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'atom-body-card';
       card.dataset.body = b.id;
       card.innerHTML = `<span class="atom-body-mini"><span class="atom-char s-parado"><span class="ch">${b.html}</span></span></span><span class="atom-body-name">${b.name}</span>`;
-      card.addEventListener('click', () => { this.reactor.setBody(b.id); markBody(); });
+      card.addEventListener('click', () => { reactor.setBody(b.id); markBody(); });
       grid.appendChild(card);
-    });
-    markBody();
+    }
 
     // ---- Tema do site: igual à navbar do portfólio (sol/lua + menu de temas)
     const html = document.documentElement;

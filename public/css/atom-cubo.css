@@ -73,3 +73,7 @@
 
 /* miniatura do vestiário: parada */
 .atom-body-mini .a3,.atom-body-mini .a3-eye,.atom-body-mini .a3-shadow{animation:none}
+
+/* Blueprint: o cubo é só traço, então o rosto também vira traço */
+.a3-blueprint .a3-eye > rect:first-child,.a3-blueprint .a3-mouth{fill:rgba(255,90,110,.12);stroke:#ff6b7a;stroke-width:3}
+.a3-blueprint .a3-smile{stroke:#ff6b7a}

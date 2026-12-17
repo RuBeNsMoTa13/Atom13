@@ -3,7 +3,7 @@
  * Mesma API do antigo ArcReactor: setState('IDLE' | 'LISTENING' | 'THINKING' | 'SPEAKING').
  * Reações extras: vendo a tela, feliz, dormindo, confuso. Sempre de frente (só flutua).
  */
-import { ATOM_BODIES as BODIES } from './atom-cubo.js';
+import { ATOM_BODIES as BODIES, ATOM_CATEGORIES } from './atom-cubo.js';
 
 const BODY_KEY = 'atom_corpo_v2';
 const SLEEP_AFTER_MS = 90 * 1000;
@@ -58,6 +58,7 @@ export class AtomCharacter {
   }
 
   static get bodies() { return BODIES; }
+  static get bodyCategories() { return ATOM_CATEGORIES; }
 
   renderBody() {
     const b = BODIES.find(x => x.id === this.bodyId) || BODIES[0];

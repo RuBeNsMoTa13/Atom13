@@ -187,7 +187,19 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
   margin: 2px 0 10px;
 }
 .atom-pop-title:not(:first-child) { margin-top: 16px; }
-.atom-body-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.atom-body-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
+.atom-body-cat {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 8px 0 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+.atom-body-cat:first-child { margin-top: 0; }
 .atom-body-card {
   display: flex;
   flex-direction: column;
