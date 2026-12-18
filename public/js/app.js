@@ -884,7 +884,8 @@ class JarvisApp {
     sheet.querySelectorAll('[data-proxy]').forEach((item) => {
       item.addEventListener('click', () => {
         sheet.classList.add('hidden');
-        document.getElementById(item.getAttribute('data-proxy'))?.click();
+        // depois do clique atual terminar: senão o "clicar fora" fecha o Vestiário/Tema na hora
+        setTimeout(() => document.getElementById(item.getAttribute('data-proxy'))?.click(), 0);
       });
     });
     document.addEventListener('click', (e) => {
@@ -2193,6 +2194,7 @@ class JarvisApp {
         toggle(willOpen);
       });
       pop.addEventListener('click', (e) => e.stopPropagation());
+      pop.querySelector('.atom-pop-close')?.addEventListener('click', () => toggle(false));
     };
     document.addEventListener('click', () => menus.forEach((t) => t(false)));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menus.forEach((t) => t(false)); });
