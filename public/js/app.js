@@ -843,6 +843,18 @@ class JarvisApp {
         }
       }).observe(this.focusDrawer, { attributes: true, attributeFilter: ['class'] });
     }
+    // Câmera fixa: no celular fica no começo da aba Foco (a telemetria some atrás do painel)
+    const dock = document.getElementById('focus-cam-dock');
+    const dockHome = dock?.parentElement;
+    const focusContent = this.focusDrawer?.querySelector('.drawer-content');
+    const mq = window.matchMedia('(max-width: 760px)');
+    const placeDock = () => {
+      if (!dock || !dockHome || !focusContent) return;
+      const target = mq.matches ? focusContent : dockHome;
+      if (dock.parentElement !== target) target.prepend(dock);
+    };
+    placeDock();
+    mq.addEventListener?.('change', placeDock);
     // Atom grande no topo (opção do menu Mais), lembrada no aparelho
     const grandeBtn = document.getElementById('atom-grande-toggle');
     const grandeState = document.getElementById('atom-grande-state');
