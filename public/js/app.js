@@ -823,6 +823,42 @@ class JarvisApp {
     const bar = document.getElementById('mobile-tabbar');
     if (!bar) return;
     document.body.dataset.mobileTab = 'chat';
+    // O painel da aba Foco fica entre o Atom (topo) e as abas: mede os dois
+    const stage = document.querySelector('.hud-centerstage');
+    const measure = () => {
+      const root = document.documentElement.style;
+      if (stage) root.setProperty('--m-stage-bottom', Math.round(stage.getBoundingClientRect().bottom) + 'px');
+      root.setProperty('--m-tabbar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
+    };
+    window.addEventListener('resize', measure);
+    if (stage && window.ResizeObserver) new ResizeObserver(measure).observe(stage);
+    measure();
+    // Fechou o painel do Foco pelo X ou Esc: volta para a aba Chat
+    if (this.focusDrawer && window.MutationObserver) {
+      new MutationObserver(() => {
+        if (document.body.dataset.mobileTab === 'foco' && !this.focusDrawer.classList.contains('open')) {
+          document.body.dataset.mobileTab = 'chat';
+          bar.querySelectorAll('.mobile-tab').forEach((b) =>
+            b.classList.toggle('is-active', b.getAttribute('data-mobile-tab') === 'chat'));
+        }
+      }).observe(this.focusDrawer, { attributes: true, attributeFilter: ['class'] });
+    }
+    // Atom grande no topo (opção do menu Mais), lembrada no aparelho
+    const grandeBtn = document.getElementById('atom-grande-toggle');
+    const grandeState = document.getElementById('atom-grande-state');
+    const applyGrande = (on) => {
+      document.documentElement.classList.toggle('atom-grande', on);
+      if (grandeState) grandeState.textContent = on ? 'ativado' : 'desligado';
+      requestAnimationFrame(measure);
+    };
+    let grande = false;
+    try { grande = localStorage.getItem('atom_mobile_grande') === '1'; } catch (e) {}
+    applyGrande(grande);
+    grandeBtn?.addEventListener('click', () => {
+      grande = !grande;
+      applyGrande(grande);
+      try { localStorage.setItem('atom_mobile_grande', grande ? '1' : '0'); } catch (e) {}
+    });
     bar.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tab = btn.getAttribute('data-mobile-tab');
@@ -834,10 +870,11 @@ class JarvisApp {
         bar.querySelectorAll('.mobile-tab').forEach((b) =>
           b.classList.toggle('is-active', b === btn));
         window.scrollTo(0, 0);
-        // Foco sem sessão: abre direto o painel para começar (sem tela vazia no meio)
-        if (tab === 'foco' && document.getElementById('focus-telemetry-card')?.classList.contains('hidden')) {
-          document.getElementById('focus-toggle-btn')?.click();
-        }
+        // Aba Foco = o painel inteiro do Modo Foco (iniciar, Pomodoro, câmera) como tela da aba
+        const focusOpen = this.focusDrawer?.classList.contains('open');
+        measure();
+        if (tab === 'foco' && !focusOpen) this.toggleDrawer('focus-drawer');
+        if (tab !== 'foco' && focusOpen) this.toggleDrawer('focus-drawer');
       });
     });
   }
