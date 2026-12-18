@@ -824,13 +824,17 @@ class JarvisApp {
       btn.addEventListener('click', () => {
         const tab = btn.getAttribute('data-mobile-tab');
         if (tab === 'mais') {
-          document.getElementById('toggle-settings-btn')?.click();
+          document.getElementById('mobile-menu-btn')?.click();
           return;
         }
         document.body.dataset.mobileTab = tab;
         bar.querySelectorAll('.mobile-tab').forEach((b) =>
           b.classList.toggle('is-active', b === btn));
         window.scrollTo(0, 0);
+        // Foco sem sessão: abre direto o painel para começar (sem tela vazia no meio)
+        if (tab === 'foco' && document.getElementById('focus-telemetry-card')?.classList.contains('hidden')) {
+          document.getElementById('focus-toggle-btn')?.click();
+        }
       });
     });
   }
@@ -868,7 +872,7 @@ class JarvisApp {
     const refreshStates = () => {
       sheet.querySelectorAll('[data-state-for]').forEach((el) => {
         const target = document.getElementById(el.getAttribute('data-state-for'));
-        const on = target && (target.classList.contains('active') ||
+        const on = target && (target.checked === true || target.classList.contains('active') ||
           /ATIVAD|CONECTADA|LIVE/i.test(target.textContent || ''));
         el.textContent = on ? 'ativado' : 'desligado';
       });
@@ -885,7 +889,8 @@ class JarvisApp {
     });
     document.addEventListener('click', (e) => {
       if (!sheet.classList.contains('hidden') &&
-          !sheet.contains(e.target) && e.target !== btn) {
+          !sheet.contains(e.target) && e.target !== btn &&
+          !e.target.closest?.('[data-mobile-tab="mais"]')) {
         sheet.classList.add('hidden');
       }
     });

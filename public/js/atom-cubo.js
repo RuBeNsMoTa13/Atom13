@@ -905,7 +905,7 @@ export const SKINS = [
   "name": "Live-action",
   "img": "live",
   "w": 344,
-  "h": 321,
+  "h": 314,
   "eyes": [
    [
     188.0,
@@ -952,7 +952,7 @@ export const SKINS = [
   "name": "Sci-fi",
   "img": "scifi",
   "w": 334,
-  "h": 315,
+  "h": 295,
   "eyes": [
    [
     184.0,
@@ -999,7 +999,7 @@ export const SKINS = [
   "name": "Noir",
   "img": "noir",
   "w": 341,
-  "h": 317,
+  "h": 309,
   "eyes": [
    [
     184.0,
