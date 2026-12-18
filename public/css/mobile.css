@@ -151,3 +151,18 @@
   .hud-drawer .settings-section h4,
   .atom-history-head span { font: 700 13px/1.3 var(--font-hud) !important; letter-spacing: .02em !important; }
 }
+
+@media (max-width: 760px) {
+  /* Menu "Mais": cabe inteiro sem rolar */
+  .mobile-menu-sheet { padding: 4px !important; }
+  .mobile-menu-sheet button { min-height: 44px !important; padding: 8px 12px !important; font-size: 14.5px !important; }
+
+  /* Chave de API: botões lado a lado sem quebrar o texto */
+  .session-key-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .session-key-actions > button {
+    min-height: 44px; white-space: nowrap; justify-content: center; letter-spacing: 0 !important;
+    font: 600 13px/1 var(--font-hud) !important; text-transform: none !important;
+  }
+  .session-key-actions > #save-session-key-btn { grid-column: 1 / -1; order: -1; }
+  #toggle-add-model-btn { width: 100%; justify-content: center; font: 600 13px/1.2 var(--font-hud) !important; letter-spacing: 0 !important; }
+}

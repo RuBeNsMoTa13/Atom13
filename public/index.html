@@ -584,27 +584,6 @@
           <p class="settings-desc so-local">Você está no modo local, com o Atom rodando no seu PC. Tudo funciona: Ollama, medidores do PC, abrir aplicativos, modo autônomo, além das chaves de API.</p>
         </div>
 
-        <!-- SECTION: BAIXAR NOVO MODELO OLLAMA (SÓ LOCAL) -->
-        <div class="settings-section so-local">
-          <h4>BAIXAR NOVO MODELO (OLLAMA PULL)</h4>
-          <p class="settings-desc">Adicione qualquer modelo da biblioteca oficial Ollama (ex: <code>llama3.2</code>, <code>mistral</code>, <code>qwen2.5</code>, <code>deepseek-r1:7b</code>, <code>phi3</code>).</p>
-          <div class="pull-row">
-            <input type="text" id="pull-model-input" class="hud-input" placeholder="Ex: llama3.2 ou mistral">
-            <button id="pull-model-btn" class="hud-action-btn">BAIXAR MODELO</button>
-          </div>
-          
-          <div id="pull-progress-box" class="pull-progress-container hidden">
-            <div class="pull-meta">
-              <span id="pull-status-text">Iniciando download...</span>
-              <span id="pull-percent-text">0%</span>
-            </div>
-            <div class="hud-progress-bar">
-              <div id="pull-bar-fill" class="hud-progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- SECTION: MODELOS EM NUVEM VIA API (SEGURANÇA TOTAL DE CHAVES) -->
         <div class="settings-section">
           <div class="section-title-wrap">
             <h4>MODELOS EM NUVEM (VIA API)</h4>
@@ -715,6 +694,27 @@
           </div>
         </div>
 
+        <!-- SECTION: BAIXAR NOVO MODELO OLLAMA (SÓ LOCAL) -->
+        <div class="settings-section so-local">
+          <h4>BAIXAR NOVO MODELO (OLLAMA PULL)</h4>
+          <p class="settings-desc">Adicione qualquer modelo da biblioteca oficial Ollama (ex: <code>llama3.2</code>, <code>mistral</code>, <code>qwen2.5</code>, <code>deepseek-r1:7b</code>, <code>phi3</code>).</p>
+          <div class="pull-row">
+            <input type="text" id="pull-model-input" class="hud-input" placeholder="Ex: llama3.2 ou mistral">
+            <button id="pull-model-btn" class="hud-action-btn">BAIXAR MODELO</button>
+          </div>
+          
+          <div id="pull-progress-box" class="pull-progress-container hidden">
+            <div class="pull-meta">
+              <span id="pull-status-text">Iniciando download...</span>
+              <span id="pull-percent-text">0%</span>
+            </div>
+            <div class="hud-progress-bar">
+              <div id="pull-bar-fill" class="hud-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION: MODELOS EM NUVEM VIA API (SEGURANÇA TOTAL DE CHAVES) -->
         <!-- SECTION: TEMPERATURA & CRIATIVIDADE -->
         <div class="settings-section">
           <h4>TEMPERATURA DA REDE NEURAL</h4>
