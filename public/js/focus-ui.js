@@ -4,7 +4,7 @@
  * Relógio Pomodoro animado ao lado do Atom, Mapa 2D arrastável, Landmarks oficiais e Calibração Guiada.
  */
 
-import { clockHTML, ATOM_CLOCKS } from './atom-clock.js';
+import { clockHTML, ATOM_CLOCKS, setClockTime } from './atom-clock.js';
 import {
   FocusVision,
   computeAttentionBounds,
@@ -68,9 +68,9 @@ export class FocusController {
     this.config.cameraPlacement = 'docked';
     // Relógio novo (cubo do Atom com sinos) vira o padrão uma vez; depois vale a escolha salva.
     try {
-      if (!localStorage.getItem('atom_clock_v2')) {
+      if (!localStorage.getItem('atom_clock_v3')) {
         this.config.pomodoroClockTheme = 'atom';
-        localStorage.setItem('atom_clock_v2', '1');
+        localStorage.setItem('atom_clock_v3', '1');
         FocusStorage.saveConfig?.(this.config);
       }
     } catch (e) {}
@@ -1527,8 +1527,8 @@ export class FocusController {
     const ck = box.firstElementChild;
     if (!ck) return;
     ck.style.setProperty('--ck-frac', frac.toFixed(4));
-    const t = ck.querySelector('.ck-time');
-    if (t) t.textContent = formatClock(rem);
+    ck.classList.toggle('is-running', !isIdle && !isPaused);
+    setClockTime(ck, formatClock(rem));
     const ph = ck.querySelector('.ck-phase');
     if (ph) ph.textContent = isIdle ? 'POMODORO' : isBreak ? 'PAUSA' : isPaused ? 'PAUSADO' : 'ESTUDO';
   }
