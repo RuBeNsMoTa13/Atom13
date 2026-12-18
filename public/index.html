@@ -28,6 +28,7 @@
   <script>try{var m=localStorage.getItem('atom_modo')==='claro'?'claro':'escuro',p=localStorage.getItem('atom_pal_'+m);document.documentElement.dataset.modo=m;document.documentElement.dataset.tema=p||(m==='claro'?'nevoa':'azul-noite');}catch(e){}</script>
   <script>
     // Web ou local: palpite pelo endereço até o servidor confirmar (evita piscar o que não existe na web)
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) document.documentElement.classList.add('sem-tela');
     (function () { var h = location.hostname; document.documentElement.dataset.ambiente = (h === 'localhost' || h === '127.0.0.1' || h === '' || /^192\.168\./.test(h)) ? 'local' : 'web'; })();
   </script>
 </head>
@@ -373,7 +374,7 @@
 
           <button id="live-toggle-btn" class="hud-control-toggle atom-live-btn" data-short="Live" title="Modo Live do Gemini: conversa por voz em tempo real; se você falar, ele para para ouvir (tecla L)">
             <span class="toggle-icon"><svg class="ic" aria-hidden="true"><use href="#i-som"/></svg></span>
-            <span class="toggle-label" id="live-btn-label">MODO LIVE</span>
+            <span class="toggle-label" id="live-btn-label">Modo Live</span>
           </button>
 
           <button id="tts-toggle-btn" class="hud-control-toggle active" data-short="Voz" title="Alternar resposta por voz (Text-To-Speech)">

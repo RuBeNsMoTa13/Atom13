@@ -2063,7 +2063,7 @@ class JarvisApp {
     if (!this.liveBtn) return;
     this.liveBtn.classList.toggle('active', this.liveOn);
     const lbl = document.getElementById('live-btn-label');
-    if (lbl) lbl.textContent = this.liveOn ? 'LIVE LIGADO' : 'MODO LIVE';
+    if (lbl) lbl.textContent = this.liveOn ? 'Live ligado' : 'Modo Live';
   }
 
   /** Lista de atalhos no canto inferior esquerdo (aberta ou fechada fica salva no navegador). */

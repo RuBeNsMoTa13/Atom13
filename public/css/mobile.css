@@ -166,3 +166,26 @@
   .session-key-actions > #save-session-key-btn { grid-column: 1 / -1; order: -1; }
   #toggle-add-model-btn { width: 100%; justify-content: center; font: 600 13px/1.2 var(--font-hud) !important; letter-spacing: 0 !important; }
 }
+
+@media (max-width: 760px) {
+  /* Topo: Modo Live (conversa por voz) e, onde o navegador deixa, Live com a tela.
+     O microfone de ditar fica só na caixa de escrever: sem botão repetido. */
+  .hud-centerstage .voice-controls-bar { display: flex !important; gap: 8px !important; align-items: center; }
+  .hud-centerstage .voice-controls-bar > button:not(#live-toggle-btn):not(#screen-share-btn) { display: none !important; }
+  .hud-centerstage .voice-controls-bar > #live-toggle-btn:not(#x),
+  .hud-centerstage .voice-controls-bar > #screen-share-btn:not(#x) { display: inline-flex !important; }
+  html.sem-tela .hud-centerstage .voice-controls-bar > #screen-share-btn:not(#x) { display: none !important; }
+  .voice-controls-bar > #live-toggle-btn,
+  .voice-controls-bar > #screen-share-btn {
+    align-items: center; gap: 7px; height: 42px; min-height: 42px !important; padding: 0 15px !important;
+    border-radius: 999px !important; font: 700 13px/1 var(--font-hud) !important; letter-spacing: 0 !important;
+    text-transform: none !important; white-space: nowrap; box-shadow: none !important;
+  }
+  .voice-controls-bar > #live-toggle-btn { background: var(--accent-red) !important; border: 1px solid var(--accent-red) !important; color: #fff !important; }
+  .voice-controls-bar > #screen-share-btn { background: var(--bg-card) !important; border: 1px solid var(--border-color) !important; color: var(--text-primary) !important; }
+  .voice-controls-bar > #screen-share-btn.active { border-color: var(--accent-red) !important; color: var(--accent-red) !important; }
+  .voice-controls-bar > #live-toggle-btn .ic, .voice-controls-bar > #screen-share-btn .ic { width: 17px; height: 17px; }
+  .voice-controls-bar > #screen-share-btn .toggle-label { display: none; }
+  .voice-controls-bar > #screen-share-btn::after { content: "Tela"; position: static !important; transform: none !important; color: inherit !important; font: inherit !important; }
+  .voice-controls-bar > #live-toggle-btn::after { content: none !important; }
+}
