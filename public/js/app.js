@@ -492,6 +492,7 @@ class JarvisApp {
         if (/^sk-ant-/.test(key)) return 'claude';
         if (/^xai-/.test(key)) return 'xai';
         if (/^nvapi-/.test(key)) return 'nvidia';
+        if (/^sk-[0-9a-f]{32}$/.test(key)) return 'deepseek'; // DeepSeek: sk- + 32 hexadecimais
         if (/^sk-/.test(key)) return this.sessionKeyProvider.value === 'deepseek' ? 'deepseek' : 'openai';
         return null; // formato desconhecido: vale o provedor escolhido na lista
       };
