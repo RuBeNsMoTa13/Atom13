@@ -17,6 +17,22 @@ const SHINE = (cx, cy, rx, ry, rot) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}
 const waves = (x, y, dir) =>
   `<g class="ck-waves" transform="translate(${x},${y}) scale(${dir},1)"><path d="M6,-10 q8,10 0,20"/><path d="M15,-16 q12,16 0,32"/></g>`;
 
+// Cartão do flip: número fixo + abas que caem mostrando o número antigo/novo
+const flipCard = (k, x) => {
+  const cx = x + 41;
+  const bg = `<rect x="${x}" y="76" width="82" height="96" rx="10" fill="url(#ck-fc)"/>`;
+  const txt = (cls, v) => `<text class="ck-flip-t ${cls}" x="${cx}" y="142">${v}</text>`;
+  const half = (clip, inner) => `<g clip-path="url(#ck-f${clip}-${k})">${bg}${inner}</g>`;
+  return `<clipPath id="ck-ftop-${k}"><rect x="${x}" y="76" width="82" height="48"/></clipPath>`
+    + `<clipPath id="ck-fbot-${k}"><rect x="${x}" y="124" width="82" height="48"/></clipPath>`
+    + `<g class="ck-card ck-card-${k}" style="--o:${cx}px 124px">`
+    + txt(k === 'm' ? 'ck-mm' : 'ck-ss', k === 'm' ? '25' : '00')
+    + `<g class="ck-fl ck-fl-oldbot">${half('bot', txt('ck-old', '00'))}</g>`
+    + `<g class="ck-fl ck-fl-top">${half('top', txt('ck-old', '00'))}</g>`
+    + `<g class="ck-fl ck-fl-bot">${half('bot', txt('ck-new', '00'))}</g>`
+    + `</g>`;
+};
+
 const CLOCKS = {
   // 1. Despertador clássico, mas com o tempo em digital no mostrador creme
   'atom': {
@@ -45,9 +61,7 @@ const CLOCKS = {
       + `<rect x="14" y="62" width="212" height="124" rx="22" fill="url(#ck-fb)"/>`
       + `<rect x="14" y="62" width="212" height="40" rx="22" fill="#fff" opacity=".12"/>`
       + `<rect x="28" y="76" width="82" height="96" rx="10" fill="url(#ck-fc)"/><rect x="130" y="76" width="82" height="96" rx="10" fill="url(#ck-fc)"/>`
-      + `<text class="ck-flip-t ck-mm" x="69" y="142">25</text><text class="ck-flip-t ck-ss" x="171" y="142">00</text>`
-      + `<rect class="ck-flap ck-flap-m" x="28" y="76" width="82" height="48" rx="10" fill="#2a2f3d" style="transform-origin:69px 124px"/>`
-      + `<rect class="ck-flap" x="130" y="76" width="82" height="48" rx="10" fill="#2a2f3d" style="transform-origin:171px 124px"/>`
+      + flipCard('m', 28) + flipCard('s', 130)
       + `<rect x="28" y="123" width="82" height="2" fill="#07080b"/><rect x="130" y="123" width="82" height="2" fill="#07080b"/>`
       + `<circle class="ck-dot" cx="120" cy="112" r="4"/><circle class="ck-dot" cx="120" cy="136" r="4"/>`
       + `<rect x="40" y="180" width="160" height="4" rx="2" fill="#5a0d0f"/><rect class="ck-bar" x="40" y="180" width="160" height="4" rx="2"/>`,
@@ -68,13 +82,19 @@ const CLOCKS = {
     vb: '20 30 200 190',
     defs: `<radialGradient id="ck-tm" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ff7a6b"/><stop offset=".5" stop-color="#e5302a"/><stop offset="1" stop-color="#9c1414"/></radialGradient>`
       + `<linearGradient id="ck-lf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd36f"/><stop offset="1" stop-color="#1f8a3a"/></linearGradient>`,
-    body: `<path d="M120 52c-58 0-96 34-96 82 0 46 40 78 96 78s96-32 96-78c0-48-38-82-96-82z" fill="url(#ck-tm)"/>`
+    body: `<g class="ck-tomato">`
+      + `<path d="M120 52c-58 0-96 34-96 82 0 46 40 78 96 78s96-32 96-78c0-48-38-82-96-82z" fill="url(#ck-tm)"/>`
       + `<path d="M120 54c-6 10-6 20 0 30M90 60c4 8 10 14 18 18M150 60c-4 8-10 14-18 18" stroke="#a51a17" stroke-width="3" fill="none" opacity=".5"/>`
       + SHINE(78, 96, 22, 11, -25)
       + `<g class="ck-leaf" style="transform-origin:120px 64px"><path d="M120 62l-30-8 22 16-26 10 32-4 2 20 6-20 32 4-26-10 22-16z" fill="url(#ck-lf)"/><rect x="116" y="38" width="8" height="22" rx="4" fill="#2f9e46"/></g>`
       + `<rect x="66" y="118" width="108" height="50" rx="14" fill="#1a0b0c" opacity=".85"/>`
       + `<text class="ck-time ck-time-w" x="120" y="153">25:00</text>`
-      + `<rect x="80" y="174" width="80" height="4" rx="2" fill="#7d1012"/><rect class="ck-bar ck-bar-w" x="80" y="174" width="80" height="4" rx="2"/>`,
+      + `<rect x="80" y="174" width="80" height="4" rx="2" fill="#7d1012"/><rect class="ck-bar ck-bar-w" x="80" y="174" width="80" height="4" rx="2"/>`
+      + `</g>`
+      + `<g class="ck-splash"><path class="ck-puddle" d="M18 206c6-14 30-12 40-18 14-8 30 2 46-2 18-4 36-6 52 0 14 6 34-6 50 4 14 8 18 18 10 24-10 8-40 4-58 8-22 4-48 6-70 2-20-4-36 4-56 0-10-2-17-10-14-18z" fill="#c8191c"/><path class="ck-puddle" d="M60 196c14-4 30-2 46-4" stroke="#ff7a6b" stroke-width="4" stroke-linecap="round" fill="none" opacity=".7"/>`
+      + [[-70, -40, 9], [-40, -70, 6], [10, -80, 7], [55, -60, 8], [80, -30, 6], [-90, -10, 5]].map(([dx, dy, r], i) =>
+        `<circle class="ck-drop" cx="120" cy="196" r="${r}" fill="#c8191c" style="--dx:${dx}px;--dy:${dy}px;animation-delay:${i * 0.02}s"/>`).join('')
+      + `</g>`,
   },
   // 5. Ampulheta
   'atom-ampulheta': {
@@ -89,6 +109,8 @@ const CLOCKS = {
       + `<rect class="ck-stream" x="118.5" y="118" width="3" height="70"/>`
       + [0, 1, 2].map((i) => `<circle class="ck-grain" cx="${i === 1 ? 117 : 123}" cy="124" r="2" style="animation-delay:${i * .25}s"/>`).join('')
       + `<path d="M90 50c4 18 14 28 22 36" stroke="#fff" stroke-width="3" opacity=".35" fill="none"/>`
+      + [[98, 176, 0], [140, 182, .3], [120, 160, .6], [108, 190, .9]].map(([x, y, d]) =>
+        `<path class="ck-spark" d="M${x} ${y - 7}l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" style="animation-delay:${d}s;transform-origin:${x}px ${y}px"/>`).join('')
       + `<rect x="62" y="22" width="116" height="20" rx="8" fill="url(#ck-cap)"/><rect x="62" y="198" width="116" height="20" rx="8" fill="url(#ck-cap)"/>`
       + `<text class="ck-time ck-time-s" x="120" y="236">25:00</text>`,
   },
@@ -122,17 +144,33 @@ export function clockHTML(variant = 'atom') {
 export function setClockTime(ck, text) {
   ck.querySelectorAll('.ck-time').forEach((t) => { t.textContent = text; });
   const [mm = '', ss = ''] = text.split(':').slice(-2);
-  const m = ck.querySelector('.ck-mm'); if (m) m.textContent = mm;
-  const s = ck.querySelector('.ck-ss');
-  if (s && s.textContent !== ss) {
-    s.textContent = ss;
-    retrigger(ck.querySelector('.ck-flap:not(.ck-flap-m)'), 'is-flip');
-    retrigger(s, 'is-flip');
-  }
+  flipTo(ck, 'm', mm);
+  flipTo(ck, 's', ss);
   const digits = (mm + ss).padStart(4, '0');
   ck.querySelectorAll('[data-ck-d]').forEach((d) => {
     const v = digits[+d.dataset.ckD] || '0';
     if (d.textContent !== v) { d.textContent = v; retrigger(d, 'is-new'); }
+  });
+}
+
+// Flip: o cartão mostra o número antigo caindo e o novo aparecendo
+function flipTo(ck, k, v) {
+  const card = ck.querySelector(`.ck-card-${k}`);
+  if (!card) return;
+  const main = card.querySelector('.ck-mm, .ck-ss');
+  if (main.textContent === v) return;
+  const old = main.textContent;
+  main.textContent = v;
+  card.querySelectorAll('.ck-old').forEach((t) => { t.textContent = old; });
+  card.querySelectorAll('.ck-new').forEach((t) => { t.textContent = v; });
+  retrigger(card, 'is-flip');
+}
+
+/** Quando toca: o flip fica virando o mesmo número. */
+export function primeRinging(ck) {
+  ck.querySelectorAll('.ck-card').forEach((card) => {
+    const v = card.querySelector('.ck-mm, .ck-ss')?.textContent || '00';
+    card.querySelectorAll('.ck-old, .ck-new').forEach((t) => { t.textContent = v; });
   });
 }
 

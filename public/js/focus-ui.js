@@ -4,7 +4,10 @@
  * Relógio Pomodoro animado ao lado do Atom, Mapa 2D arrastável, Landmarks oficiais e Calibração Guiada.
  */
 
-import { clockHTML, ATOM_CLOCKS, setClockTime } from './atom-clock.js';
+import { clockHTML, ATOM_CLOCKS, setClockTime, primeRinging } from './atom-clock.js';
+
+// Som de cada relógio quando o alarme está em 'auto' (Do relógio)
+const CLOCK_SOUNDS = { 'atom': 'classico', 'atom-flip': 'flip', 'atom-nixie': 'nixie', 'atom-tomate': 'ketchup', 'atom-ampulheta': 'cristal', 'atom-cronometro': 'cronometro' };
 import {
   FocusVision,
   computeAttentionBounds,
@@ -68,6 +71,11 @@ export class FocusController {
     this.config.cameraPlacement = 'docked';
     // Relógio novo (cubo do Atom com sinos) vira o padrão uma vez; depois vale a escolha salva.
     try {
+      if (!localStorage.getItem('atom_alarm_auto')) {
+        this.config.pomodoroAlarmSound = 'auto';
+        localStorage.setItem('atom_alarm_auto', '1');
+        FocusStorage.saveConfig?.(this.config);
+      }
       if (!localStorage.getItem('atom_clock_v3')) {
         this.config.pomodoroClockTheme = 'atom';
         localStorage.setItem('atom_clock_v3', '1');
@@ -686,6 +694,7 @@ export class FocusController {
   renderAlarmSounds() {
     if (!this.alarmSoundsEl) return;
     const sounds = [
+      ['auto', 'Do relógio', 'cada modelo tem o seu som'],
       ['classico', 'Clássico', 'dois sinos, o de sempre'],
       ['grave', 'Grave', 'sinos mais baixos e lentos'],
       ['agudo', 'Agudo', 'sinos mais altos e rápidos'],
@@ -694,7 +703,7 @@ export class FocusController {
       ['suave', 'Suave', 'sininhos calmos'],
       ['silencioso', 'Silencioso', 'só treme, sem som'],
     ];
-    const current = this.config.pomodoroAlarmSound || 'classico';
+    const current = this.config.pomodoroAlarmSound || 'auto';
     this.alarmSoundsEl.innerHTML = '';
     this.alarmSoundsEl.removeAttribute('role');
 
@@ -728,7 +737,13 @@ export class FocusController {
 
   previewAlarmSound(style) {
     this.app.audio.ensureAudioContext();
-    this.app.audio.playRetroAlarmSFX(2200, style, this.config.pomodoroAlarmVolume ?? 80);
+    this.app.audio.playRetroAlarmSFX(2200, this.resolveAlarmSound(style), this.config.pomodoroAlarmVolume ?? 80);
+  }
+
+  /** 'auto' = o som combina com o modelo do relógio escolhido. */
+  resolveAlarmSound(style) {
+    if (style && style !== 'auto') return style;
+    return CLOCK_SOUNDS[this.config.pomodoroClockTheme] || 'classico';
   }
 
   syncPhraseFields() {
@@ -1429,7 +1444,7 @@ export class FocusController {
     const ringMs = this.config.soundAlerts
       ? (this.app.audio.playRetroAlarmSFX(
           3600,
-          this.config.pomodoroAlarmSound || 'classico',
+          this.resolveAlarmSound(this.config.pomodoroAlarmSound || 'auto'),
           this.config.pomodoroAlarmVolume ?? 80,
         ) || 3600)
       : 3600;
@@ -1538,6 +1553,7 @@ export class FocusController {
     if (!ck) return;
     ['is-ringing', 'is-ending', 'is-break', 'is-paused'].forEach((c) =>
       ck.classList.toggle(c, this.pomoClock.classList.contains(c)));
+    if (ck.classList.contains('is-ringing')) primeRinging(ck);
   }
 
   renderSnapshot(snap) {

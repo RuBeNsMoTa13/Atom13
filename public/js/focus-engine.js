@@ -59,7 +59,7 @@ export const DEFAULT_FOCUS_CONFIG = {
   useWindowMonitor: true,
   pomodoroEnabled: false,
   pomodoroClockTheme: 'atom', // 'atom' | 'creme' | 'noite' | 'anel'
-  pomodoroAlarmSound: 'classico', // classico | grave | agudo | campainha | digital | suave | silencioso
+  pomodoroAlarmSound: 'auto', // auto (som do relógio) | classico | grave | agudo | campainha | digital | suave | silencioso
   pomodoroAlarmVolume: 80, // 0-100
   studyMinutes: 25,
   breakMinutes: 5,
