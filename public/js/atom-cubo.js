@@ -1421,49 +1421,48 @@ export const SKINS = [
   "id": "iso",
   "name": "Isométrico",
   "img": "iso",
-  "w": 265,
-  "h": 318,
+  "w": 310,
+  "h": 333,
   "eyes": [
    [
-    173.5,
-    203.5,
-    10.0,
-    38.0
+    172.0,
+    178.1,
+    19.0,
+    52.0
    ],
    [
-    227.5,
-    173.0,
-    10.0,
-    38.0
+    236.0,
+    165.3,
+    19.0,
+    52.0
    ]
   ],
   "mouth": [
-   201.5,
-   228.0,
-   26.0,
-   7.0
+   204.0,
+   230.2,
+   44.6,
+   12.4
   ],
-  "rot": -29.5,
+  "rot": -11.3,
   "geo": {
    "D": [
-    116.0,
-    155.7
+    100.0,
+    98.0
    ],
    "X": [
-    153.0,
-    -82.1
+    200,
+    -40
    ],
    "Y": [
-    16.6,
-    160.2
+    0,
+    225
    ],
    "Z": [
-    -119.9,
-    -75.3
+    -90,
+    -48
    ]
   },
-  "cat": "design",
-  "iso": true
+  "cat": "design"
  },
  {
   "id": "brutal",
@@ -1516,49 +1515,48 @@ export const SKINS = [
   "id": "suico",
   "name": "Pôster suíço",
   "img": "suico",
-  "w": 181,
-  "h": 200,
+  "w": 310,
+  "h": 333,
   "eyes": [
    [
-    118.0,
-    130.0,
-    9.0,
-    28.0
+    172.0,
+    178.1,
+    19.0,
+    52.0
    ],
    [
-    159.0,
-    109.0,
-    9.0,
-    28.0
+    236.0,
+    165.3,
+    19.0,
+    52.0
    ]
   ],
   "mouth": [
-   139.0,
-   150.0,
-   22.0,
-   6.0
+   204.0,
+   230.2,
+   44.6,
+   12.4
   ],
-  "rot": -27,
+  "rot": -11.3,
   "geo": {
    "D": [
-    68.8,
-    114.0
+    100.0,
+    98.0
    ],
    "X": [
-    114.9,
-    -59.6
+    200,
+    -40
    ],
    "Y": [
-    6.6,
-    84.2
+    0,
+    225
    ],
    "Z": [
-    -71.7,
-    -56.5
+    -90,
+    -48
    ]
   },
-  "cat": "design",
-  "iso": true
+  "cat": "design"
  },
  {
   "id": "colagem",
@@ -1941,9 +1939,7 @@ function extrasTransform(s) {
 }
 
 function face(s) {
-  // Isométricas: o rosto fica na face lateral, então os olhos continuam
-  // verticais e só a horizontal acompanha a inclinação (skew, não rotação).
-  const tilt = s.iso ? `skewY(${s.rot})` : `rotate(${s.rot})`;
+  const tilt = `rotate(${s.rot})`;
   const eye = (cls, [x, y, w, h]) => {
     const r = f(Math.min(w * 0.3, 9));
     return `<g transform="translate(${x},${y}) ${tilt}"><g class="a3-eye ${cls}">`
@@ -1967,11 +1963,9 @@ function back(s) {
 /** Caixa da skin dentro do quadrado do personagem (100em), mantendo a proporção. */
 function box(s) {
   const r = s.h / s.w;
-  // O Isométrico é mais alto que largo: ganha mais largura para o cubo
-  // ficar do mesmo tamanho dos outros.
-  const w = s.id === 'iso' ? 92 : r <= 0.96 ? 100 : 96 / r;
+  const w = r > 0.96 ? 96 / r : 100;
   const h = w * r;
-  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(s.id === 'iso' ? 95 - h : Math.max(0, 95 - h))}em;height:${f(h)}em`;
+  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(Math.max(0, 95 - h))}em;height:${f(h)}em`;
 }
 
 /** Categorias do Vestiário, na ordem das pranchas do design system. */
