@@ -1062,6 +1062,8 @@ class JarvisApp {
   }
 
   renderModelSelect() {
+    // Modo Live só existe no Gemini: sem chave do Google, o botão some
+    document.documentElement.classList.toggle('sem-live', !this.hasKeyFor('google'));
     const sel = this.modelSelect;
     const previous = this.currentModel;
     sel.innerHTML = '';

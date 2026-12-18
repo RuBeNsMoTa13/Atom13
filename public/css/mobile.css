@@ -189,3 +189,8 @@
   .voice-controls-bar > #screen-share-btn::after { content: "Tela"; position: static !important; transform: none !important; color: inherit !important; font: inherit !important; }
   .voice-controls-bar > #live-toggle-btn::after { content: none !important; }
 }
+
+/* Modo Live é só do Gemini: sem chave do Google o botão some (classe posta em app.js) */
+html.sem-live #live-toggle-btn:not(#x),
+html.sem-live .hud-centerstage .voice-controls-bar > #live-toggle-btn:not(#x),
+html.sem-live [data-proxy="live-toggle-btn"] { display: none !important; }
