@@ -1,76 +1,81 @@
 /**
- * A.T.O.M. — despertador do Pomodoro no estilo do Atom.
- * O corpo é a mesma skin do Atom (um cubo das pranchas); os sinos, o martelo,
- * os pezinhos e o visor são SVG desenhados na perspectiva 3D do cubo (geo da skin).
+ * A.T.O.M. — despertador do Pomodoro no estilo do Atom (mesmo vermelho, contorno
+ * escuro, brilho e detalhes em ciano). Três modelos:
+ *   'atom'            redondo de sinos com visor digital e anel do tempo
+ *   'atom-ponteiros'  redondo de sinos com mostrador, ponteiro e anel do tempo
+ *   'atom-radio'      rádio-relógio (pílula deitada) com visor e barra do tempo
+ * O tempo restante entra pela variável CSS --ck-frac (1 = cheio, 0 = acabou).
  */
-import { SKINS } from './atom-cubo.js';
+export const ATOM_CLOCKS = ['atom', 'atom-ponteiros', 'atom-radio'];
 
-const f = (n) => Math.round(n * 10) / 10;
+const DEFS = `<defs>
+<radialGradient id="ck-rb" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#ff6a5c"/><stop offset=".45" stop-color="#e11d1d"/><stop offset="1" stop-color="#9c1014"/></radialGradient>
+<linearGradient id="ck-pb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a5c"/><stop offset=".35" stop-color="#e11d1d"/><stop offset="1" stop-color="#9c1014"/></linearGradient>
+<linearGradient id="ck-bell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a6e"/><stop offset=".5" stop-color="#e11d1d"/><stop offset="1" stop-color="#8f1212"/></linearGradient>
+<radialGradient id="ck-lcd" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#241a30"/><stop offset="1" stop-color="#120c19"/></radialGradient>
+</defs>`;
 
-export function clockHTML(skinId = 'atom') {
-  const s = SKINS.find((k) => k.id === skinId) || SKINS[0];
-  const { D, X, Y, Z } = s.geo;
-  const P = (x, y, z) => [D[0] + x * X[0] + y * Y[0] + z * Z[0], D[1] + x * X[1] + y * Y[1] + z * Z[1]];
-  const lx = Math.hypot(X[0], X[1]);
-  const ly = Math.hypot(Y[0], Y[1]);
-  const tilt = Math.atan2(X[1], X[0]) * 180 / Math.PI;
-  const id = `ck-${s.id}`;
+const bell = (side, d, ox, oy, rot) =>
+  `<g class="ck-bell ck-bell-${side}" style="transform-origin:${ox}px ${oy}px"><g transform="rotate(${rot} ${ox} ${oy})">`
+  + `<path d="${d}" fill="url(#ck-bell)" stroke="#4a080c" stroke-width="5" stroke-linejoin="round"/>`
+  + `</g></g>`;
 
-  // Sino: base elíptica no plano do topo + cúpula subindo (eixo -Y).
-  const bell = (x, side) => {
-    const [bx, by] = P(x, 0.0, 0.5);
-    const w = 0.19 * lx;
-    const h = 0.36 * ly;
-    return `<g class="ck-bell ck-bell-${side}" style="transform-origin:${f(bx)}px ${f(by)}px">`
-      + `<g transform="translate(${f(bx)},${f(by)}) rotate(${f(tilt + (side === 'l' ? -9 : 9))})">`
-      + `<rect class="ck-post" x="${f(-0.03 * lx)}" y="${f(-0.16 * ly)}" width="${f(0.06 * lx)}" height="${f(0.18 * ly)}" rx="3"/>`
-      + `<path class="ck-dome" d="M${f(-w)},${f(-0.15 * ly)} C${f(-w)},${f(-h * 1.3)} ${f(w)},${f(-h * 1.3)} ${f(w)},${f(-0.15 * ly)} Z" fill="url(#${id}-bell)"/>`
-      + `<ellipse class="ck-rim" cx="0" cy="${f(-0.15 * ly)}" rx="${f(w)}" ry="${f(0.05 * ly)}"/>`
-      + `<path class="ck-shine" d="M${f(-w * 0.55)},${f(-0.2 * ly)} C${f(-w * 0.6)},${f(-h * 0.8)} ${f(-w * 0.2)},${f(-h * 0.95)} ${f(w * 0.1)},${f(-h * 0.97)}"/>`
-      + `<circle class="ck-knob" cx="0" cy="${f(-h * 0.98)}" r="${f(0.035 * lx)}"/>`
-      + `</g></g>`;
-  };
+const waves = (x, y, dir) =>
+  `<g class="ck-waves" transform="translate(${x},${y}) scale(${dir},1)">`
+  + `<path d="M6,-8 q6,8 0,16"/><path d="M13,-13 q9,13 0,26"/></g>`;
 
-  const [hx, hy] = P(0.5, 0.02, 0.5);
-  const hammer = `<g class="ck-hammer" style="transform-origin:${f(hx)}px ${f(hy)}px">`
-    + `<g transform="translate(${f(hx)},${f(hy)}) rotate(${f(tilt)})">`
-    + `<rect class="ck-rod" x="${f(-0.012 * lx)}" y="${f(-0.4 * ly)}" width="${f(0.03 * lx)}" height="${f(0.4 * ly)}" rx="2"/>`
-    + `<circle class="ck-ball" cx="0" cy="${f(-0.42 * ly)}" r="${f(0.05 * lx)}"/></g></g>`;
+const legs = (y1, y2, xl, xr) =>
+  `<path class="ck-leg" d="M${xl} ${y1} L${xl - 10} ${y2}"/><path class="ck-leg" d="M${xr} ${y1} L${xr + 10} ${y2}"/>`;
 
-  const leg = (x, side) => {
-    const [lx0, ly0] = P(x, 0.93, 0.12);
-    return `<g transform="translate(${f(lx0)},${f(ly0)}) rotate(${f(tilt + (side === 'l' ? 18 : -18))})">`
-      + `<rect class="ck-leg" x="${f(-0.05 * lx)}" y="0" width="${f(0.1 * lx)}" height="${f(0.15 * ly)}" rx="6"/></g>`;
-  };
+function roundBody(face) {
+  return bell('l', 'M14 40 C14 8 66 8 66 40 Z', 40, 34, -28)
+    + bell('r', 'M84 40 C84 8 136 8 136 40 Z', 110, 34, 28)
+    + `<g class="ck-hammer" style="transform-origin:75px 34px"><rect x="72.5" y="14" width="5" height="22" rx="2" fill="#4a080c"/><circle cx="75" cy="12" r="5" fill="#00F0FF" stroke="#4a080c" stroke-width="3"/></g>`
+    + legs(150, 164, 40, 110)
+    + `<circle cx="79" cy="100" r="58" fill="#7d0f14"/>`
+    + `<circle cx="75" cy="96" r="58" fill="url(#ck-rb)" stroke="#4a080c" stroke-width="5"/>`
+    + `<path d="M33 72 A50 50 0 0 1 92 44" stroke="#ffb3aa" stroke-width="6" fill="none" stroke-linecap="round" opacity=".55"/>`
+    + face
+    + waves(14, 30, -1) + waves(136, 30, 1);
+}
 
-  // Visor: um quadrado 100x100 mapeado na face da frente.
-  const fm = `matrix(${f(X[0] / 100 * 100) / 100},${f(X[1] / 100 * 100) / 100},${f(Y[0] / 100 * 100) / 100},${f(Y[1] / 100 * 100) / 100},${D[0]},${D[1]})`;
-  const screen = `<g class="ck-screen" transform="${fm}">`
-    + `<rect class="ck-lcd" x="17" y="28" width="66" height="44" rx="6"/>`
-    + `<text class="ck-time" x="50" y="55">25:00</text>`
-    + `<text class="ck-phase" x="50" y="64.5">ESTUDO</text>`
-    + `<rect class="ck-bar-bg" x="24" y="67.5" width="52" height="2" rx="1"/>`
-    + `<rect class="ck-bar" x="24" y="67.5" width="52" height="2" rx="1"/>`
-    + `</g>`;
+const FACE_DIGITAL = `<circle cx="75" cy="98" r="42" fill="#b3171a" stroke="#5a0a0e" stroke-width="3"/>`
+  + `<circle cx="75" cy="98" r="36" fill="url(#ck-lcd)" stroke="#2a0608" stroke-width="2"/>`
+  + `<circle cx="75" cy="98" r="31" fill="none" stroke="rgba(0,240,255,.18)" stroke-width="4"/>`
+  + `<circle class="ck-ring" cx="75" cy="98" r="31" pathLength="100" transform="rotate(-90 75 98)"/>`
+  + `<text class="ck-time" x="75" y="104">25:00</text>`
+  + `<text class="ck-phase" x="75" y="117">ESTUDO</text>`;
 
-  const waves = (x, side) => {
-    const [wx, wy] = P(x, -0.35, 0.5);
-    const d = side === 'l' ? -1 : 1;
-    return `<g class="ck-waves" transform="translate(${f(wx)},${f(wy)}) scale(${d},1)">`
-      + `<path d="M${f(0.08 * lx)},${f(-0.08 * ly)} q${f(0.05 * lx)},${f(0.08 * ly)} 0,${f(0.16 * ly)}"/>`
-      + `<path d="M${f(0.15 * lx)},${f(-0.13 * ly)} q${f(0.08 * lx)},${f(0.13 * ly)} 0,${f(0.26 * ly)}"/></g>`;
-  };
+const FACE_ANALOG = `<circle cx="75" cy="98" r="42" fill="#D93838" stroke="#5a0a0e" stroke-width="4"/>`
+  + `<g stroke="#5a0a0e" stroke-width="3" stroke-linecap="round"><path d="M75 62v7M75 127v7M39 98h7M104 98h7"/></g>`
+  + `<circle cx="75" cy="98" r="34" fill="none" stroke="rgba(0,240,255,.15)" stroke-width="4"/>`
+  + `<circle class="ck-ring" cx="75" cy="98" r="34" pathLength="100" transform="rotate(-90 75 98)"/>`
+  + `<g class="ck-hand"><path d="M75 98 L75 70" stroke="#1A1323" stroke-width="5" stroke-linecap="round"/></g>`
+  + `<circle cx="75" cy="98" r="5" fill="#1A1323"/>`
+  + `<text class="ck-time ck-time-mini" x="75" y="120">25:00</text>`;
 
-  const pad = 0.5 * ly;
-  const vb = `0 ${f(-pad)} ${s.w} ${f(s.h + pad * 1.15)}`;
-  return `<div class="ck" style="--ck-ar:${f(s.w / (s.h + pad * 1.15) * 1000) / 1000}">`
-    + `<svg class="ck-svg" viewBox="${vb}" aria-hidden="true"><defs>`
-    + `<linearGradient id="${id}-bell" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff7a6e"/><stop offset=".35" stop-color="#ef3b2d"/><stop offset=".8" stop-color="#b3171a"/><stop offset="1" stop-color="#7d0f14"/></linearGradient>`
-    + `</defs>`
-    + `<g class="ck-body">`
-    + `<image href="img/atom/${s.img}.webp" x="0" y="0" width="${s.w}" height="${s.h}"/>`
-    + leg(0.14, 'l') + leg(0.86, 'r')
-    + screen + bell(0.24, 'l') + bell(0.76, 'r') + hammer
-    + waves(0.12, 'l') + waves(0.88, 'r')
-    + `</g></svg></div>`;
+function radioBody() {
+  return bell('l', 'M26 36 C26 10 66 10 66 36 Z', 46, 30, -20)
+    + bell('r', 'M94 36 C94 10 134 10 134 36 Z', 114, 30, 20)
+    + `<g class="ck-hammer" style="transform-origin:80px 34px"><rect x="77.5" y="18" width="5" height="18" rx="2" fill="#4a080c"/><circle cx="80" cy="16" r="5" fill="#00F0FF" stroke="#4a080c" stroke-width="3"/></g>`
+    + legs(108, 122, 38, 122)
+    + `<rect x="14" y="40" width="138" height="74" rx="37" fill="#7d0f14"/>`
+    + `<rect x="10" y="36" width="138" height="74" rx="37" fill="url(#ck-pb)" stroke="#4a080c" stroke-width="5"/>`
+    + `<path d="M30 46 H120" stroke="#ffb3aa" stroke-width="5" stroke-linecap="round" opacity=".5"/>`
+    + `<rect x="34" y="54" width="90" height="42" rx="12" fill="#120c19" stroke="#5a0a0e" stroke-width="3"/>`
+    + `<text class="ck-time" x="79" y="80">25:00</text>`
+    + `<rect x="44" y="86" width="70" height="3" rx="1.5" fill="rgba(0,240,255,.2)"/>`
+    + `<rect class="ck-bar" x="44" y="86" width="70" height="3" rx="1.5"/>`
+    + waves(22, 26, -1) + waves(138, 26, 1);
+}
+
+export function clockHTML(variant = 'atom') {
+  const radio = variant === 'atom-radio';
+  const vb = radio ? '0 0 160 130' : '0 0 150 168';
+  const body = radio ? radioBody() : roundBody(variant === 'atom-ponteiros' ? FACE_ANALOG : FACE_DIGITAL);
+  const pivot = radio ? '80px 70px' : '75px 95px';
+  return `<div class="ck ck-${variant}" style="--ck-ar:${radio ? '1.23' : '.893'}">`
+    + `<svg class="ck-svg" viewBox="${vb}" aria-hidden="true">${DEFS}`
+    + `<g class="ck-body" style="transform-origin:${pivot}"><g transform="rotate(-8 ${pivot.replace(/px/g, '')})">${body}</g></g>`
+    + `</svg></div>`;
 }

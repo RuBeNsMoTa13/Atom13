@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v42';
+const CACHE_NAME = 'atom-v43';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

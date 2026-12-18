@@ -4,7 +4,7 @@
  * Relógio Pomodoro animado ao lado do Atom, Mapa 2D arrastável, Landmarks oficiais e Calibração Guiada.
  */
 
-import { clockHTML } from './atom-clock.js';
+import { clockHTML, ATOM_CLOCKS } from './atom-clock.js';
 import {
   FocusVision,
   computeAttentionBounds,
@@ -54,7 +54,7 @@ function formatDirectionLabel(yaw, pitch) {
   return `${horiz}${vert}`;
 }
 
-const CLOCK_THEMES = ['atom', 'creme', 'noite', 'anel'];
+const CLOCK_THEMES = [...ATOM_CLOCKS, 'creme', 'noite', 'anel'];
 
 export class FocusController {
   constructor(app) {
@@ -1480,7 +1480,8 @@ export class FocusController {
     if (this.pomoRing) this.pomoRing.style.strokeDashoffset = offset.toFixed(2);
     const clockTheme = CLOCK_THEMES.includes(this.config.pomodoroClockTheme) ? this.config.pomodoroClockTheme : 'atom';
     CLOCK_THEMES.forEach((t) => this.pomoClock.classList.toggle(`theme-${t}`, t === clockTheme));
-    if (clockTheme === 'atom') this.updateAtomClock(rem, frac, isIdle, isBreak, isPaused);
+    this.pomoClock.classList.toggle('is-atom-clock', ATOM_CLOCKS.includes(clockTheme));
+    if (ATOM_CLOCKS.includes(clockTheme)) this.updateAtomClock(clockTheme, rem, frac, isIdle, isBreak, isPaused);
     // Ponteiros: o grande aponta os minutos que faltam no mostrador
     // (25 min = no 5, andando até o 12); o pequeno marca o bloco atual.
     const minuteDeg = clamp((rem / 60000 / 60) * 360, 0, 360);
@@ -1511,18 +1512,17 @@ export class FocusController {
     this.syncAtomClockState();
   }
 
-  /** Relógio "Atom": o corpo é a skin atual do Atom, com sinos, pezinhos e visor (atom-clock.js). */
-  updateAtomClock(rem, frac, isIdle, isBreak, isPaused) {
-    const skin = this.app.reactor?.bodyId || 'atom';
+  /** Despertador no estilo do Atom (atom-clock.js): três modelos, menor que o Atom. */
+  updateAtomClock(variant, rem, frac, isIdle, isBreak, isPaused) {
     let box = this.pomoClock.querySelector('.pomo-atom');
     if (!box) {
       box = document.createElement('div');
       box.className = 'pomo-atom';
       this.pomoClock.insertBefore(box, this.pomoActionBtn || null);
     }
-    if (box.dataset.skin !== skin) {
-      box.innerHTML = clockHTML(skin);
-      box.dataset.skin = skin;
+    if (box.dataset.variant !== variant) {
+      box.innerHTML = clockHTML(variant);
+      box.dataset.variant = variant;
     }
     const ck = box.firstElementChild;
     if (!ck) return;
