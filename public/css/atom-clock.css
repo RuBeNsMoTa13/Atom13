@@ -65,22 +65,49 @@
 .ck.is-break .ck-nx-dot { fill: #6ee7b7; }
 .ck.is-paused .ck-time, .ck.is-paused .ck-flip-t, .ck.is-paused .ck-nx { opacity: .5; }
 
-/* Tocando: pula, sinos tremem, martelo bate, ondas saem dos lados */
-.ck.is-ringing .ck-body { animation: ck-hop .9s ease-in-out infinite; }
-.ck.is-ringing .ck-bell-l { animation: ck-buzz .09s linear infinite; }
-.ck.is-ringing .ck-bell-r { animation: ck-buzz .09s linear infinite reverse; }
-.ck.is-ringing .ck-hammer { animation: ck-hit .18s ease-in-out infinite alternate; }
-.ck.is-ringing .ck-leaf { animation: ck-buzz .14s linear infinite; }
-.ck.is-ringing .ck-crown { animation: ck-press .3s ease-in-out infinite alternate; }
-.ck.is-ringing .ck-waves path { animation: ck-wave .45s ease-out infinite; }
-.ck.is-ringing .ck-waves path:nth-child(2) { animation-delay: .12s; }
+/* Tocando: cada modelo do seu jeito */
+/* Clássico: pula, sinos tremem, martelo bate, ondas de som */
+.ck-atom.is-ringing .ck-body { animation: ck-hop .9s ease-in-out infinite; }
+.ck-atom.is-ringing .ck-bell-l { animation: ck-buzz .09s linear infinite; }
+.ck-atom.is-ringing .ck-bell-r { animation: ck-buzz .09s linear infinite reverse; }
+.ck-atom.is-ringing .ck-hammer { animation: ck-hit .18s ease-in-out infinite alternate; }
+.ck-atom.is-ringing .ck-waves path { animation: ck-wave .45s ease-out infinite; }
+.ck-atom.is-ringing .ck-waves path:nth-child(2) { animation-delay: .12s; }
+/* Flip: os cartões viram sem parar e os números piscam em vermelho */
+.ck-atom-flip.is-ringing .ck-flap { animation: ck-flapr .6s ease-in infinite; }
+@keyframes ck-flapr { 0% { opacity: 1; transform: scaleY(1) } 45% { opacity: 1; transform: scaleY(-1) } 46%,100% { opacity: 0 } }
+.ck-atom-flip.is-ringing .ck-flap-m { animation-delay: .3s; }
+.ck-atom-flip.is-ringing .ck-flip-t { animation: ck-redflash .5s steps(2) infinite; }
+@keyframes ck-redflash { 50% { fill: #ff5a4f } }
+/* Nixie: as válvulas "sobrecarregam": brilho forte pulsando e piscadas */
+.ck-atom-nixie.is-ringing .ck-nx { animation: ck-overload .6s ease-in-out infinite; }
+.ck-atom-nixie.is-ringing .ck-nx:nth-of-type(even) { animation-delay: .15s; }
+.ck-atom-nixie.is-ringing .ck-tube { animation: ck-tubeglow .6s ease-in-out infinite; }
+@keyframes ck-overload { 0%,100% { opacity: 1; stroke-width: 2.6px; filter: drop-shadow(0 0 3px #ff8a3d) drop-shadow(0 0 6px rgba(255,120,40,.6)) } 50% { opacity: 1; stroke-width: 4px; filter: drop-shadow(0 0 6px #ffb070) drop-shadow(0 0 14px #ff6a00) } 70% { opacity: .25 } }
+@keyframes ck-tubeglow { 50% { fill: rgba(255,120,40,.22) } }
+/* Tomate: chacoalha como o timer de cozinha e a folha gira (dar corda) */
+.ck-atom-tomate.is-ringing .ck-body { transform-origin: 120px 210px; animation: ck-rattle .7s ease-in-out infinite; }
+.ck-atom-tomate.is-ringing .ck-leaf { animation: ck-wind 1.4s linear infinite; }
+@keyframes ck-rattle { 0%,100% { transform: rotate(0) } 10% { transform: rotate(-7deg) } 20% { transform: rotate(6deg) } 30% { transform: rotate(-5deg) } 40% { transform: rotate(4deg) } 50% { transform: rotate(0) } }
+@keyframes ck-wind { to { transform: rotate(360deg) } }
+/* Ampulheta: vira de cabeça pra baixo (a areia volta pra cima) e assenta */
+.ck-atom-ampulheta.is-ringing .ck-body { transform-origin: 120px 120px; animation: ck-turn 1.4s cubic-bezier(.5,-.3,.3,1.3) forwards; }
+.ck-atom-ampulheta.is-ringing .ck-time { opacity: 0; }
+@keyframes ck-turn { 0% { transform: rotate(0) } 15% { transform: rotate(-12deg) } 100% { transform: rotate(180deg) } }
+/* Cronômetro: o botão é apertado sem parar, vibra e o anel pulsa */
+.ck-atom-cronometro.is-ringing .ck-crown { animation: ck-press .22s ease-in-out infinite alternate; }
+.ck-atom-cronometro.is-ringing .ck-body { transform-origin: 120px 134px; animation: ck-vibe .08s linear infinite; }
+.ck-atom-cronometro.is-ringing .ck-ring-red { stroke-dashoffset: 0; animation: ck-pulse .44s ease-in-out infinite; }
+.ck-atom-cronometro.is-ringing .ck-sec { animation: ck-spin .6s linear infinite; }
+@keyframes ck-vibe { 25% { transform: translate(-1.5px, .5px) } 75% { transform: translate(1.5px, -.5px) } }
+@keyframes ck-pulse { 50% { stroke: #fff; opacity: .5 } }
 @keyframes ck-hop { 0%,100% { transform: translateY(0) rotate(0) } 15% { transform: translateY(-8%) rotate(-5deg) } 30% { transform: translateY(0) rotate(4deg) } 45% { transform: translateY(-5%) rotate(-3deg) } 60% { transform: translateY(0) rotate(2deg) } 75% { transform: translateY(-2%) rotate(-1deg) } }
 @keyframes ck-buzz { 0%,100% { transform: translate(0,0) rotate(0) } 25% { transform: translate(-1.5px,1px) rotate(-5deg) } 75% { transform: translate(1.5px,-1px) rotate(5deg) } }
 @keyframes ck-hit { from { transform: rotate(-25deg) } to { transform: rotate(25deg) } }
 @keyframes ck-press { to { transform: translateY(6px) } }
 @keyframes ck-wave { 0% { opacity: 0; transform: translateX(0) } 30% { opacity: 1 } 100% { opacity: 0; transform: translateX(12px) } }
 /* Último minuto: o tempo pisca */
-.ck.is-ending .ck-time, .ck.is-ending .ck-flip-t, .ck.is-ending .ck-nx { animation: ck-blink 1s steps(2) infinite; }
+.ck.is-ending:not(.is-ringing) .ck-time, .ck.is-ending .ck-flip-t, .ck.is-ending .ck-nx { animation: ck-blink 1s steps(2) infinite; }
 @keyframes ck-blink { 50% { opacity: .35 } }
 
 /* No app: o relógio mora dentro do #atom-pomodoro-clock; menor que o Atom */
