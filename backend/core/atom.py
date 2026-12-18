@@ -12,6 +12,7 @@ from .ollama_client import ollama_manager
 from .api_client import api_model_manager
 from ..tools.search_tool import (
     search_web,
+    deep_search,
     read_url_content,
     search_arxiv,
     format_search_context,
@@ -335,7 +336,9 @@ class AtomBrain:
                 "label": "Pesquisa na web",
                 "details": f"Buscando no DuckDuckGo: \"{query}\"..."
             }
-            search_res = search_web(query, max_results=5)
+            # Lê o texto das 2 primeiras páginas, não só o trecho curto do buscador:
+            # com só o trecho, modelos menores (ex.: Gemma no Ollama) completam o resto inventando.
+            search_res = deep_search(query, max_results=5, read_top=2, max_chars=2500)
             yield {
                 "type": "tool_end",
                 "tool": "web_search",
@@ -344,7 +347,9 @@ class AtomBrain:
             }
             context_injection = (
                 "\n" + format_search_context(search_res) +
-                "\n[INSTRUÇÃO]: Diga de qual site veio cada informação (nome do site e link)."
+                "\n[INSTRUÇÃO]: Responda usando SÓ os dados acima. Diga de qual site veio cada "
+                "informação (nome do site e link). Se a resposta não estiver nos dados, diga que "
+                "não encontrou na pesquisa, em vez de completar de memória."
             )
 
         elif tool_name == "create_markdown":
@@ -378,6 +383,10 @@ class AtomBrain:
                 "role": last_msg["role"],
                 "content": last_msg["content"] + f"\n\n[DADOS DE SUPORTE]:{context_injection}"
             }
+
+        # Com dados de pesquisa, temperatura baixa: o modelo resume em vez de inventar
+        if tool_name in ("web_search", "arxiv_search", "read_url", "create_markdown"):
+            temperature = min(temperature, 0.3)
 
         # 2. Streaming da resposta do modelo
         yield {"type": "stream_start", "model": target_model}
