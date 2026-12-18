@@ -1705,25 +1705,25 @@ export const SKINS = [
   "id": "guache",
   "name": "Guache",
   "img": "guache",
-  "w": 378,
-  "h": 385,
+  "w": 377,
+  "h": 371,
   "eyes": [
    [
     213.5,
-    209.5,
+    207.5,
     21.0,
     59.0
    ],
    [
     310.6,
-    190.0,
+    188.0,
     18.3,
     58.3
    ]
   ],
   "mouth": [
    263.0,
-   259.6,
+   257.6,
    48.6,
    12.9
   ],
@@ -1731,7 +1731,7 @@ export const SKINS = [
   "geo": {
    "D": [
     113.1,
-    87.7
+    85.7
    ],
    "X": [
     250.2,
@@ -1967,11 +1967,11 @@ function back(s) {
 /** Caixa da skin dentro do quadrado do personagem (100em), mantendo a proporção. */
 function box(s) {
   const r = s.h / s.w;
-  // Isométricas são mais altas que largas: ocupam a largura toda para o cubo
-  // ter o mesmo tamanho dos outros.
-  const w = s.iso ? 92 : r <= 0.96 ? 100 : 96 / r;
+  // O Isométrico é mais alto que largo: ganha mais largura para o cubo
+  // ficar do mesmo tamanho dos outros.
+  const w = s.id === 'iso' ? 92 : r <= 0.96 ? 100 : 96 / r;
   const h = w * r;
-  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(s.iso ? 95 - h : Math.max(0, 95 - h))}em;height:${f(h)}em`;
+  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(s.id === 'iso' ? 95 - h : Math.max(0, 95 - h))}em;height:${f(h)}em`;
 }
 
 /** Categorias do Vestiário, na ordem das pranchas do design system. */
