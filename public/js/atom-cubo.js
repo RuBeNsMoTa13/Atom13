@@ -1462,7 +1462,8 @@ export const SKINS = [
     -75.3
    ]
   },
-  "cat": "design"
+  "cat": "design",
+  "iso": true
  },
  {
   "id": "brutal",
@@ -1556,7 +1557,8 @@ export const SKINS = [
     -56.5
    ]
   },
-  "cat": "design"
+  "cat": "design",
+  "iso": true
  },
  {
   "id": "colagem",
@@ -1656,33 +1658,33 @@ export const SKINS = [
   "id": "aquarela",
   "name": "Aquarela",
   "img": "aquarela",
-  "w": 376,
+  "w": 377,
   "h": 371,
   "eyes": [
    [
-    211.0,
-    203.5,
+    214.0,
+    202.5,
     20.0,
     47.0
    ],
    [
-    308.5,
-    182.0,
+    311.5,
+    181.0,
     19.0,
     46.0
    ]
   ],
   "mouth": [
-   261.2,
-   257.3,
+   264.2,
+   256.3,
    51.5,
    13.3
   ],
   "rot": -12.4,
   "geo": {
    "D": [
-    152.7,
-    121.0
+    155.7,
+    120.0
    ],
    "X": [
     231.0,
@@ -1939,9 +1941,12 @@ function extrasTransform(s) {
 }
 
 function face(s) {
+  // Isométricas: o rosto fica na face lateral, então os olhos continuam
+  // verticais e só a horizontal acompanha a inclinação (skew, não rotação).
+  const tilt = s.iso ? `skewY(${s.rot})` : `rotate(${s.rot})`;
   const eye = (cls, [x, y, w, h]) => {
     const r = f(Math.min(w * 0.3, 9));
-    return `<g transform="translate(${x},${y}) rotate(${s.rot})"><g class="a3-eye ${cls}">`
+    return `<g transform="translate(${x},${y}) ${tilt}"><g class="a3-eye ${cls}">`
       + `<rect x="${f(-w / 2)}" y="${f(-h / 2)}" width="${w}" height="${h}" rx="${r}"/>`
       + `<rect class="a3-scanl" x="${f(-w / 2)}" y="-2" width="${w}" height="4"/></g></g>`;
   };
@@ -1949,7 +1954,7 @@ function face(s) {
   const hw = mw / 2;
   return `<svg class="a3-face" viewBox="0 0 ${s.w} ${s.h}" aria-hidden="true">`
     + eye('a3-eye-l', s.eyes[0]) + eye('a3-eye-r', s.eyes[1])
-    + `<g transform="translate(${mx},${my}) rotate(${s.rot})">`
+    + `<g transform="translate(${mx},${my}) ${tilt}">`
     + `<rect class="a3-mouth" x="${f(-hw)}" y="${f(-mh / 2)}" width="${mw}" height="${mh}" rx="${f(mh / 2)}"/>`
     + `<path class="a3-smile" style="stroke-width:${f(Math.max(mh, 6))}" d="M${f(-hw)},${f(-mh)} Q0,${f(hw * 0.75)} ${f(hw)},${f(-mh)}"/></g>`
     + phones(s).front + `<g transform="${extrasTransform(s)}">${EXTRAS}</g></svg>`;
@@ -1962,9 +1967,11 @@ function back(s) {
 /** Caixa da skin dentro do quadrado do personagem (100em), mantendo a proporção. */
 function box(s) {
   const r = s.h / s.w;
-  const w = r > 0.96 ? 96 / r : 100;
+  // Isométricas são mais altas que largas: ocupam a largura toda para o cubo
+  // ter o mesmo tamanho dos outros.
+  const w = s.iso ? 92 : r <= 0.96 ? 100 : 96 / r;
   const h = w * r;
-  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(Math.max(0, 95 - h))}em;height:${f(h)}em`;
+  return `left:${f((100 - w) / 2)}em;width:${f(w)}em;top:${f(s.iso ? 95 - h : Math.max(0, 95 - h))}em;height:${f(h)}em`;
 }
 
 /** Categorias do Vestiário, na ordem das pranchas do design system. */
