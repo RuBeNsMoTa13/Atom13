@@ -486,7 +486,7 @@ class JarvisApp {
     if (this.saveSessionKeyBtn) {
       // Reconhece o tipo da chave pelo começo dela e escolhe o provedor certo
       const guessProvider = (key) => {
-        if (/^AIza/.test(key)) return 'google';
+        if (/^AIza/.test(key) || /^AQ\./.test(key)) return 'google'; // AIza = chave antiga, AQ. = chave nova do AI Studio
         if (/^gsk_/.test(key)) return 'groq';
         if (/^sk-or-/.test(key)) return 'openrouter';
         if (/^sk-ant-/.test(key)) return 'claude';
