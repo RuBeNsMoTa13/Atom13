@@ -8,7 +8,9 @@
 .ck-time { fill: #1d1d1d; font: 700 34px/1 'JetBrains Mono', ui-monospace, monospace; text-anchor: middle; }
 .ck-time-w { fill: #fff; }
 .ck-time-s { fill: #8b93a7; font-size: 13px; font-weight: 400; }
-.ck-time-cr { font-size: 30px; }
+.ck-time-cr { font-size: 27px; }
+.ck-atom .ck-time { font-size: 27px; }
+.ck-atom-tomate .ck-time { font-size: 28px; }
 .ck-phase { fill: #8a7f6a; font: 600 10px/1 'JetBrains Mono', ui-monospace, monospace; text-anchor: middle; letter-spacing: 3px; }
 .ck-phase-g { fill: #8b93a7; }
 .ck-phase-nx { fill: #ffd0c8; font-size: 11px; letter-spacing: 4px; }
