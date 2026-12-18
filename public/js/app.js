@@ -491,6 +491,7 @@ class JarvisApp {
         if (/^sk-or-/.test(key)) return 'openrouter';
         if (/^sk-ant-/.test(key)) return 'claude';
         if (/^xai-/.test(key)) return 'xai';
+        if (/^nvapi-/.test(key)) return 'nvidia';
         if (/^sk-/.test(key)) return this.sessionKeyProvider.value === 'deepseek' ? 'deepseek' : 'openai';
         return null; // formato desconhecido: vale o provedor escolhido na lista
       };
@@ -539,7 +540,8 @@ class JarvisApp {
 
         this.showKeyFeedback('Testando conexão com a API...', 'info');
         // Achar um model_id padrão para o provedor
-        const defaultModel = prov === 'google' ? 'gemini-3.6-flash' : prov === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
+        const defaultModel = prov === 'google' ? 'gemini-3.6-flash' : prov === 'groq' ? 'llama-3.3-70b-versatile'
+          : prov === 'nvidia' ? 'nvidia/nemotron-3.5-lightning-30b-a3b' : 'gpt-4o-mini';
         const res = await JarvisAPI.testApiModel({
           provider: prov,
           model_id: defaultModel,
@@ -1012,7 +1014,7 @@ class JarvisApp {
     this.renderApiModelsCatalog();
 
     // Provedores com chave (na sessão ou na Vercel/.env): mostra todos os modelos que a chave libera
-    const providers = new Set(['google', 'openai', 'groq', 'openrouter', 'deepseek', 'claude', 'xai', 'mistral'].filter((p) => {
+    const providers = new Set(['google', 'openai', 'groq', 'openrouter', 'deepseek', 'claude', 'xai', 'mistral', 'nvidia'].filter((p) => {
       try { if (sessionStorage.getItem('jarvis_key_' + p)) return true; } catch (e) {}
       return false;
     }));
@@ -1062,7 +1064,7 @@ class JarvisApp {
     const sel = this.modelSelect;
     const previous = this.currentModel;
     sel.innerHTML = '';
-    const names = { google: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', deepseek: 'DeepSeek', claude: 'Claude (Anthropic)', xai: 'xAI (Grok)', mistral: 'Mistral', custom: 'Custom' };
+    const names = { google: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', deepseek: 'DeepSeek', claude: 'Claude (Anthropic)', xai: 'xAI (Grok)', mistral: 'Mistral', nvidia: 'NVIDIA (Nemotron)', custom: 'Custom' };
     const add = (group, value, text) => {
       const opt = document.createElement('option');
       opt.value = value;

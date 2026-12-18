@@ -70,6 +70,12 @@ PROVIDER_DEFAULTS = {
         "default_model": "mistral-large-latest",
         "base_url": "https://api.mistral.ai/v1"
     },
+    "nvidia": {
+        # build.nvidia.com (NIM): API compatível com OpenAI, chaves começam com "nvapi-"
+        "env_var": "NVIDIA_API_KEY",
+        "default_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "base_url": "https://integrate.api.nvidia.com/v1"
+    },
     "custom": {
         "env_var": "CUSTOM_API_KEY",
         "default_model": "custom-model",
@@ -361,6 +367,10 @@ class ApiModelManager:
             return []
         skip = ("embedding", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe",
                 "realtime", "search", "guard", "davinci", "babbage")
+        if provider == "nvidia":
+            # O catálogo da NVIDIA mistura modelos que não conversam (embeddings, detectores, tradutor...)
+            skip = skip + ("embed", "retriever", "rerank", "nvclip", "detector", "translate", "safety",
+                           "gliner", "calibration", "reward", "parse", "starcoder", "cosmos", "decision")
         out = []
         for m in data.get("data", []):
             mid = str(m.get("id", ""))
@@ -373,7 +383,11 @@ class ApiModelManager:
                 "provider": provider,
                 "description": (m.get("description") or "")[:150],
             })
-        out.sort(key=lambda x: x["model_id"])
+        if provider == "nvidia":
+            # Nemotron primeiro
+            out.sort(key=lambda x: (not x["model_id"].startswith("nvidia/nemotron"), x["model_id"]))
+        else:
+            out.sort(key=lambda x: x["model_id"])
         return out
 
     def list_google_models(self, session_key: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -785,6 +799,11 @@ class ApiModelManager:
                 formatted_messages: List[Dict[str, Any]] = []
                 if system_prompt:
                     formatted_messages.append({"role": "system", "content": system_prompt})
+
+                # Na NVIDIA só os modelos de visão (VL/omni) aceitam imagem; nos outros, manda só o texto
+                if provider == "nvidia" and parsed_image and not any(
+                        t in str(model_id).lower() for t in ("-vl", "omni", "vision", "vlm")):
+                    parsed_image = None
 
                 for idx, m in enumerate(messages):
                     is_last = (idx == len(messages) - 1)
