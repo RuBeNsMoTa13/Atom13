@@ -4,6 +4,7 @@
  * Relógio Pomodoro animado ao lado do Atom, Mapa 2D arrastável, Landmarks oficiais e Calibração Guiada.
  */
 
+import { clockHTML } from './atom-clock.js';
 import {
   FocusVision,
   computeAttentionBounds,
@@ -53,6 +54,8 @@ function formatDirectionLabel(yaw, pitch) {
   return `${horiz}${vert}`;
 }
 
+const CLOCK_THEMES = ['atom', 'creme', 'noite', 'anel'];
+
 export class FocusController {
   constructor(app) {
     this.app = app;
@@ -63,6 +66,14 @@ export class FocusController {
     this.config.pomodoroEnabled = false;
     // A câmera sempre começa fixa no painel; destacar é escolha da sessão.
     this.config.cameraPlacement = 'docked';
+    // Relógio novo (cubo do Atom com sinos) vira o padrão uma vez; depois vale a escolha salva.
+    try {
+      if (!localStorage.getItem('atom_clock_v2')) {
+        this.config.pomodoroClockTheme = 'atom';
+        localStorage.setItem('atom_clock_v2', '1');
+        FocusStorage.saveConfig?.(this.config);
+      }
+    } catch (e) {}
     try {
       if (!localStorage.getItem('atom_alert_times_v2')) {
         if (Number(this.config.voiceCooldownSeconds) === 55) this.config.voiceCooldownSeconds = 30;
@@ -393,7 +404,7 @@ export class FocusController {
     this.renderAlarmSounds();
 
     this.pomodoroThemeEl?.addEventListener('change', () => {
-      this.updateConfig({ pomodoroClockTheme: ['noite', 'anel'].includes(this.pomodoroThemeEl.value) ? this.pomodoroThemeEl.value : 'creme' });
+      this.updateConfig({ pomodoroClockTheme: CLOCK_THEMES.includes(this.pomodoroThemeEl.value) ? this.pomodoroThemeEl.value : 'atom' });
       this.updatePomodoroClock(this.engine.getSnapshot());
     });
 
@@ -891,7 +902,7 @@ export class FocusController {
     if (this.distractingKeywordsEl) this.distractingKeywordsEl.value = c.distractingKeywords || '';
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
     if (this.pomodoroEnabledEl) this.pomodoroEnabledEl.checked = !!c.pomodoroEnabled;
-    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = ['noite', 'anel'].includes(c.pomodoroClockTheme) ? c.pomodoroClockTheme : 'creme';
+    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = CLOCK_THEMES.includes(c.pomodoroClockTheme) ? c.pomodoroClockTheme : 'atom';
     if (this.alarmVolumeEl) this.alarmVolumeEl.value = String(c.pomodoroAlarmVolume ?? 80);
     this.renderAlarmSounds();
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
@@ -1427,6 +1438,7 @@ export class FocusController {
       // Reinicia a animação mesmo se tocar duas vezes seguidas
       void this.pomoClock.offsetWidth;
       this.pomoClock.classList.add('is-ringing');
+      this.syncAtomClockState();
     }
     if (this.pomoRingTimer) clearTimeout(this.pomoRingTimer);
     this.pomoRingTimer = setTimeout(() => this.silencePomodoroAlarm(), ringMs + 150);
@@ -1439,6 +1451,7 @@ export class FocusController {
       this.pomoRingTimer = null;
     }
     this.pomoClock?.classList.remove('is-ringing');
+    this.syncAtomClockState();
     this.app.audio.stopRetroAlarmSFX?.();
   }
 
@@ -1465,8 +1478,9 @@ export class FocusController {
     const offset = POMO_CIRC * (1 - frac);
 
     if (this.pomoRing) this.pomoRing.style.strokeDashoffset = offset.toFixed(2);
-    const clockTheme = ['noite', 'anel'].includes(this.config.pomodoroClockTheme) ? this.config.pomodoroClockTheme : 'creme';
-    ['creme', 'noite', 'anel'].forEach((t) => this.pomoClock.classList.toggle(`theme-${t}`, t === clockTheme));
+    const clockTheme = CLOCK_THEMES.includes(this.config.pomodoroClockTheme) ? this.config.pomodoroClockTheme : 'atom';
+    CLOCK_THEMES.forEach((t) => this.pomoClock.classList.toggle(`theme-${t}`, t === clockTheme));
+    if (clockTheme === 'atom') this.updateAtomClock(rem, frac, isIdle, isBreak, isPaused);
     // Ponteiros: o grande aponta os minutos que faltam no mostrador
     // (25 min = no 5, andando até o 12); o pequeno marca o bloco atual.
     const minuteDeg = clamp((rem / 60000 / 60) * 360, 0, 360);
@@ -1494,6 +1508,36 @@ export class FocusController {
     this.pomoClock.classList.toggle('is-paused', isPaused);
     this.pomoClock.classList.toggle('is-break', isBreak);
     this.pomoClock.classList.toggle('is-ending', !isIdle && !isPaused && rem > 0 && rem < 60000);
+    this.syncAtomClockState();
+  }
+
+  /** Relógio "Atom": o corpo é a skin atual do Atom, com sinos, pezinhos e visor (atom-clock.js). */
+  updateAtomClock(rem, frac, isIdle, isBreak, isPaused) {
+    const skin = this.app.reactor?.bodyId || 'atom';
+    let box = this.pomoClock.querySelector('.pomo-atom');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'pomo-atom';
+      this.pomoClock.insertBefore(box, this.pomoActionBtn || null);
+    }
+    if (box.dataset.skin !== skin) {
+      box.innerHTML = clockHTML(skin);
+      box.dataset.skin = skin;
+    }
+    const ck = box.firstElementChild;
+    if (!ck) return;
+    ck.style.setProperty('--ck-frac', frac.toFixed(4));
+    const t = ck.querySelector('.ck-time');
+    if (t) t.textContent = formatClock(rem);
+    const ph = ck.querySelector('.ck-phase');
+    if (ph) ph.textContent = isIdle ? 'POMODORO' : isBreak ? 'PAUSA' : isPaused ? 'PAUSADO' : 'ESTUDO';
+  }
+
+  syncAtomClockState() {
+    const ck = this.pomoClock?.querySelector('.pomo-atom .ck');
+    if (!ck) return;
+    ['is-ringing', 'is-ending', 'is-break', 'is-paused'].forEach((c) =>
+      ck.classList.toggle(c, this.pomoClock.classList.contains(c)));
   }
 
   renderSnapshot(snap) {

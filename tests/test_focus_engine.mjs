@@ -390,7 +390,7 @@ test('Padrões atualizados: Pomodoro desligado, câmera fixa na Telemetria e tam
   assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroEnabled, false);
   assert.equal(DEFAULT_FOCUS_CONFIG.cameraPlacement, 'docked');
   assert.equal(DEFAULT_FOCUS_CONFIG.pipSize, 'md');
-  assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroClockTheme, 'creme');
+  assert.equal(DEFAULT_FOCUS_CONFIG.pomodoroClockTheme, 'atom');
 });
 
 test('Olhos fechados escalam rápido para alerta falado de sono/sonolência', () => {

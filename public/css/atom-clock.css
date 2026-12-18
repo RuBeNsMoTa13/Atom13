@@ -1,0 +1,50 @@
+/* Despertador do Pomodoro no estilo do Atom (atom-clock.js) */
+.ck{position:relative;width:100%;aspect-ratio:var(--ck-ar)}
+.ck-svg{width:100%;height:100%;overflow:visible;display:block}
+.ck-body{transform-box:view-box;transform-origin:50% 92%}
+.ck-post{fill:#7d0f14}
+.ck-dome{stroke:#5a0a0e;stroke-width:3}
+.ck-rim{fill:#5a0a0e}
+.ck-shine{fill:none;stroke:rgba(255,255,255,.55);stroke-width:5;stroke-linecap:round}
+.ck-knob{fill:#d92a20;stroke:#5a0a0e;stroke-width:3}
+.ck-rod{fill:#3a0a10}
+.ck-ball{fill:#1A1323}
+.ck-leg{fill:#7d0f14;stroke:#4a080c;stroke-width:2}
+.ck-lcd{fill:#1A1323;stroke:#4a080c;stroke-width:1.2}
+.ck-time{fill:#00F0FF;font:700 19px/1 'JetBrains Mono',ui-monospace,monospace;text-anchor:middle;letter-spacing:.5px;filter:drop-shadow(0 0 2px rgba(0,240,255,.8))}
+.ck-phase{fill:#7fe9f2;font:600 5px/1 'JetBrains Mono',ui-monospace,monospace;text-anchor:middle;letter-spacing:1.2px;opacity:.85}
+.ck-bar-bg{fill:rgba(0,240,255,.18)}
+.ck-bar{fill:#00F0FF;transform-box:fill-box;transform-origin:left center;transform:scaleX(var(--ck-frac,1))}
+.ck-waves path{fill:none;stroke:#00F0FF;stroke-width:6;stroke-linecap:round;opacity:0}
+.ck-bell,.ck-hammer{transform-box:view-box}
+
+/* Tocando: pula, treme, martelo bate nos sinos, ondas saem dos sinos */
+.ck.is-ringing .ck-body{animation:ck-hop .9s ease-in-out infinite}
+.ck.is-ringing .ck-bell-l{animation:ck-buzz .09s linear infinite}
+.ck.is-ringing .ck-bell-r{animation:ck-buzz .09s linear infinite reverse}
+.ck.is-ringing .ck-hammer{animation:ck-hit .18s ease-in-out infinite alternate}
+.ck.is-ringing .ck-waves path{animation:ck-wave .45s ease-out infinite}
+.ck.is-ringing .ck-waves path:nth-child(2){animation-delay:.12s}
+@keyframes ck-hop{0%,100%{transform:translateY(0) rotate(0)}15%{transform:translateY(-6%) rotate(-4deg)}30%{transform:translateY(0) rotate(3deg)}45%{transform:translateY(-4%) rotate(-3deg)}60%{transform:translateY(0) rotate(2deg)}75%{transform:translateY(-2%) rotate(-1deg)}}
+@keyframes ck-buzz{0%,100%{transform:translate(0,0) rotate(0)}25%{transform:translate(-2px,1px) rotate(-3deg)}75%{transform:translate(2px,-1px) rotate(3deg)}}
+@keyframes ck-hit{from{transform:rotate(-26deg)}to{transform:rotate(26deg)}}
+@keyframes ck-wave{0%{opacity:0;transform:translateX(0)}30%{opacity:1}100%{opacity:0;transform:translateX(14px)}}
+/* Último minuto: visor pisca */
+.ck.is-ending .ck-time{animation:ck-blink 1s steps(2) infinite}
+@keyframes ck-blink{50%{opacity:.35}}
+
+/* No app: o relógio "Atom" mora dentro do #atom-pomodoro-clock */
+.atom-pomodoro-clock .pomo-atom { display: none; }
+.atom-pomodoro-clock.theme-atom .pomo-retro { display: none !important; }
+.atom-pomodoro-clock.theme-atom .pomo-atom { display: block; width: 150px; }
+.atom-pomodoro-clock.theme-atom { padding: 0 4px 6px; }
+.ck.is-break .ck-lcd { fill: #06222a; }
+.ck.is-break .ck-time, .ck.is-break .ck-bar { fill: #7dffb2; }
+.ck.is-paused .ck-time { opacity: .55; }
+@media (max-width: 760px) {
+  .hud-centerstage .atom-pomodoro-clock.theme-atom .pomo-atom { width: 50px; }
+  html.atom-grande .hud-centerstage .atom-pomodoro-clock.theme-atom .pomo-atom { width: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ck.is-ringing .ck-body, .ck.is-ringing .ck-bell-l, .ck.is-ringing .ck-bell-r, .ck.is-ringing .ck-hammer { animation-duration: 1.2s; }
+}

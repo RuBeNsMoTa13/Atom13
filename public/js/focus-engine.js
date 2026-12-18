@@ -58,7 +58,7 @@ export const DEFAULT_FOCUS_CONFIG = {
   useWebcam: true,
   useWindowMonitor: true,
   pomodoroEnabled: false,
-  pomodoroClockTheme: 'creme', // 'creme' | 'noite'
+  pomodoroClockTheme: 'atom', // 'atom' | 'creme' | 'noite' | 'anel'
   pomodoroAlarmSound: 'classico', // classico | grave | agudo | campainha | digital | suave | silencioso
   pomodoroAlarmVolume: 80, // 0-100
   studyMinutes: 25,

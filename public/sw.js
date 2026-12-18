@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v41';
+const CACHE_NAME = 'atom-v42';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -22,6 +22,8 @@ const STATIC_ASSETS = [
   '/js/live.js',
   '/js/atom-char.js',
   '/js/atom-cubo.js',
+  '/js/atom-clock.js',
+  '/css/atom-clock.css',
   '/img/atom/cubo.webp',
   '/js/themes.js',
   '/js/conversas.js',
