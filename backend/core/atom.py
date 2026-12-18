@@ -162,7 +162,15 @@ class AtomBrain:
             return {"tool": "create_markdown", "topic": topic}
 
         # 7. Intenção: Pesquisa Web em tempo real
-        search_match = re.search(r"(?:pesquise|busque|procure|pesquisar|buscar)\s+(?:na web|na internet|sobre|por)?\s*(.*)", lower)
+        # Aceita o jeito falado ("pesquisa", "busca", "procura", "dá uma olhada na internet"),
+        # não só o imperativo formal ("pesquise", "busque").
+        search_match = re.search(
+            r"\b(?:pesquis(?:e|a|ar)|busc(?:a|ar)|busque|procur(?:e|a|ar)|"
+            r"(?:d[aá]|de) uma (?:olhada|pesquisada|buscada) na (?:web|internet)|"
+            r"(?:veja|ve|olha|olhe) na (?:web|internet))\b"
+            r"\s*(?:na web|na internet|no google|sobre|por|pra mim|para mim)?\s*(?:sobre|por)?\s*(.*)",
+            lower,
+        )
         if search_match:
             query = search_match.group(1).strip()
             if query:
