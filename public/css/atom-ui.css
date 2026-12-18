@@ -169,7 +169,7 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
   top: calc(100% + 8px);
   right: 0;
   z-index: 50;
-  width: 360px;
+  width: 384px;
   max-width: calc(100vw - 32px);
   padding: 14px;
   background: var(--bg-card);
@@ -187,7 +187,7 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
   margin: 2px 0 10px;
 }
 .atom-pop-title:not(:first-child) { margin-top: 16px; }
-.atom-body-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
+.atom-body-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-height: min(60vh, 520px); overflow-y: auto; overflow-x: hidden; }
 .atom-body-cat {
   grid-column: 1 / -1;
   font-family: var(--font-mono);
@@ -215,11 +215,11 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
 }
 .atom-body-card:hover { border-color: var(--border-muted); }
 .atom-body-card.active { border-color: var(--accent-red); color: var(--text-primary); }
-.atom-body-mini { width: 64px; height: 64px; display: block; }
+.atom-body-mini { width: 64px; max-width: 100%; height: 64px; display: block; }
 .atom-body-mini .atom-char { --ac-size: 0.64px; }
 .atom-body-mini .sc { animation: none; }
 .atom-body-mini .ey2, .atom-body-mini .eyes2, .atom-body-mini .tipx { animation: none; }
-.atom-body-name { font-size: 11px; line-height: 1.2; text-align: center; }
+.atom-body-name { font-size: 11px; line-height: 1.2; text-align: center; overflow-wrap: break-word; hyphens: auto; }
 .atom-pop-foot { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
 
 /* Celular: o popover ocupa a largura da tela */
