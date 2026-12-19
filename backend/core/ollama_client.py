@@ -6,12 +6,17 @@ import urllib.request
 
 logger = logging.getLogger("atom.core.ollama")
 
+# Janela de contexto pedida ao Ollama (tokens). O padrão dele é pequeno.
+OLLAMA_NUM_CTX = 8192
+
 class OllamaManager:
     def __init__(self, host: str = "http://localhost:11434"):
         self.host = host
         try:
             self.client = ollama.Client(host=host, timeout=2.0)
-            self.async_client = ollama.AsyncClient(host=host, timeout=2.0)
+            # Chat e download podem levar minutos num modelo local (carregar o modelo,
+            # ler o prompt): 2s aqui derrubava a resposta antes do primeiro token.
+            self.async_client = ollama.AsyncClient(host=host, timeout=300.0)
         except Exception:
             self.client = ollama.Client(host=host)
             self.async_client = ollama.AsyncClient(host=host)
@@ -90,7 +95,10 @@ class OllamaManager:
         full_messages.extend(messages)
 
         options = {
-            "temperature": temperature
+            "temperature": temperature,
+            # Contexto maior que o padrão do Ollama (2048/4096): o padrão cortava o
+            # início do prompt em conversas longas com resultados de pesquisa.
+            "num_ctx": OLLAMA_NUM_CTX,
         }
 
         try:

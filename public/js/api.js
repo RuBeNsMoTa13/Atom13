@@ -315,6 +315,34 @@ export const JarvisAPI = {
       console.error("Erro na requisição de transcrição:", e);
       return { success: false, error: e.message };
     }
+  },
+
+  /**
+   * Consulta a janela ativa no Windows local (Modo Foco).
+   */
+  async getActiveWindow() {
+    try {
+      const res = await fetch(`${API_BASE}/api/focus/active-window`, { cache: 'no-store' });
+      return await res.json();
+    } catch (e) {
+      return { success: false, supported: false, error: e.message };
+    }
+  },
+
+  /**
+   * Salva relatório Markdown da sessão de foco no servidor/pasta researches.
+   */
+  async saveFocusReport({ title, content }) {
+    try {
+      const res = await fetch(`${API_BASE}/api/focus/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content })
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
   }
 };
 
