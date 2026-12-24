@@ -894,12 +894,19 @@ export class JarvisAudio {
     if (!cleanText) return false;
     this.isSpeakingNow = true;
     this.isPreview = false;
-    if (this.voiceEngine === 'natural') {
-      this.speakNatural(cleanText, this.geminiVoice).catch(() => this.speakBrowser(cleanText));
-    } else {
-      this.speakBrowser(cleanText);
-    }
+    this.startSpeech(cleanText);
     return true;
+  }
+
+  startSpeech(cleanText) {
+    if (this.voiceEngine !== 'natural') { this.speakBrowser(cleanText); return; }
+    const speaking = this.speakNatural(cleanText, this.geminiVoice);
+    const token = this.speechToken;
+    speaking.then(() => { this.naturalDown = false; }, () => {
+      this.naturalDown = true;
+      // Se mandaram parar enquanto o áudio era buscado, não começa a falar depois
+      if (token === this.speechToken) this.speakBrowser(cleanText);
+    });
   }
 
   /** Fala alerta do Modo Foco sem acionar conversa contínua e mesmo com TTS do chat desligado. */
@@ -910,12 +917,20 @@ export class JarvisAudio {
     if (!cleanText) return false;
     this.isSpeakingNow = true;
     this.isPreview = true;
-    if (this.voiceEngine === 'natural') {
-      this.speakNatural(cleanText, this.geminiVoice).catch(() => this.speakBrowser(cleanText));
-    } else {
-      this.speakBrowser(cleanText);
-    }
+    this.startSpeech(cleanText);
     return true;
+  }
+
+  /** Fala um trecho e espera acabar: true = chegou ao fim, false = foi interrompido ou não deu para falar. */
+  speakAndWait(text) {
+    if (!this.speakAlert(text)) return Promise.resolve(false);
+    return new Promise((resolve) => { this.onAlertDone = resolve; });
+  }
+
+  settleAlert(finished) {
+    const done = this.onAlertDone;
+    this.onAlertDone = null;
+    if (done) done(finished);
   }
 
   /** O Atom está falando (ou buscando o áudio para falar)? */
@@ -929,7 +944,8 @@ export class JarvisAudio {
     if (this.onStateChange) this.onStateChange('IDLE');
     const preview = this.isPreview;
     this.isPreview = false;
-    if (!preview && this.onSpeechDone) this.onSpeechDone();
+    if (preview) this.settleAlert(true);
+    else if (this.onSpeechDone) this.onSpeechDone();
   }
 
   cleanForSpeech(text) {
@@ -1057,7 +1073,7 @@ export class JarvisAudio {
   }
 
   speakBrowser(cleanText) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) { this.isSpeakingNow = false; this.settleAlert(false); return; }
     window.speechSynthesis.cancel();
     if (!cleanText) return;
     const token = this.speechToken;
@@ -1085,7 +1101,7 @@ export class JarvisAudio {
     utterance.onend = () => { if (token === this.speechToken) this.stopMouth(); this.finishSpeech(token); };
 
     utterance.onerror = () => {
-      if (token === this.speechToken) this.isSpeakingNow = false;
+      if (token === this.speechToken) { this.isSpeakingNow = false; this.settleAlert(false); }
       if (this.onStateChange) this.onStateChange('IDLE');
     };
 
@@ -1095,6 +1111,7 @@ export class JarvisAudio {
   stopSpeaking(silent = false) {
     this.speechToken = (this.speechToken || 0) + 1;
     this.isSpeakingNow = false;
+    this.settleAlert(false);
     this.stopMouth();
     if (this.currentAudio) {
       try { this.currentAudio.pause(); } catch (e) {}

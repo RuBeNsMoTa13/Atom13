@@ -13,6 +13,7 @@ import { JarvisAudio } from './audio.js';
 import { AtomLive } from './live.js';
 import { JarvisAPI } from './api.js';
 import { FocusController } from './focus-ui.js';
+import { VaultController } from './vault.js';
 
 class JarvisApp {
   constructor() {
@@ -51,6 +52,7 @@ class JarvisApp {
     this.setupAppearance();
     this.setupConversations();
     this.focus = new FocusController(this);
+    this.vault = new VaultController(this);
 
     // Inicialização do Sistema
     this.bootSystem();
@@ -112,6 +114,7 @@ class JarvisApp {
     this.toggleResearchesBtn = document.getElementById('toggle-researches-btn');
     this.toggleSettingsBtn = document.getElementById('toggle-settings-btn');
     this.researchesDrawer = document.getElementById('researches-drawer');
+    this.vaultDrawer = document.getElementById('vault-drawer');
     this.settingsDrawer = document.getElementById('settings-drawer');
     this.focusDrawer = document.getElementById('focus-drawer');
     this.researchesList = document.getElementById('researches-list');
@@ -1609,12 +1612,14 @@ class JarvisApp {
     this.researchesDrawer.classList.remove('open');
     this.settingsDrawer.classList.remove('open');
     this.focusDrawer?.classList.remove('open');
+    this.vaultDrawer?.classList.remove('open');
 
     if (!isOpen) {
       drawer.classList.add('open');
       if (id === 'researches-drawer') {
         this.loadResearches();
       }
+      if (id === 'vault-drawer') this.vault.show();
     }
     this.syncFocusDrawerScrim();
     this.focus?.onDrawerVisibilityChange();
@@ -1696,6 +1701,18 @@ class JarvisApp {
     // Criar controlador de aborto para permitir interrupção imediata via [-]
     this.currentAbortController = new AbortController();
 
+    // Notas do vault que têm a ver com a pergunta (ou a nota presa à conversa)
+    const signal = this.currentAbortController.signal;
+    let vaultContext = null;
+    try {
+      vaultContext = await this.vault.contextFor(text);
+      if (vaultContext?.paths.length) this.logTerminal(`[VAULT]: Usando ${vaultContext.paths.join(', ')}`, 'cmd');
+    } catch (e) {
+      this.logTerminal(`[VAULT]: ${e.message}`, 'sys');
+      vaultContext = { paths: [], text: `(Não foi possível abrir as notas agora: ${e.message} Avise a pessoa.)` };
+    }
+    if (signal.aborted) return; // apertou parar enquanto procurava
+
     await JarvisAPI.chatStream({
       messages: this.messages,
       model: this.currentModel,
@@ -1703,7 +1720,8 @@ class JarvisApp {
       autonomous: autonomous,
       session_key: sessionKey,
       image_base64: imageBase64,
-      signal: this.currentAbortController.signal,
+      vault_context: vaultContext?.text || null,
+      signal,
 
       onToken: (token) => {
         if (!fullResponse) {
@@ -1987,6 +2005,10 @@ class JarvisApp {
         { titulo: S('Título do arquivo'), conteudo: S('Conteúdo completo em Markdown') }, ['titulo', 'conteudo']),
       f('abrir_site', 'Abre um site numa nova aba do navegador da pessoa.', { url: S('Endereço do site') }, ['url']),
     ];
+    if (this.vault.ready) {
+      list.push(f('procurar_nas_notas', 'Procura nas notas do Obsidian (vault) da própria pessoa e devolve o texto delas. Use quando ela falar das notas, anotações ou vault.',
+        { assunto: S('Palavras principais do assunto, sem frases') }, ['assunto']));
+    }
     if (!this.isWeb) {
       list.push(
         f('abrir_aplicativo_no_pc', 'Abre um aplicativo do Windows (calculadora, bloco de notas, vscode, explorer, paint...).', { nome: S('Nome do aplicativo') }, ['nome']),
@@ -2000,7 +2022,7 @@ class JarvisApp {
   /** Roda as funções pedidas pelo Live no servidor e devolve o resultado. */
   async runLiveTools(calls) {
     const labels = {
-      buscar_artigos: 'Buscando artigos no arXiv', pesquisar_web: 'Pesquisando na web', ler_pagina: 'Lendo a página',
+      procurar_nas_notas: 'Procurando nas suas notas', buscar_artigos: 'Buscando artigos no arXiv', pesquisar_web: 'Pesquisando na web', ler_pagina: 'Lendo a página',
       salvar_arquivo_markdown: 'Salvando arquivo Markdown', abrir_site: 'Abrindo site', abrir_aplicativo_no_pc: 'Abrindo aplicativo',
       telemetria_do_pc: 'Lendo a telemetria do PC', executar_comando_no_pc: 'Executando comando'
     };
@@ -2011,6 +2033,9 @@ class JarvisApp {
       this.logTerminal(`[LIVE · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
       try { this.showToolBanner(label, 'modo Live'); } catch (e) {}
       let result;
+      if (c.name === 'procurar_nas_notas') {
+        return { id: c.id, name: c.name, response: { result: await this.vault.liveTool(c.args) } };
+      }
       try {
         const res = await fetch('/api/live/tool', {
           method: 'POST',

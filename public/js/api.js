@@ -201,6 +201,7 @@ export const JarvisAPI = {
     autonomous = false,
     session_key = null,
     image_base64 = null,
+    vault_context = null,
     signal = null,
     onToken,
     onToolStart,
@@ -227,7 +228,8 @@ export const JarvisAPI = {
           temperature,
           autonomous,
           session_key,
-          image_base64
+          image_base64,
+          vault_context
         })
       });
 

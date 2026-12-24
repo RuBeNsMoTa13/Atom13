@@ -19,6 +19,7 @@ except ImportError:
 from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager
 from .core.jarvis import jarvis_brain
+from .vault import router as vault_router
 from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
 from .tools.system_tool import get_system_telemetry, execute_os_command, get_environment_info, is_cloud_environment, get_active_window
 
@@ -72,6 +73,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(vault_router)
+
+MAX_VAULT_CONTEXT = 16000
 
 # --- MODELOS PYDANTIC ---
 class ChatMessage(BaseModel):
@@ -85,6 +89,7 @@ class ChatRequest(BaseModel):
     autonomous: Optional[bool] = False
     session_key: Optional[str] = None
     image_base64: Optional[str] = None
+    vault_context: Optional[str] = None  # trechos das notas da própria pessoa, enviados pelo navegador
 
 class PullModelRequest(BaseModel):
     model_name: str
@@ -448,7 +453,8 @@ async def chat_stream(req: ChatRequest, request: Request):
                 temperature=req.temperature or 0.7,
                 autonomous=req.autonomous or False,
                 session_key=req.session_key,
-                image_base64=req.image_base64
+                image_base64=req.image_base64,
+                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT]
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as e:

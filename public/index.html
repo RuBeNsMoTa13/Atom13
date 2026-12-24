@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="css/atom-ui.css">
   <link rel="stylesheet" href="css/focus.css">
   <link rel="stylesheet" href="css/minimal.css">
+  <link rel="stylesheet" href="css/vault.css">
   <link rel="stylesheet" href="css/mobile.css">
   <script>try{var m=localStorage.getItem('atom_modo')==='claro'?'claro':'escuro',p=localStorage.getItem('atom_pal_'+m);document.documentElement.dataset.modo=m;document.documentElement.dataset.tema=p||(m==='claro'?'nevoa':'azul-noite');}catch(e){}</script>
   <script>
@@ -104,6 +105,10 @@
         </div>
         <button id="mode-toggle-btn" class="atom-square-btn" data-short="Claro/Escuro" title="Mudar para o tema claro" aria-label="Mudar para o tema claro">
           <svg class="ic" aria-hidden="true"><use href="#i-sol"/></svg>
+        </button>
+        <button id="toggle-vault-btn" class="hud-btn-nav" title="Suas notas do Obsidian">
+          <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg></span>
+          <span>MEU VAULT</span>
         </button>
         <button id="toggle-researches-btn" class="hud-btn-nav" data-count="0" title="Ver os arquivos Markdown salvos">
           <span class="btn-icon"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg></span>
@@ -497,6 +502,8 @@
             <span class="composer-hint" id="composer-hint">[Enter] envia · [Shift+Enter] nova linha</span>
           </div>
 
+          <div id="vault-chip" class="vault-chip hidden"><span></span><button type="button">Tirar</button></div>
+
           <div class="composer-input-row">
             <textarea 
               id="chat-input" 
@@ -535,6 +542,7 @@
       <button type="button" id="atom-grande-toggle"><span><svg class="ic" aria-hidden="true"><use href="#i-pessoa"/></svg>Atom grande</span><small id="atom-grande-state">desligado</small></button>
       <button type="button" data-proxy="wardrobe-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-cabide"/></svg>Vestiário</span><small>›</small></button>
       <button type="button" data-proxy="theme-menu-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-paleta"/></svg>Tema</span><small>›</small></button>
+      <button type="button" data-proxy="toggle-vault-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg>Meu vault</span><small>›</small></button>
       <button type="button" data-proxy="toggle-researches-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>Arquivos</span><small>›</small></button>
       <button type="button" data-proxy="toggle-settings-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg>Sistema e modelo</span><small>›</small></button>
     </div>
@@ -564,6 +572,15 @@
           <div class="empty-dossier-state">Nenhum arquivo Markdown salvo ainda. Peça ao Atom: <em>"Salve um arquivo Markdown sobre IA"</em></div>
         </div>
       </div>
+    </div>
+
+    <!-- DRAWER: MEU VAULT (notas do Obsidian da própria pessoa, só leitura) -->
+    <div class="hud-drawer" id="vault-drawer">
+      <div class="drawer-header">
+        <div class="drawer-title"><h3>MEU VAULT</h3></div>
+        <button class="close-drawer-btn" data-drawer="vault-drawer" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+      </div>
+      <div class="drawer-content"><div id="vault-view"></div></div>
     </div>
 
     <!-- DRAWER: SETTINGS & MODEL DOWNLOAD -->
