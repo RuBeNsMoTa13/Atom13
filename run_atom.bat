@@ -17,6 +17,13 @@ if %errorlevel% neq 0 (
     echo [OK] Motor neural Ollama online.
 )
 
+rem Depois de atualizar o Atom pode faltar alguma biblioteca nova: instala so se precisar
+python -c "import fastapi, uvicorn, httpx, cryptography" >nul 2>&1
+if %errorlevel% neq 0 (
+    echo [INFO] Instalando bibliotecas que faltam...
+    python -m pip install -r requirements.txt
+)
+
 echo [2/3] Abrindo o Atom no navegador...
 timeout /t 2 /nobreak >nul
 start http://localhost:8000
