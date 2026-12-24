@@ -124,6 +124,7 @@ export class VaultController {
       const data = await this.api('notes');
       this.notes = data.notes;
       this.truncated = data.truncated;
+      this.looksLikeVault = data.looks_like_vault;
     }
     return this.notes;
   }
@@ -251,6 +252,10 @@ export class VaultController {
     this.open = null;
     await this.loadNotes();
     this.paint(`
+      ${this.looksLikeVault ? '' : `<div class="vault-warn">
+        <p>${this.notes.length ? '' : 'Não achei nenhuma nota aqui. '}<strong>${this.esc(this.status.repo.split('/')[1])}</strong> não parece um vault do Obsidian.</p>
+        <button type="button" class="vault-btn is-main" data-act="change">Escolher outro</button>
+      </div>`}
       <input type="search" id="vault-search" class="vault-search" placeholder="Procurar nas notas" aria-label="Procurar nas notas" autocomplete="off" value="${this.esc(this.query)}">
       <div class="vault-list" id="vault-results"></div>
       <div class="vault-foot">

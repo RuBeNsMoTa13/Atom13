@@ -283,6 +283,18 @@ def _is_note(path: str) -> bool:
     return path.lower().endswith(".md") and all(p and not p.startswith(".") for p in parts)
 
 
+ATTACHMENT_RE = re.compile(r"\.(png|jpe?g|gif|webp|svg|bmp|pdf|mp3|mp4|m4a|wav|webm|ogg|mov|canvas|excalidraw)$", re.IGNORECASE)
+
+
+def _looks_like_vault(files: list, notes: list) -> bool:
+    """Tem a pasta .obsidian ou é feito principalmente de notas (muita gente não envia a .obsidian)."""
+    if any(".obsidian" in f.split("/")[:-1] for f in files):
+        return True
+    others = [f for f in files if not f.lower().endswith(".md") and not ATTACHMENT_RE.search(f)
+              and not any(p.startswith(".") for p in f.split("/"))]
+    return bool(notes) and len(notes) >= len(others)
+
+
 @router.get("/notes")
 def vault_notes(request: Request):
     session = _session(request, need_repo=True)
@@ -293,8 +305,9 @@ def vault_notes(request: Request):
         if e.status_code == 404:
             raise HTTPException(404, "Não consegui abrir esse repositório. Ele está vazio ou o Atom perdeu o acesso.")
         raise
-    notes = [i["path"] for i in tree.get("tree", []) if i.get("type") == "blob" and _is_note(i["path"])]
-    return JSONResponse({"notes": notes, "truncated": bool(tree.get("truncated"))}, headers=NO_STORE)
+    files = [i["path"] for i in tree.get("tree", []) if i.get("type") == "blob"]
+    notes = [f for f in files if _is_note(f)]
+    return JSONResponse({"notes": notes, "looks_like_vault": _looks_like_vault(files, notes), "truncated": bool(tree.get("truncated"))}, headers=NO_STORE)
 
 
 @router.get("/note")

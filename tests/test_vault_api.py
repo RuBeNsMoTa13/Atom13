@@ -151,3 +151,13 @@ def test_notas_entram_no_chat_sem_disparar_busca_na_web(monkeypatch):
     res = TestClient(app).post("/api/chat/stream", json=body)
     assert '"web_search"' not in res.text and '"open_app"' not in res.text
     assert "### Python" in seen["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("files, expected", [
+    (["Nota.md", ".obsidian/app.json", "a.js", "b.js"], True),
+    (["Estudos/A.md", "B.md", "img/foto.png", ".gitignore"], True),
+    (["README.md", "src/a.py", "src/b.py"], False),
+    (["src/a.py"], False),
+])
+def test_reconhece_repositorio_que_nao_e_vault(files, expected):
+    assert vault._looks_like_vault(files, [f for f in files if vault._is_note(f)]) is expected
