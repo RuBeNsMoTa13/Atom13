@@ -44,6 +44,12 @@ export function procurarPorNome(paths, palavras) {
     .map((n) => n.path);
 }
 
+/** Quem liberou todos os repositórios vê primeiro os que têm cara de vault. */
+export function vaultsPrimeiro(repos) {
+  const cara = (r) => /obsidian|vault|notas|notes|anotac|caderno|segundo-?cerebro|second-?brain|zettel/.test(semAcento(r.name.split('/')[1]));
+  return [...repos].sort((a, b) => cara(b) - cara(a));
+}
+
 /** Acha a nota de um [[link]]: caminho exato, final do caminho ou só o nome. */
 export function acharNota(paths, alvo) {
   const limpo = semAcento(String(alvo).split(/[#^]/)[0].trim().replace(/\.md$/i, ''));

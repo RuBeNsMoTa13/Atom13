@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  falaDoVault, palavrasChave, procurarPorNome, acharNota, obsidianParaMarkdown, emFrases
+  falaDoVault, palavrasChave, procurarPorNome, acharNota, vaultsPrimeiro, obsidianParaMarkdown, emFrases
 } from '../public/js/vault-texto.js';
 
 const NOTAS = ['Estudos/Python/Funções.md', 'Estudos/Redes.md', 'Diário/2026-12-24.md', 'Python.md'];
@@ -19,6 +19,11 @@ test('tira as palavras vazias da busca', () => {
 test('procura por nome sem ligar para acento, nome vale mais que pasta', () => {
   assert.deepEqual(procurarPorNome(NOTAS, ['python']), ['Python.md', 'Estudos/Python/Funções.md']);
   assert.deepEqual(procurarPorNome(NOTAS, ['funcoes']), ['Estudos/Python/Funções.md']);
+});
+
+test('mostra primeiro os repositórios com cara de vault', () => {
+  const repos = ['ana/app', 'ana/Obsidian-Pessoal', 'ana/site'].map((name) => ({ name }));
+  assert.deepEqual(vaultsPrimeiro(repos).map((r) => r.name), ['ana/Obsidian-Pessoal', 'ana/app', 'ana/site']);
 });
 
 test('segue links do Obsidian', () => {

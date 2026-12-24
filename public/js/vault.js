@@ -4,7 +4,7 @@
  */
 import {
   falaDoVault, palavrasChave, procurarPorNome, nomeDaNota, pastaDaNota,
-  acharNota, obsidianParaMarkdown, semPropriedades, emFrases
+  acharNota, vaultsPrimeiro, obsidianParaMarkdown, semPropriedades, emFrases
 } from './vault-texto.js';
 
 const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -12,6 +12,7 @@ const NOTAS_NO_CHAT = 3;
 const LETRAS_POR_NOTA = 5000;
 const LETRAS_NOTA_ANEXADA = 14000;
 const LISTA_MAX = 200;
+const REPOS_SEM_BUSCA = 8;
 
 const TAGS_OK = new Set(('A P BR HR H1 H2 H3 H4 H5 H6 UL OL LI BLOCKQUOTE PRE CODE STRONG EM B I DEL S SUP SUB ' +
   'TABLE THEAD TBODY TR TH TD DIV SPAN').split(' '));
@@ -220,8 +221,9 @@ export class VaultController {
       }
       this.waitingInstall = false;
       this.paint(`
-        <p class="vault-hint">Qual destes é o seu vault?</p>
-        <div class="vault-list">${repos.map((r) => `
+        <p class="vault-hint">Qual destes é o seu vault? O Atom só vai ler o que você escolher.</p>
+        ${repos.length > REPOS_SEM_BUSCA ? '<input type="search" id="vault-repo-search" class="vault-search" placeholder="Procurar repositório" aria-label="Procurar repositório" autocomplete="off">' : ''}
+        <div class="vault-list">${vaultsPrimeiro(repos).map((r) => `
           <button type="button" class="vault-item" data-act="repo" data-repo="${this.esc(r.name)}">
             <span>${this.esc(r.name.split('/')[1])}</span><small>${r.private ? 'privado' : 'público'}</small>
           </button>`).join('')}</div>
@@ -229,6 +231,10 @@ export class VaultController {
           <a href="${install}" target="_blank" rel="noopener" data-act="more">Outro repositório</a>
           <button type="button" data-act="logout">Desconectar</button>
         </div>`);
+      this.view.querySelector('#vault-repo-search')?.addEventListener('input', (e) => {
+        const typed = e.target.value.trim().toLowerCase();
+        this.view.querySelectorAll('[data-repo]').forEach((el) => { el.hidden = !el.dataset.repo.toLowerCase().includes(typed); });
+      });
       this.on('more', () => { this.waitingInstall = true; });
       this.on('logout', () => this.logout());
       this.on('repo', (el) => this.guard(async () => {
