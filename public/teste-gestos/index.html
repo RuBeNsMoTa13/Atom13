@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Teste de gestos do Atom</title>
+  <link rel="icon" href="/icons/atom-face.svg">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/teste-gestos/teste.css">
+</head>
+<body>
+  <main>
+    <section class="controles" aria-label="Trocar de controle">
+      <h1>Teste de gestos</h1>
+      <h2>Como abrir e voltar</h2>
+      <div class="opcoes" id="abrir">
+        <button type="button" data-valor="puxar">Agarrar e puxar</button>
+        <button type="button" data-valor="joinha">Joinha</button>
+        <button type="button" data-valor="duas">Duas mãos</button>
+        <button type="button" data-valor="segurar">Segurar 1 segundo</button>
+      </div>
+      <h2>Como andar pela lista</h2>
+      <div class="opcoes" id="rolar">
+        <button type="button" data-valor="videogame">Controle de videogame</button>
+        <button type="button" data-valor="altura">Altura da mão</button>
+      </div>
+    </section>
+
+    <section class="teste" aria-label="Teste">
+      <p class="missao" id="missao" role="status">Ligando a webcam…</p>
+      <div class="palco" id="palco">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="quadro" aria-hidden="true"></canvas>
+        <div class="descanso" id="descanso"><span>Descanso: nada anda</span></div>
+        <div class="lista" id="lista"></div>
+        <article class="nota" id="nota"></article>
+        <canvas id="desenho" aria-hidden="true"></canvas>
+        <span class="chip" id="chip" role="status">Ligando a webcam…</span>
+      </div>
+      <div class="passos" id="passos"></div>
+    </section>
+
+    <section class="painel" aria-label="Ajustes e placar">
+      <h2>Sensibilidade para achar a mão</h2>
+      <p>Aumente em lugar escuro. Diminua se ela vê mão onde não tem, como na testa.</p>
+      <div class="opcoes niveis" id="sensibilidade"></div>
+      <h2>Firmeza da mão</h2>
+      <p>Aumente se a mão treme na tela.</p>
+      <div class="opcoes niveis" id="firmeza"></div>
+      <h2>Placar</h2>
+      <table>
+        <thead><tr><th>Jeito</th><th>Certas</th><th>Abriu errado</th><th>Voltou antes</th><th>Tempo</th></tr></thead>
+        <tbody id="placar"></tbody>
+      </table>
+      <button type="button" class="limpar" id="limpar">Limpar placar</button>
+    </section>
+  </main>
+  <script type="module" src="/teste-gestos/teste.js"></script>
+</body>
+</html>
