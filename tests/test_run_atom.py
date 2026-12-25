@@ -1,0 +1,49 @@
+"""O run_atom.bat é a porta de entrada no Windows: dois cliques têm que chegar até o servidor."""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).parent.parent
+ARQUIVO = (RAIZ / "run_atom.bat").read_text(encoding="utf-8")
+
+
+def test_python_sempre_com_call():
+    """No pyenv o python é um .bat, e um .bat chamado sem call não volta: a janela fecharia sem abrir o Atom."""
+    chamadas = re.findall(r"^\s*((?:call )?python .*)", ARQUIVO, re.M)
+    assert len(chamadas) == 3 and all(linha.startswith("call ") for linha in chamadas)
+
+
+def test_parentese_no_texto_nao_fecha_o_if():
+    """O Windows lê o ")" de um aviso como o fim do if e encerra o arquivo inteiro."""
+    blocos = re.findall(r"\(\n(.*?)^\)", ARQUIVO, re.M | re.S)
+    assert len(blocos) == 3 and not re.search(r"(?<!\^)\)", "".join(blocos))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="precisa do Windows")
+@pytest.mark.parametrize("falta_biblioteca", [False, True])
+def test_dois_cliques_chegam_no_servidor(tmp_path, falta_biblioteca):
+    """Com python.bat, como no pyenv. O navegador, a instalação e o servidor viram texto, para o teste não abrir nada."""
+    roteiro = ARQUIVO
+    for original, no_teste in {
+        'cd /d "%~dp0"': f'cd /d "{RAIZ}"',
+        "start http://localhost:8000": "echo NAVEGADOR",
+        "call python -m pip install -r requirements.txt": "echo INSTALAR",
+        "call python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000 --reload": "call python -c \"print('SERVIDOR')\"",
+    }.items():
+        assert roteiro.count(original) == 1
+        roteiro = roteiro.replace(original, no_teste)
+    (tmp_path / "run_atom.bat").write_text(roteiro, encoding="utf-8")
+    # -S esconde as bibliotecas instaladas
+    (tmp_path / "python.bat").write_text(f'@"{sys.executable}" {"-S" if falta_biblioteca else ""} %*\n', encoding="utf-8")
+
+    saida = subprocess.run(
+        ["cmd", "/c", str(tmp_path / "run_atom.bat")], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        errors="replace", timeout=60, creationflags=subprocess.CREATE_NO_WINDOW,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
+    passos = re.findall(r"INSTALAR|NAVEGADOR|SERVIDOR", saida.stdout)
+    assert passos == ["INSTALAR"] * falta_biblioteca + ["NAVEGADOR", "SERVIDOR"], saida.stdout + saida.stderr

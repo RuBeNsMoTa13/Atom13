@@ -12,16 +12,17 @@ cd /d "%~dp0"
 echo [1/3] Verificando motor neural local Ollama (opcional)...
 curl -s http://localhost:11434/api/tags >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [INFO] Ollama local offline. O A.T.O.M. operara com APIs em Nuvem (Gemini / Groq).
+    echo [INFO] Ollama local offline. O A.T.O.M. operara com APIs em Nuvem ^(Gemini / Groq^).
 ) else (
     echo [OK] Motor neural Ollama online.
 )
 
+rem O "call" antes de python: quem instala o Python pelo pyenv tem um python.bat, e sem o "call" a janela fecharia aqui
 rem Depois de atualizar o Atom pode faltar alguma biblioteca nova: instala so se precisar
-python -c "import fastapi, uvicorn, httpx, cryptography" >nul 2>&1
+call python -c "import fastapi, uvicorn, httpx, cryptography" >nul 2>&1
 if %errorlevel% neq 0 (
     echo [INFO] Instalando bibliotecas que faltam...
-    python -m pip install -r requirements.txt
+    call python -m pip install -r requirements.txt
 )
 
 echo [2/3] Abrindo o Atom no navegador...
@@ -36,5 +37,5 @@ echo  Pressione Ctrl+C para encerrar o servidor.
 echo ========================================================
 echo.
 
-python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000 --reload
+call python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000 --reload
 pause
