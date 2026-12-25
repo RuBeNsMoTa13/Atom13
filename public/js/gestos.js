@@ -26,6 +26,7 @@ const SOSSEGO_DEPOIS_DE_ARRASTAR = 6000; // rolou por conta própria: a leitura 
 const ESPERA_DEPOIS_DO_NOME = 7000; // disse só "Atom": a próxima frase é com ele
 const ESPERA_SIM_OU_NAO = 12000;
 const PAUSA_DEPOIS_DA_RESPOSTA = 5000; // tempo para outra pergunta antes de voltar a ler
+const AVISO_DO_FOCO_MS = 8000;
 const INSTRUCAO = '(A pessoa está longe da tela e vai OUVIR a resposta. Responda em português, em até 4 frases curtas, sem listas, títulos nem Markdown. '
   + 'Você ainda não consegue mudar notas do vault: se ela pedir para adicionar, corrigir ou apagar algo, diga isso e não finja que mudou.)';
 const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -154,7 +155,9 @@ export class GestosController {
     if (app.audio.isListening) { app.audio.discardNext = true; app.audio.stopListening(); }
     app.vault.stopReading();
     app.audio.stopSpeaking();
-    app.focus.emprestarCamera();
+    // O Foco usa a mesma câmera: se estava contando, ele fica pausado e a pessoa fica sabendo
+    this.focoPausadoAte = app.focus.emprestarCamera() ? Date.now() + AVISO_DO_FOCO_MS : 0;
+    if (this.focoPausadoAte) setTimeout(() => this.dicas(), AVISO_DO_FOCO_MS + 50);
     telaAcesa('gestos', true);
     this.atom = el('atom-char');
     this.casaDoAtom = this.atom.parentElement;
@@ -207,6 +210,11 @@ export class GestosController {
     if (!this.ajustes.hidden) {
       el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
       el('gestos-dica-voz').textContent = 'Toque nos botões ou aponte por 1 segundo.';
+      return;
+    }
+    if (Date.now() < this.focoPausadoAte) {
+      el('gestos-dica').textContent = 'Pausei o Foco, porque ele usa a mesma câmera.';
+      el('gestos-dica-voz').textContent = 'Quando voltar para ele, toque em Retomar.';
       return;
     }
     const daEsteira = this.esteira.dica();

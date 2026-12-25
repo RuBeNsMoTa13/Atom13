@@ -92,6 +92,7 @@ class JarvisApp {
 
     // Inicialização do Sistema
     this.bootSystem();
+    this.focus.retomarSessao();
   }
 
   bindDOMElements() {

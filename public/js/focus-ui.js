@@ -22,13 +22,25 @@ import {
   formatDurationMs,
   pickAlertPhrase,
   DEFAULT_ALERT_PHRASES,
+  GAP_MS,
 } from './focus-engine.js';
 import { JarvisAPI } from './api.js';
 import { Arquivos } from './conversas.js';
+import { celular, telaAcesa } from './tela.js';
 
 const PIP_SIZES = ['sm', 'md', 'lg', 'xl'];
 const PIP_SIZE_LABELS = { sm: 'P', md: 'M', lg: 'G', xl: 'GG' };
 const POMO_CIRC = 2 * Math.PI * 50; // <circle r="50"> => ~314.16
+const GUARDAR_A_CADA_MS = 5000;
+
+// No celular e no tablet a câmera para quando a página some; no computador ela continua vendo.
+const TOQUE = window.matchMedia('(pointer: coarse)');
+
+const PROBLEMAS_DA_CAMERA = {
+  NotAllowedError: 'A câmera está bloqueada neste navegador.',
+  NotFoundError: 'Não achei nenhuma câmera.',
+  NotReadableError: 'Outro programa está usando a câmera.',
+};
 
 function formatClock(ms) {
   const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -98,11 +110,16 @@ export class FocusController {
     this.lastWindowPollAt = 0;
     this.windowPollInFlight = false;
     this.savingReport = false;
+    this.cameraAbrindo = ''; // o que está acontecendo entre o toque em Ligar e a câmera pronta
+    this.guardadaEm = 0;
+    this.temGuardada = false;
 
     this.calState = null; // { target, timer, samples }
 
     this.engine = new FocusEngine(this.config, {
       onStateChange: (snap) => {
+        telaAcesa('foco', snap.phase === 'RUNNING' || snap.phase === 'BREAK');
+        this.guardarSessao();
         this.renderSnapshot(snap);
         this.syncReactor(snap);
         this.syncCameraPowerUi();
@@ -261,6 +278,7 @@ export class FocusController {
     this.videoEl = document.getElementById('focus-video');
     this.landmarksCanvas = document.getElementById('focus-landmarks-canvas');
     this.camOffOverlay = document.getElementById('focus-cam-off-overlay');
+    this.camOffText = this.camOffOverlay?.querySelector('.focus-cam-off-text');
     this.camTurnOnBtn = document.getElementById('focus-cam-turnon-btn');
     this.pipStatus = document.getElementById('focus-pip-status');
     this.poseReadout = document.getElementById('focus-pose-readout');
@@ -364,7 +382,7 @@ export class FocusController {
 
     this.camTurnOnBtn?.addEventListener('click', () => this.turnCameraOn());
     this.camPowerBtn?.addEventListener('click', () => {
-      if (this.vision.isRunning()) this.turnCameraOff();
+      if (this.vision.isRunning() || this.cameraAbrindo) this.turnCameraOff();
       else this.turnCameraOn();
     });
 
@@ -493,6 +511,48 @@ export class FocusController {
     });
 
     window.addEventListener('resize', () => this.clampPipPosition());
+    window.addEventListener('pagehide', () => this.guardarSessao(true));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.guardarSessao(); });
+  }
+
+  // ---------- SESSÃO QUE NÃO SE PERDE ----------
+  /** Guarda a sessão aberta neste aparelho. Sem sessão, apaga a que estava guardada. */
+  guardarSessao(fechando = false) {
+    const sessao = this.engine.saveState();
+    this.guardadaEm = Date.now();
+    if (!sessao && !this.temGuardada) return; // a guardada pode ser de outra aba
+    this.temGuardada = !!sessao;
+    if (sessao) Object.assign(sessao, { fechando, modo: this.app.modos?.modo });
+    FocusStorage.saveOpen(sessao);
+    try { sessionStorage.setItem('atom_foco_aba', sessao?.sessionId || ''); } catch (e) {}
+  }
+
+  /** Outra aba aberta está cuidando desta sessão? Ela guarda de poucos em poucos segundos. */
+  sessaoDeOutraAba(sessao) {
+    let minha = '';
+    try { minha = sessionStorage.getItem('atom_foco_aba') || ''; } catch (e) {}
+    return minha !== sessao.sessionId && !sessao.fechando && Date.now() - sessao.savedAt < GUARDAR_A_CADA_MS * 3;
+  }
+
+  /** A página recarregou no meio do Foco: a sessão continua, contando o tempo que passou. */
+  async retomarSessao() {
+    const sessao = FocusStorage.loadOpen();
+    if (!sessao || this.sessaoDeOutraAba(sessao)) return;
+    this.updateConfig({ pomodoroEnabled: !!sessao.pomodoroEnabled });
+    if (!this.engine.restoreState(sessao)) return;
+    this.syncControlsFromConfig();
+    this.ligarRelogio();
+    if (sessao.modo === 'foco') this.app.modos.ir('foco');
+    this.renderSnapshot(this.engine.getSnapshot());
+    this.app.logTerminal('[FOCO]: Sua sessão continuou depois de recarregar a página.', 'sys');
+    // A câmera só volta sozinha se já estava permitida: ninguém abre a página e leva um pedido de câmera
+    const permissao = await navigator.permissions?.query({ name: 'camera' }).catch(() => null);
+    if (this.config.useWebcam && permissao?.state === 'granted' && this.app.modos.modo !== 'gestos') await this.startWebcamSensor();
+  }
+
+  ligarRelogio() {
+    this.ticker?.stop();
+    this.ticker = createBackgroundTicker(250, (dt, now) => this.tick(dt, now));
   }
 
   onDrawerVisibilityChange() {
@@ -540,6 +600,7 @@ export class FocusController {
       const rect = this.camWidget.getBoundingClientRect();
       if (this.camWidget.style.left && this.camWidget.style.top) {
         this.updateConfig({ pipPos: { left: Math.round(rect.left), top: Math.round(rect.top) } });
+        this.syncCameraPlacement();
       }
     };
     this.camWidget.addEventListener('pointerup', endDrag);
@@ -663,9 +724,12 @@ export class FocusController {
         this.hudContainer.appendChild(this.camWidget);
       }
       this.camWidget.classList.add('is-floating');
-      this.camDock?.classList.add('hidden');
       this.camWidget.classList.toggle('hidden', !shouldShow);
       if (shouldShow) this.clampPipPosition();
+      // No celular ela começa por cima do lugar onde estava: guarda esse espaço até a pessoa arrastar
+      const guardaLugar = shouldShow && !this.config.pipPos && celular();
+      this.camDock?.classList.toggle('hidden', !guardaLugar);
+      if (this.camDock) this.camDock.style.height = guardaLugar ? `${this.camWidget.offsetHeight}px` : '';
     } else if (this.camDock) {
       if (this.camWidget.parentElement !== this.camDock) {
         this.camDock.appendChild(this.camWidget);
@@ -675,6 +739,7 @@ export class FocusController {
       this.camWidget.style.top = '';
       this.camWidget.style.right = '';
       this.camWidget.style.bottom = '';
+      this.camDock.style.height = '';
       this.camDock.classList.toggle('hidden', !shouldShow);
       this.camWidget.classList.toggle('hidden', !shouldShow);
     }
@@ -822,16 +887,20 @@ export class FocusController {
   }
 
   syncCameraPowerUi() {
-    const running = this.vision.isRunning();
+    const abrindo = this.cameraAbrindo;
+    const running = this.vision.isRunning() && !abrindo;
     this.camOffOverlay?.classList.toggle('hidden', running);
+    this.camOffOverlay?.classList.toggle('is-abrindo', !!abrindo);
+    if (this.camOffText) this.camOffText.textContent = abrindo || 'Câmera desligada';
+    this.camTurnOnBtn?.classList.toggle('hidden', !!abrindo);
     this.pipStatus?.classList.toggle('hidden', !running);
     if (this.camPowerBtn) {
-      this.camPowerBtn.textContent = running ? 'Desligar' : 'Ligar';
+      this.camPowerBtn.textContent = running || abrindo ? 'Desligar' : 'Ligar';
       this.camPowerBtn.classList.toggle('active', running);
     }
     if (!running) {
       this.pipDot?.classList.remove('is-focused', 'is-alert');
-      if (this.poseReadout) this.poseReadout.textContent = 'Câmera desligada';
+      if (this.poseReadout) this.poseReadout.textContent = abrindo || 'Câmera desligada';
     }
   }
 
@@ -842,7 +911,6 @@ export class FocusController {
     if (ok && this.engine.phase === 'IDLE' && this.vision.isRunning()) {
       this.ensurePreviewTicker();
     }
-    this.syncPhraseFields();
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
     return ok;
@@ -852,24 +920,28 @@ export class FocusController {
     this.cancelCalibration();
     this.updateConfig({ useWebcam: false });
     if (this.useWebcamEl) this.useWebcamEl.checked = false;
-    this.stopPreviewTicker();
-    this.vision.stop();
-    this.lastVisionSample = null;
-    this.clearLandmarksCanvas();
+    this.soltarCamera();
     this.refreshRadarFromLastSample();
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
   }
 
-  /** O modo Gestos usa a mesma webcam: solta a câmera e pausa a sessão, sem mexer nos ajustes. */
-  emprestarCamera() {
-    if (this.engine.phase === 'RUNNING' || this.engine.phase === 'BREAK') this.engine.pause();
-    this.cancelCalibration();
+  soltarCamera() {
     this.stopPreviewTicker();
     this.vision.stop();
+    this.cameraAbrindo = '';
     this.lastVisionSample = null;
     this.clearLandmarksCanvas();
+  }
+
+  /** O modo Gestos usa a mesma webcam: solta a câmera e pausa a sessão, sem mexer nos ajustes. Devolve se pausou agora. */
+  emprestarCamera() {
+    const contando = this.engine.phase === 'RUNNING' || this.engine.phase === 'BREAK';
+    if (contando) this.engine.pause();
+    this.cancelCalibration();
+    this.soltarCamera();
     this.syncCameraPowerUi();
+    return contando;
   }
 
   /** Sessão pausada volta a enxergar quando o modo Gestos termina. */
@@ -917,6 +989,7 @@ export class FocusController {
   }
 
   syncControlsFromConfig() {
+    this.syncPhraseFields();
     const c = this.config;
     this.modeButtons.forEach((b) => b.classList.toggle('active', b.dataset.studyMode === c.studyMode));
     this.monitorButtons.forEach((b) => b.classList.toggle('active', (b.dataset.dualMonitor === '1') === !!c.dualMonitor));
@@ -1122,22 +1195,28 @@ export class FocusController {
 
   async startWebcamSensor() {
     this.showVisionError('');
+    this.cameraAbrindo = 'Ligando a câmera…';
+    this.syncCameraPowerUi();
+    let ligou = false;
     try {
-      await this.vision.start(this.videoEl);
-      if (this.pipStage && this.videoEl && this.videoEl.videoWidth && this.videoEl.videoHeight) {
-        this.pipStage.style.aspectRatio = `${this.videoEl.videoWidth} / ${this.videoEl.videoHeight}`;
-      }
-      this.syncCameraPowerUi();
-      this.syncCameraPlacement();
-      return true;
+      ligou = await this.vision.start(this.videoEl, () => {
+        this.cameraAbrindo = 'Preparando a leitura do rosto…';
+        if (this.pipStage && this.videoEl.videoWidth) {
+          this.pipStage.style.aspectRatio = `${this.videoEl.videoWidth} / ${this.videoEl.videoHeight}`;
+        }
+        this.syncCameraPowerUi();
+      });
+      if (!ligou) return false; // desligaram no meio: quem desligou já arrumou a tela
     } catch (err) {
-      const msg = (err && err.message) || 'Não foi possível acessar a webcam.';
-      this.showVisionError(`Webcam indisponível: ${msg} A sessão segue com Pomodoro e monitor de janelas.`);
-      this.app.logTerminal(`[FOCO/VISÃO]: ${msg}`, 'sys');
-      this.syncCameraPowerUi();
-      this.syncCameraPlacement();
-      return false;
+      this.vision.stop();
+      const motivo = PROBLEMAS_DA_CAMERA[err?.name] || 'Não consegui ligar a câmera.';
+      this.showVisionError(`${motivo} ${this.app.isWeb ? 'O Foco funciona sem ela, só com o tempo.' : 'O Foco funciona sem ela, com o tempo e a janela que está na frente.'}`);
+      this.app.logTerminal(`[FOCO]: ${motivo} ${err?.message || ''}`, 'sys');
     }
+    this.cameraAbrindo = '';
+    this.syncCameraPowerUi();
+    this.syncCameraPlacement();
+    return ligou;
   }
 
   ensurePreviewTicker() {
@@ -1156,7 +1235,7 @@ export class FocusController {
         if (this.calState.samples.length > 8) this.calState.samples.shift();
       }
 
-      const ev = evaluateVisionSample(sample, this.config, this.previewTracker, dt);
+      const ev = evaluateVisionSample(sample, this.config, this.previewTracker, Math.min(dt, GAP_MS));
       const statusKey = ev.status === 'issue' ? 'issue' : (ev.inNotebookZone ? 'notebook' : 'focused');
 
       this.updateAttentionRadar(ev.yaw, ev.pitch, statusKey, sample.facePresent);
@@ -1346,6 +1425,7 @@ export class FocusController {
     this.saveReportBtn?.classList.add('hidden');
 
     this.engine.start(this.config);
+    this.ligarRelogio(); // o tempo corre desde o toque, mesmo com a câmera ainda abrindo
 
     if (this.config.useWebcam) {
       if (!this.vision.isRunning()) {
@@ -1358,13 +1438,12 @@ export class FocusController {
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
 
-    if (this.ticker) this.ticker.stop();
-    this.ticker = createBackgroundTicker(250, (dt, now) => this.tick(dt, now));
     this.app.logTerminal('[FOCO]: Sessão iniciada.', 'sys');
   }
 
   togglePause() {
     if (this.engine.phase === 'PAUSED') {
+      this.ticker?.reset(); // o tempo pausado não entra na conta
       this.engine.resume();
     } else if (this.engine.phase === 'RUNNING' || this.engine.phase === 'BREAK') {
       this.engine.pause();
@@ -1387,18 +1466,15 @@ export class FocusController {
     this.silencePomodoroAlarm();
     this.cancelCalibration();
     this.stopPreviewTicker();
-    if (this.ticker) {
-      this.ticker.stop();
-      this.ticker = null;
-    }
-    this.vision.stop();
-    this.lastVisionSample = null;
-    this.clearLandmarksCanvas();
+    this.ticker?.stop();
+    this.ticker = null;
+    this.soltarCamera();
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
   }
 
   tick(dt, now) {
+    if (now - this.guardadaEm >= GUARDAR_A_CADA_MS) this.guardarSessao();
     // Câmera e janela ativa também na pausa/pausado: o texto de contexto
     // continua exato, mesmo sem contar distração fora do estudo.
     if (this.config.useWebcam && this.vision.isRunning()) {
@@ -1419,13 +1495,14 @@ export class FocusController {
     const snap = this.engine.step(dt, {
       visionSample: this.lastVisionSample,
       windowInfo: this.lastWindowInfo,
+      unseen: document.hidden && TOQUE.matches,
       now,
     });
 
     if (this.config.useWebcam && this.vision.isRunning() && this.lastVisionSample) {
       const v = this.engine.phase === 'RUNNING' && snap.lastVision
         ? snap.lastVision
-        : evaluateVisionSample(this.lastVisionSample, this.config, this.previewTracker, dt);
+        : evaluateVisionSample(this.lastVisionSample, this.config, this.previewTracker, Math.min(dt, GAP_MS));
       const statusKey = v.status === 'issue'
         ? 'issue'
         : (v.inNotebookZone ? 'notebook' : 'focused');

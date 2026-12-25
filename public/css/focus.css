@@ -330,9 +330,10 @@
 .focus-cam-widget.hidden {
   display: none;
 }
+/* Destacada, ela começa no mesmo lugar em que estava fixa: não cobre o relógio nem o Enviar. Depois é só arrastar */
 .focus-cam-widget.is-floating {
   position: fixed;
-  right: 24px;
+  left: 24px;
   bottom: 24px;
   margin-bottom: 0;
   z-index: 165;
@@ -464,6 +465,9 @@
 .focus-cam-off-overlay.hidden {
   display: none;
 }
+/* Câmera ligada e leitor de rosto baixando: a imagem já aparece atrás do texto */
+.focus-cam-off-overlay.is-abrindo { background: rgba(9, 11, 16, 0.6); }
+.focus-cam-off-overlay.is-abrindo .focus-cam-off-text { color: #ffffff; text-align: center; }
 .focus-cam-off-ic {
   width: 24px;
   height: 24px;
@@ -1113,29 +1117,6 @@
   .focus-cal-grid {
     grid-template-columns: 1fr;
   }
-  .focus-cam-widget.is-floating {
-    right: 12px;
-    bottom: 12px;
-    max-width: calc(100vw - 24px);
-  }
-  /* Webcam horizontal no mobile, igual no PC (não retângulo em pé) */
-  .focus-cam-widget {
-    width: 100%;
-  }
-  .focus-pip-stage {
-    aspect-ratio: 16 / 9;
-    max-height: 42dvh;
-  }
-  .focus-video {
-    object-fit: contain;
-  }
-  .focus-cam-head {
-    flex-wrap: nowrap;
-    padding: 5px 7px;
-  }
-  .focus-pip-actions {
-    flex-wrap: nowrap;
-  }
   .focus-pose-readout {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1162,46 +1143,23 @@
 }
 
 
-/* ===== Celular: abas embaixo (Atom / Chat / Foco / Mais) ===== */
+/* Celular: a câmera destacada é pequena, começa no alto (longe do relógio e do Enviar) e arrasta de qualquer lugar */
 @media (max-width: 900px), (max-height: 500px) {
-
-  /* Webcam sempre na largura da tela, horizontal 16:9 */
-  .focus-cam-widget, .focus-cam-widget.is-floating {
-    width: 100% !important; max-width: 100% !important; box-sizing: border-box;
-  }
-  .focus-pip-stage { width: 100%; aspect-ratio: 16 / 9; max-height: none; }
-  .focus-video { width: 100%; height: 100%; object-fit: contain; }
-  .focus-pip-actions { flex-wrap: wrap; }
-
-}
-
-/* Celular: webcam flutuante é mini de verdade (não pega a interface inteira)
-   e a aba Atom preenche a tela sem buraco no meio. */
-@media (max-width: 900px), (max-height: 500px) {
+  .focus-pip-stage { aspect-ratio: 16 / 9; }
+  .focus-video { object-fit: contain; }
   .focus-cam-widget.is-floating {
-    position: fixed;
-    width: min(62vw, 260px) !important;
-    max-width: min(62vw, 260px) !important;
-    max-height: 46dvh;
-    right: 12px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
-    z-index: 170;
+    left: auto; right: 12px; bottom: auto; z-index: 170; touch-action: none; cursor: grab;
+    top: calc(96px + env(safe-area-inset-top)); /* embaixo do topo da conversa */
   }
-  .focus-cam-widget.is-floating .focus-pip-stage { aspect-ratio: 16 / 9; }
-}
-
-
-/* Celular: botões da câmera sempre visíveis e tocáveis; arrastar de qualquer lugar */
-@media (max-width: 900px), (max-height: 500px) {
-  .focus-cam-widget.is-floating { touch-action: none; cursor: grab; }
+  body[data-modo-atom="foco"] .focus-cam-widget.is-floating { top: calc(62px + env(safe-area-inset-top)); }
   .focus-cam-widget.is-floating:active { cursor: grabbing; }
-  .focus-cam-head { flex-wrap: wrap; row-gap: 4px; }
-  .focus-pip-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-  .focus-pip-btn { min-height: 34px; padding: 6px 9px; font-size: 11.5px; }
-  .focus-cam-widget.is-floating.size-sm { width: min(46vw, 190px) !important; max-width: min(46vw, 190px) !important; }
-  .focus-cam-widget.is-floating.size-md { width: min(62vw, 260px) !important; max-width: min(62vw, 260px) !important; }
-  .focus-cam-widget.is-floating.size-lg { width: min(80vw, 340px) !important; max-width: min(80vw, 340px) !important; }
-  .focus-cam-widget.is-floating.size-xl { width: min(92vw, 420px) !important; max-width: min(92vw, 420px) !important; }
+  .focus-cam-widget.is-floating.size-sm { width: min(46vw, 190px); }
+  .focus-cam-widget.is-floating.size-md { width: min(62vw, 260px); }
+  .focus-cam-widget.is-floating.size-lg { width: min(80vw, 340px); }
+  .focus-cam-widget.is-floating.size-xl { width: min(92vw, 420px); }
+  /* Todos os botões numa linha: o nome da janela e a letra do tamanho saem */
+  .focus-cam-widget.is-floating :is(.focus-pip-title, .focus-pip-size-tag) { display: none; }
+  .focus-cam-widget.is-floating .focus-pip-btn { padding: 6px !important; }
 }
 
 /* Celular: tamanhos de botão pensados pro dedo (alvo mínimo ~44px) */
@@ -1210,6 +1168,4 @@
   .focus-check-row { min-height: 48px; }
   .focus-check-row input[type="checkbox"] { width: 24px; height: 24px; }
   .hud-input, select.hud-input { min-height: 46px; font-size: 14px; }
-  /* Câmera: compactos, mas ainda tocáveis (não são os principais) */
-  .focus-pip-btn { min-height: 40px; padding: 8px 11px; font-size: 12px; }
 }
