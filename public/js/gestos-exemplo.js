@@ -5,9 +5,11 @@ export const NOTAS_DE_EXEMPLO = {
 | | |
 |---|---|
 | ![indicador esticado e os outros dedos dobrados](/img/gestos/apontar.svg) | **Apontar.** Estique só o indicador. O círculo segue a ponta do dedo. |
-| ![ponta do polegar encostada na ponta do indicador](/img/gestos/juntar.svg) | **Escolher.** Encoste o polegar no indicador para abrir o que você apontou. |
-| ![polegar e indicador encostados, com a mão subindo ou descendo](/img/gestos/arrastar.svg) | **Rolar.** Com a nota aberta, junte os dedos e mova a mão para cima ou para baixo. |
+| ![indicador parado enquanto um círculo vermelho enche em 1 segundo](/img/gestos/segurar.svg) | **Abrir e voltar.** Deixe o dedo 1 segundo em cima do nome ou do botão, até o círculo encher. |
+| ![polegar e indicador encostados, com a mão subindo ou descendo](/img/gestos/arrastar.svg) | **Rolar.** Encoste o polegar no indicador e mova a mão para cima ou para baixo. Vale na lista e na nota. |
 | ![mão aberta com os cinco dedos esticados](/img/gestos/abrir.svg) | **Pausar.** Durante a leitura, abra a mão. Feche e abra de novo para continuar. |
+
+Para descansar sem abrir nada, relaxe ou abra a mão. Se a câmera não acha sua mão, ou se ela treme, toque em **Ajustes**, embaixo.
 
 ## Por voz
 - “Marte” abre a nota com esse nome, quando a lista está na tela.

@@ -835,6 +835,18 @@
           <div id="gestos-resposta" class="gestos-resposta" role="status"><small></small><p></p>
             <div class="gestos-sim-nao"><button type="button" id="gestos-sim-btn" class="modo-btn is-main">Sim</button><button type="button" id="gestos-nao-btn" class="modo-btn">Não</button></div>
           </div>
+          <div id="gestos-ajustes" class="gestos-ajustes" role="dialog" aria-label="Ajustes do Gestos" hidden>
+            <h3>Sensibilidade para achar a mão</h3>
+            <p>Aumente se a câmera não acha sua mão, como em lugar escuro. Diminua se ela vê mão onde não tem.</p>
+            <div class="gestos-niveis"><button type="button" class="modo-btn" data-sensibilidade="1">1</button><button type="button" class="modo-btn" data-sensibilidade="2">2</button><button type="button" class="modo-btn" data-sensibilidade="3">3</button><button type="button" class="modo-btn" data-sensibilidade="4">4</button><button type="button" class="modo-btn" data-sensibilidade="5">5</button></div>
+            <div class="gestos-pontas"><span>Só mão bem visível</span><span>Lugar escuro</span></div>
+            <p id="gestos-ajustes-medida" class="gestos-medida">Mostre a mão para medir</p>
+            <h3>Firmeza da mão</h3>
+            <p>Aumente se a mão treme na tela. Diminua se ela demora a acompanhar você.</p>
+            <div class="gestos-niveis"><button type="button" class="modo-btn" data-firmeza="1">1</button><button type="button" class="modo-btn" data-firmeza="2">2</button><button type="button" class="modo-btn" data-firmeza="3">3</button><button type="button" class="modo-btn" data-firmeza="4">4</button><button type="button" class="modo-btn" data-firmeza="5">5</button></div>
+            <div class="gestos-pontas gestos-pontas-fim"><span>Mais rápida</span><span>Mais firme</span></div>
+            <div class="gestos-ajustes-fim"><button type="button" class="modo-btn" id="gestos-ajustes-padrao">Voltar ao padrão</button><button type="button" class="modo-btn is-main" id="gestos-ajustes-ok">Pronto</button></div>
+          </div>
           <span class="gestos-chip" id="gestos-chip" role="status"></span>
         </div>
         <div class="gestos-barra">
@@ -842,6 +854,7 @@
           <div class="gestos-dica" role="status"><strong id="gestos-dica"></strong><span id="gestos-dica-voz"></span></div>
           <div class="gestos-botoes">
             <button type="button" id="gestos-voz-btn" class="modo-btn" aria-pressed="false">Voz</button>
+            <button type="button" id="gestos-ajustes-btn" class="modo-btn" aria-expanded="false">Ajustes</button>
             <button type="button" id="gestos-sair-btn" class="modo-btn">Sair</button>
           </div>
         </div>

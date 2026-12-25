@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, ganhoParaLer, botaoPerto
+  nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
+  simOuNao, contarItens, luzDaCamera, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -21,20 +21,6 @@ test('MOC, modelos e regras de IA não entram na roda', () => {
   assert.deepEqual(itens.map((i) => i.nome), ['Redes', 'Mocha']);
 });
 
-test('toda nota aparece em alguma página da roda', () => {
-  const itens = Array.from({ length: 20 }, (_, i) => ({ tipo: 'nota', nome: `n${i}` }));
-  const vistos = new Set();
-  for (let p = 0; p < 3; p++) {
-    const pag = paginaDaRoda(itens, p, 8);
-    assert.ok(pag.length <= 8);
-    assert.equal(pag.at(-1).tipo, 'mais');
-    pag.slice(0, -1).forEach((i) => vistos.add(i.nome));
-  }
-  assert.equal(vistos.size, 20);
-  assert.deepEqual(paginaDaRoda(itens, 3, 8), paginaDaRoda(itens, 0, 8));
-  assert.equal(paginaDaRoda(itens.slice(0, 8), 0, 8).length, 8);
-});
-
 test('escolha não fica pulando entre dois itens', () => {
   const c = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
   assert.equal(itemMaisPerto(c, { x: 54, y: 0 }, 0, 100), 0);
@@ -48,11 +34,12 @@ test('posição da mão é espelhada e segue o corte da imagem', () => {
   assert.deepEqual(naTela({ x: 0, y: 0 }, v, v), { x: 1280, y: 0 });
 });
 
-function mao({ pinca = 1, aberta = false }) {
+function mao({ pinca = 1, aberta = false, fechada = false }) {
   const p = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8 }));
   [[5, 0.56], [9, 0.52], [13, 0.48], [17, 0.44]].forEach(([b, x]) => {
     p[b] = { x, y: 0.6 }; p[b + 1] = { x, y: 0.5 }; p[b + 2] = { x, y: 0.45 }; p[b + 3] = { x, y: aberta ? 0.38 : 0.62 };
   });
+  if (!fechada) p[8] = { x: 0.56, y: 0.38 };
   p[4] = { x: p[8].x + pinca * 0.2, y: p[8].y };
   return p;
 }
@@ -61,24 +48,6 @@ test('reconhece mão aberta e dedos juntos', () => {
   assert.equal(lerMao(mao({ aberta: true })).aberta, true);
   assert.equal(lerMao(mao({})).aberta, false);
   assert.ok(lerMao(mao({ pinca: 0.1 })).pinca < 0.28);
-});
-
-test('gesto vale uma vez, exige segurar e ignora mão que já chega fechada', () => {
-  const g = new GestoFirme();
-  const t = { pinca: 90, palma: 600 };
-  const solta = lerMao(mao({}));
-  const junta = lerMao(mao({ pinca: 0.1 }));
-  const palma = lerMao(mao({ aberta: true }));
-  const roda = (m, de, ate) => { let n = 0; for (let k = de; k <= ate; k += 50) if (g.passo(m, k, t).disparou) n++; return n; };
-  assert.equal(roda(junta, 0, 1000), 0);
-  assert.equal(roda(solta, 1050, 1100), 0);
-  assert.equal(roda(junta, 1150, 3000), 1);
-  assert.equal(roda(solta, 3050, 3100), 0);
-  assert.equal(roda(palma, 3150, 3600), 0);
-  assert.equal(roda(palma, 3650, 5000), 1);
-  assert.equal(g.passo(null, 6000, t).ponto, null);
-  assert.equal(roda(solta, 6050, 6100), 0);
-  assert.equal(roda(junta, 6150, 6400), 1, 'mão que chega solta já pode juntar');
 });
 
 test('só atende quem chama pelo nome', () => {
@@ -159,21 +128,88 @@ test('botão apontado aceita um pouco fora da borda', () => {
   assert.equal(botaoPerto(caixas, { x: 900, y: 900 }, Infinity), 1);
 });
 
-test('fechar os dedos não troca o que estava apontado', () => {
-  const g = new GestoFirme();
-  const t = { pinca: 90, palma: 600 };
-  const passo = (y, pinca, k) => g.passo({ x: 0.5, y, pinca, aberta: false }, k, t);
-  for (let k = 0; k <= 300; k += 50) passo(0.2, 1, k);
-  [[0.24, 0.8], [0.29, 0.6], [0.34, 0.4], [0.38, 0.2]].forEach(([y, p], i) => passo(y, p, 350 + i * 50));
-  const r = passo(0.38, 0.15, 600);
-  assert.equal(r.disparou, 'pinca');
-  assert.ok(Math.abs(r.mira.y - 0.2) < 0.02, `mira em ${r.mira.y}`);
-  assert.ok(r.ponto.y > 0.33, 'o círculo continua seguindo o dedo');
-  assert.ok(passo(0.6, 1, 700).mira.y > 0.4, 'soltou: a mira volta para o dedo');
-});
-
 test('só clareia o quadro quando falta luz', () => {
   assert.equal(ganhoParaLer(150), 1);
   assert.equal(ganhoParaLer(55), 2);
   assert.equal(ganhoParaLer(0), 6);
+  assert.ok(ganhoParaLer(55, SENSIBILIDADES[5].brilho) > ganhoParaLer(55));
+});
+
+test('mão parada para de tremer e mão andando não fica para trás', () => {
+  const treme = (nivel) => {
+    const f = new MaoFirme(FIRMEZAS[nivel]);
+    let pior = 0;
+    for (let k = 0; k < 60; k++) {
+      const x = f.passo([{ x: 0.5 + (k % 2 ? 0.01 : -0.01), y: 0.5 }], k * 50)[0].x;
+      if (k > 20) pior = Math.max(pior, Math.abs(x - 0.5));
+    }
+    return pior;
+  };
+  assert.ok(treme(3) < 0.006, `tremor ${treme(3)}`);
+  assert.ok(treme(5) < treme(3) && treme(3) < treme(1));
+  const f = new MaoFirme(FIRMEZAS[3]);
+  let r;
+  for (let k = 0; k <= 10; k++) r = f.passo([{ x: 0.2 + k * 0.05, y: 0.5 }], k * 50)[0].x;
+  assert.ok(0.7 - r < 0.05, `atraso ${0.7 - r}`);
+  assert.equal(f.passo(null, 600), null);
+});
+
+test('só o indicador esticado conta como apontar', () => {
+  assert.equal(lerMao(mao({})).aponta, true);
+  assert.equal(lerMao(mao({ fechada: true })).aponta, false);
+  assert.equal(lerMao(mao({ aberta: true })).aponta, false);
+});
+
+test('mão aberta pausa uma vez; soltar a pinça não pausa', () => {
+  const g = new GestoFirme();
+  const [aponta, pinca, palma] = [{}, { pinca: 0.1 }, { aberta: true }].map((m) => lerMao(mao(m)));
+  const pausas = (m, de, ate) => { let n = 0; for (let k = de; k <= ate; k += 50) if (g.passo(m, k, 600).pausou) n++; return n; };
+  assert.equal(pausas(palma, 0, 1000), 0, 'já chegou aberta');
+  pausas(aponta, 1050, 1500);
+  assert.equal(pausas(palma, 1550, 3000), 1);
+  pausas(aponta, 3050, 3500);
+  assert.equal(g.passo(pinca, 3550, 600).gesto, null, 'encostada rápida não é pinça');
+  pausas(pinca, 3600, 3900);
+  assert.equal(g.gesto, 'pinca');
+  assert.equal(pausas(palma, 3950, 5500), 0);
+});
+
+/** Passa o tempo de `de` a `ate` com o mesmo gesto e devolve quantos cliques saíram. */
+function segura(c, de, ate, alvo, { gesto = 'aponta', x = 0.5 } = {}) {
+  let n = 0;
+  for (let k = de; k <= ate; k += 50) { c.ver(gesto, { x, y: 0.5 }, k); if (c.contar(alvo).clicou) n++; }
+  return n;
+}
+
+test('clica com um segundo no mesmo alvo e só de novo depois de tirar o dedo dali', () => {
+  const c = new Contagem();
+  assert.equal(segura(c, 0, 950, 'a'), 0);
+  assert.equal(segura(c, 1000, 1050, 'a'), 1);
+  assert.equal(segura(c, 1100, 5000, 'b'), 0, 'a tela mudou debaixo do dedo parado');
+  assert.equal(segura(c, 5050, 6200, 'b', { x: 0.7 }), 1);
+});
+
+test('trocar de alvo, sair ou relaxar a mão zera a contagem', () => {
+  const c = new Contagem();
+  segura(c, 0, 800, 'a');
+  assert.equal(segura(c, 850, 1700, 'b'), 0);
+  assert.equal(segura(c, 1750, 1800, null), 0);
+  assert.equal(segura(c, 1850, 2700, 'b'), 0);
+  assert.equal(segura(c, 2750, 6000, 'b', { gesto: 'palma' }), 0);
+  assert.equal(segura(c, 6050, 6900, 'b'), 0);
+});
+
+test('piscada curta da câmera não zera a contagem', () => {
+  const c = new Contagem();
+  segura(c, 0, 500, 'a');
+  segura(c, 550, 700, 'a', { gesto: null });
+  assert.equal(segura(c, 750, 1000, 'a'), 1);
+});
+
+test('pinça não clica e a contagem só volta meio segundo depois de soltar', () => {
+  const c = new Contagem();
+  segura(c, 0, 900, 'a');
+  assert.equal(segura(c, 950, 4000, 'a', { gesto: 'pinca' }), 0);
+  assert.equal(segura(c, 4050, 5400, 'a'), 0);
+  assert.equal(segura(c, 5450, 5600, 'a'), 1);
 });

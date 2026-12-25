@@ -5,8 +5,8 @@
  */
 import { carregarMediaPipe } from './focus-vision.js';
 import {
-  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, ganhoParaLer, botaoPerto
+  nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
+  simOuNao, contarItens, luzDaCamera, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from './gestos-logica.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
@@ -16,10 +16,8 @@ const OSSOS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
 const INTERVALO_MS = 30;
 const LARGURA_LIDA = 960; // o suficiente para achar a mão, e mais leve que a câmera inteira
-const TEMPOS_RODA = { pinca: 90, palma: Infinity };
-const TEMPOS_LEITURA = { pinca: 90, palma: 600 };
-// Webcam simples à noite: medido com fotos escuras e com ruído, 0.3 acha mais mãos que o padrão (0.5)
-const CONFIANCA = 0.3;
+const MAO_ABERTA_MS = 600;
+const FOLGA_DO_NOME = 60; // px para os lados do nome em que apontar ainda vale
 const ESCURO = 40; // brilho médio (0 a 255) em que vale pedir mais luz
 const FORCA_DO_ARRASTO = 1.8; // a nota anda mais que a mão, para o braço cansar menos
 const SOSSEGO_DEPOIS_DE_ARRASTAR = 6000; // rolou por conta própria: a leitura não puxa a página de volta
@@ -48,7 +46,12 @@ export class GestosController {
     this.resposta = el('gestos-resposta');
     this.lerBtn = el('gestos-ler-btn');
     this.vozBtn = el('gestos-voz-btn');
+    this.sensibilidade = this.guardado('atom_gestos_sensibilidade') in SENSIBILIDADES ? Number(this.guardado('atom_gestos_sensibilidade')) : 3;
+    this.firmeza = this.guardado('atom_gestos_firmeza') in FIRMEZAS ? Number(this.guardado('atom_gestos_firmeza')) : 3;
+    this.maoFirme = new MaoFirme(FIRMEZAS[this.firmeza]);
     this.gesto = new GestoFirme();
+    this.contagem = new Contagem();
+    this.ajustes = el('gestos-ajustes');
     this.vozLigada = this.lembrar('atom_gestos_voz') ?? !IPHONE;
     this.leitura = null;
     this.visita = 0;
@@ -70,6 +73,7 @@ export class GestosController {
       if (this.vozLigada) this.ouvir(); else this.pararDeOuvir();
       this.dicas();
     });
+    this.prepararAjustes();
     new ResizeObserver(() => { if (this.tela === 'roda') this.posicionar(); }).observe(this.palco);
     // Conectou o vault pela gaveta: a roda aparece quando ela fecha
     new MutationObserver(() => {
@@ -77,8 +81,55 @@ export class GestosController {
     }).observe(app.vaultDrawer, { attributes: true, attributeFilter: ['class'] });
   }
 
-  lembrar(chave) {
-    try { const v = localStorage.getItem(chave); return v === null ? null : v === '1'; } catch (e) { return null; }
+  guardado(chave) { try { return localStorage.getItem(chave); } catch (e) { return null; } }
+
+  lembrar(chave) { const v = this.guardado(chave); return v === null ? null : v === '1'; }
+
+  // ---------- AJUSTES ----------
+  prepararAjustes() {
+    el('gestos-ajustes-btn').addEventListener('click', () => this.abrirAjustes(this.ajustes.hidden));
+    el('gestos-ajustes-ok').addEventListener('click', () => this.abrirAjustes(false));
+    el('gestos-ajustes-padrao').addEventListener('click', () => this.ajustar({ sensibilidade: 3, firmeza: 3 }));
+    this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) =>
+      b.addEventListener('click', () => this.ajustar({ sensibilidade: Number(b.dataset.sensibilidade) })));
+    this.ajustes.querySelectorAll('[data-firmeza]').forEach((b) =>
+      b.addEventListener('click', () => this.ajustar({ firmeza: Number(b.dataset.firmeza) })));
+    this.ajustar({});
+  }
+
+  abrirAjustes(abrir) {
+    this.ajustes.hidden = !abrir;
+    this.palco.classList.toggle('com-ajustes', abrir);
+    el('gestos-ajustes-btn').setAttribute('aria-expanded', String(abrir));
+    if (abrir) { this.pausar(); this.ajustes.scrollTop = 0; }
+    this.dicas();
+  }
+
+  ajustar({ sensibilidade = this.sensibilidade, firmeza = this.firmeza }) {
+    if (sensibilidade !== this.sensibilidade) this.achou = null; // a medida recomeça no nível novo
+    Object.assign(this, { sensibilidade, firmeza });
+    this.maoFirme.corte = FIRMEZAS[firmeza];
+    try {
+      localStorage.setItem('atom_gestos_sensibilidade', sensibilidade);
+      localStorage.setItem('atom_gestos_firmeza', firmeza);
+    } catch (e) {}
+    this.detector?.setOptions(this.confianca()).catch((e) => console.warn('[GESTOS]', e));
+    this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.sensibilidade) === sensibilidade)));
+    this.ajustes.querySelectorAll('[data-firmeza]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.firmeza) === firmeza)));
+    this.dicas();
+  }
+
+  confianca() {
+    const { achar, confirmar } = SENSIBILIDADES[this.sensibilidade];
+    return { minHandDetectionConfidence: achar, minHandPresenceConfidence: confirmar, minTrackingConfidence: achar };
+  }
+
+  /** Mostra, enquanto a pessoa ajusta, em quanto do tempo a mão está sendo encontrada. */
+  medirAcerto(achou, agora) {
+    this.achou = this.achou == null ? Number(achou) : this.achou + (achou - this.achou) * 0.06;
+    if (agora - (this.acertoEm || 0) < 400) return;
+    this.acertoEm = agora;
+    el('gestos-ajustes-medida').textContent = `Agora: mão encontrada em ${Math.round(this.achou * 100)}% do tempo`;
   }
 
   // ---------- ENTRAR E SAIR ----------
@@ -86,6 +137,7 @@ export class GestosController {
     const { app } = this;
     this.visita++;
     this.gesto.zerar();
+    this.contagem.zerar();
     if (app.liveOn) app.toggleLive();
     app.conversaPaused = true;
     if (app.audio.isListening) { app.audio.discardNext = true; app.audio.stopListening(); }
@@ -104,6 +156,7 @@ export class GestosController {
 
   sair() {
     this.visita++;
+    this.abrirAjustes(false);
     this.fecharResposta();
     this.pararLeitura();
     this.pararDeOuvir();
@@ -138,13 +191,18 @@ export class GestosController {
   }
 
   dicas() {
+    if (!this.ajustes.hidden) {
+      el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
+      el('gestos-dica-voz').textContent = 'Toque nos botões ou aponte por 1 segundo.';
+      return;
+    }
     if (this.pergunta?.item) {
       el('gestos-dica').textContent = 'Fale “sim” ou “não”.';
-      el('gestos-dica-voz').textContent = this.webcam === 'erro' ? '' : 'Ou aponte para a resposta e junte os dedos.';
+      el('gestos-dica-voz').textContent = this.webcam === 'erro' ? '' : 'Ou aponte para a resposta por 1 segundo.';
       return;
     }
     if (this.pergunta && this.tela === 'roda') {
-      el('gestos-dica').textContent = 'Junte os dedos para fechar.';
+      el('gestos-dica').textContent = this.webcam === 'erro' ? 'Resposta do Atom.' : 'Aponte para a resposta por 1 segundo para fechar.';
       el('gestos-dica-voz').textContent = 'Ou fale: “Atom, voltar”';
       return;
     }
@@ -152,8 +210,8 @@ export class GestosController {
     const semMao = this.webcam === 'erro';
     const pausada = !!this.leitura?.pausada;
     const comecou = !!this.leitura?.comecou;
-    const dica = this.tela === 'aviso' && this.aviso.querySelector('button') && !semMao ? 'Aponte para o botão e junte os dedos.'
-      : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : 'Junte os dedos para abrir.')
+    const dica = this.tela === 'aviso' && this.aviso.querySelector('button') && !semMao ? 'Aponte para o botão por 1 segundo.'
+      : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : this.lista?.classList.contains('tem-abaixo') ? 'Aponte por 1 segundo para abrir. Junte os dedos e puxe para rolar.' : 'Aponte para o nome por 1 segundo.')
       : lendo ? (semMao ? (pausada ? 'Nota aberta.' : 'Lendo para você.') : pausada ? 'Junte os dedos e arraste para rolar.' : 'Mão aberta pausa.')
       : '';
     const exemplo = this.nivel?.itens[0]?.nome;
@@ -196,35 +254,20 @@ export class GestosController {
     }
   }
 
-  mostrarPasta(pasta, pagina = 0) {
+  mostrarPasta(pasta, rolagem = 0) {
     this.fecharResposta();
     this.nivel = nivelDoVault(this.notas, pasta);
-    this.pagina = pagina;
     this.montarRoda();
     this.roda.classList.remove('com-escolha');
     this.mudarTela('roda');
     this.posicionar();
-  }
-
-  /** Quantos nomes cabem com folga para a mão; "Voltar" ocupa um deles. */
-  cabem() {
-    const linhas = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
-    return linhas - (pastaDeCima(this.notas, this.nivel.pasta) !== null ? 1 : 0);
+    this.lista.scrollTop = this.rolagem = rolagem;
   }
 
   /** Nomes um embaixo do outro: o que o dedo aponta cresce, os outros ficam apagados. */
   montarRoda() {
-    this.itens = paginaDaRoda(this.nivel.itens, this.pagina, this.cabem());
     this.escolhido = -1;
-    const linhas = this.itens.map((item) => {
-      const conta = item.tipo === 'pasta' ? contarItens(nivelDoVault(this.notas, item.caminho).itens)
-        : item.tipo === 'mais' ? 'ver as outras' : 'nota';
-      return { icone: item.tipo === 'nota' ? 'nota' : item.tipo, nome: item.nome, conta, tipo: item.tipo, acao: () => this.abrir(item) };
-    });
-    if (pastaDeCima(this.notas, this.nivel.pasta) !== null) {
-      linhas.push({ icone: 'voltar', nome: 'Voltar', conta: 'pasta de cima', tipo: 'volta', acao: () => this.voltar() });
-    }
-    this.alvos = linhas.map(({ icone, nome, conta, tipo, acao }) => {
+    const botao = ({ icone, nome, conta, tipo, acao }) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `gestos-item is-${tipo}`;
@@ -233,35 +276,61 @@ export class GestosController {
       b.querySelector('small').textContent = conta;
       b.addEventListener('click', acao);
       return b;
-    });
+    };
+    this.alvos = this.nivel.itens.map((item) => botao({
+      icone: item.tipo, nome: item.nome, tipo: item.tipo, acao: () => this.abrir(item),
+      conta: item.tipo === 'pasta' ? contarItens(nivelDoVault(this.notas, item.caminho).itens) : 'nota'
+    }));
     const topo = document.createElement('div');
     topo.className = 'gestos-topo';
     topo.append(document.createElement('strong'), document.createElement('span'));
     topo.children[0].textContent = this.nivel.pasta.split('/').pop() || 'Minhas notas';
     topo.children[1].textContent = contarItens(this.nivel.itens);
-    this.roda.replaceChildren(topo, ...this.alvos);
+    this.lista = document.createElement('div');
+    this.lista.className = 'gestos-lista';
+    this.lista.append(...this.alvos);
+    this.lista.addEventListener('scroll', () => { if (this.tela === 'roda') this.rolagem = this.lista.scrollTop; this.bordas(); });
+    this.roda.replaceChildren(topo, this.lista);
+    // "Voltar" fica fora da lista: continua no lugar enquanto ela rola
+    this.voltaBtn = null;
+    if (pastaDeCima(this.notas, this.nivel.pasta) !== null) {
+      this.voltaBtn = botao({ icone: 'voltar', nome: 'Voltar', conta: 'pasta de cima', tipo: 'volta', acao: () => this.voltar() });
+      this.alvos.push(this.voltaBtn);
+      this.roda.append(this.voltaBtn);
+    }
   }
 
   posicionar() {
     if (!this.alvos) return;
-    const h = this.palco.clientHeight;
-    if (paginaDaRoda(this.nivel.itens, this.pagina, this.cabem()).length !== this.itens.length) this.montarRoda();
     // Para antes do fim da tela: apontar para o último nome não pode tirar a mão da câmera
     const topo = 64;
-    const altura = Math.min(124, (h * 0.86 - topo) / this.alvos.length);
-    const inicio = topo + Math.max(0, (h * 0.86 - topo - altura * this.alvos.length) / 2);
+    const espaco = this.palco.clientHeight * 0.86 - topo;
+    const cabem = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
+    const volta = this.voltaBtn ? 1 : 0;
+    const total = this.nivel.itens.length;
+    const altura = Math.min(124, espaco / Math.min(cabem, total + volta));
+    const linhas = Math.min(total, cabem - volta);
+    const inicio = topo + Math.max(0, (espaco - altura * (linhas + volta)) / 2);
     this.roda.style.setProperty('--linha', `${altura}px`);
-    this.centros = this.alvos.map((b, i) => {
-      b.style.top = `${inicio + altura * i}px`;
-      return { x: 0, y: inicio + altura * (i + 0.5) };
-    });
-    this.alcance = altura * 0.9;
+    this.lista.style.top = `${inicio}px`;
+    this.lista.style.height = `${altura * linhas}px`;
+    if (this.voltaBtn) this.voltaBtn.style.top = `${inicio + altura * linhas}px`;
+    this.medidas = { inicio, altura, linhas };
+    this.bordas();
+    this.dicas();
   }
 
-  /** Só a altura da mão importa: cada nome vale a largura inteira. */
+  /** Apaga aos poucos a borda da lista em que ainda há nomes escondidos. */
+  bordas() {
+    const { scrollTop, clientHeight, scrollHeight } = this.lista;
+    this.lista.classList.toggle('tem-acima', scrollTop > 4);
+    this.lista.classList.toggle('tem-abaixo', scrollTop + clientHeight < scrollHeight - 4);
+  }
+
+  /** Marca o nome debaixo do dedo. Fora do nome, para os lados, não marca nada. */
   apontar(ponto) {
     const antes = this.escolhido;
-    this.escolhido = ponto ? itemMaisPerto(this.centros, { x: 0, y: ponto.y }, antes, this.alcance) : -1;
+    this.escolhido = ponto ? this.nomeEm(ponto) : -1;
     if (antes === this.escolhido) return;
     this.alvos.forEach((b, i) => {
       b.classList.toggle('is-escolhido', i === this.escolhido);
@@ -270,9 +339,23 @@ export class GestosController {
     this.roda.classList.toggle('com-escolha', this.escolhido >= 0);
   }
 
+  nomeEm({ x, y }) {
+    const { inicio, altura, linhas } = this.medidas;
+    const fim = inicio + altura * linhas;
+    const centros = this.alvos.map((b, i) => {
+      if (b === this.voltaBtn) return { x: 0, y: fim + altura / 2 };
+      const centro = inicio + altura * (i + 0.5) - this.lista.scrollTop;
+      return { x: 0, y: centro > inicio && centro < fim ? centro : Infinity }; // escondido pela rolagem
+    });
+    const i = itemMaisPerto(centros, { x: 0, y }, this.escolhido, altura * 0.7);
+    if (i < 0) return -1;
+    const nome = this.alvos[i].firstElementChild.getBoundingClientRect();
+    const esquerda = nome.x - this.palco.getBoundingClientRect().x;
+    return x > esquerda - FOLGA_DO_NOME && x < esquerda + nome.width + FOLGA_DO_NOME ? i : -1;
+  }
+
   abrir(item, ler = false) {
-    if (item.tipo === 'mais') this.mostrarPasta(this.nivel.pasta, this.pagina + 1);
-    else if (item.tipo === 'pasta') this.mostrarPasta(item.caminho);
+    if (item.tipo === 'pasta') this.mostrarPasta(item.caminho);
     else this.abrirNota(item.caminho, ler);
     this.app.audio.playToolBeep();
   }
@@ -281,7 +364,7 @@ export class GestosController {
     if (this.pergunta) { this.fecharResposta(); return; }
     if (this.tela === 'lendo') {
       this.pararLeitura();
-      this.mostrarPasta(this.nivel.pasta, this.pagina);
+      this.mostrarPasta(this.nivel.pasta, this.rolagem);
       return;
     }
     const cima = pastaDeCima(this.notas, this.nivel.pasta);
@@ -309,7 +392,7 @@ export class GestosController {
     } catch (e) {
       if (this.leitura !== leitura) return;
       this.leitura = null;
-      this.avisar(e.message, { texto: 'Voltar para as notas', acao: () => this.mostrarPasta(this.nivel.pasta, this.pagina) });
+      this.avisar(e.message, { texto: 'Voltar para as notas', acao: () => this.mostrarPasta(this.nivel.pasta, this.rolagem) });
     }
   }
 
@@ -422,9 +505,7 @@ export class GestosController {
       baseOptions: { modelAssetPath: MODELO_MAO, delegate },
       runningMode: 'VIDEO',
       numHands: 1,
-      minHandDetectionConfidence: CONFIANCA,
-      minHandPresenceConfidence: CONFIANCA,
-      minTrackingConfidence: CONFIANCA
+      ...this.confianca()
     });
     return criar('GPU').catch(() => criar('CPU'));
   }
@@ -475,7 +556,7 @@ export class GestosController {
    * devolve o contraste; a pessoa continua vendo a imagem original.
    */
   quadroParaLer(lido) {
-    const ganho = ganhoParaLer(this.brilho ?? 255);
+    const ganho = ganhoParaLer(this.brilho ?? 255, SENSIBILIDADES[this.sensibilidade].brilho);
     if (ganho === 1) return lido;
     const claro = this.claro ??= document.createElement('canvas');
     if (claro.width !== lido.width || claro.height !== lido.height) { claro.width = lido.width; claro.height = lido.height; }
@@ -504,65 +585,69 @@ export class GestosController {
     this.palco.style.setProperty('--luz', luzDaCamera(this.brilho).toFixed(2));
   }
 
-  /** Acende o botão que o dedo aponta e clica nele quando os dedos se juntam. Devolve se clicou. */
-  apontarBotoes(botoes, mira, disparou, folga) {
+  /** Acende o botão debaixo do dedo, até `folga` px fora da borda, e o devolve. */
+  botaoEm(botoes, ponto, folga) {
     const palco = this.palco.getBoundingClientRect();
     const caixas = botoes.map((b) => {
       const r = b.getBoundingClientRect();
       return { x: r.x - palco.x, y: r.y - palco.y, w: r.width, h: r.height };
     });
-    this.botao = mira ? botoes[botaoPerto(caixas, mira, folga)] || null : null;
-    botoes.forEach((b) => b.classList.toggle('is-escolhido', b === this.botao));
-    if (disparou !== 'pinca' || !this.botao) return false;
-    this.botao.classList.remove('is-escolhido');
-    this.botao.click();
-    this.botao = null;
-    return true;
+    const alvo = ponto ? botoes[botaoPerto(caixas, ponto, folga)] || null : null;
+    botoes.forEach((b) => b.classList.toggle('is-escolhido', b === alvo));
+    return alvo;
   }
 
-  /** Nota aberta: botões, arrastar a página e mão aberta para pausar. */
-  mandarNaNota(cursor, mira, gesto, disparou) {
-    if (this.arrasto && gesto === 'pinca' && cursor) {
-      this.nota.scrollTop = this.arrasto.rolagem + (this.arrasto.y - cursor.y) * FORCA_DO_ARRASTO;
-      this.sossegoAte = performance.now() + SOSSEGO_DEPOIS_DE_ARRASTAR;
-      return;
-    }
-    this.arrasto = null;
-    // Só vale em cima do botão: em qualquer outro lugar da nota, juntar os dedos é para rolar
-    const clicou = this.apontarBotoes([this.lerBtn, el('gestos-voltar-btn')], mira, disparou, 1);
-    if (clicou || !disparou) return;
-    if (disparou === 'pinca') { if (cursor) this.arrasto = { y: cursor.y, rolagem: this.nota.scrollTop }; }
-    else if (this.leitura?.comecou) this.alternarLeitura();
+  /** O que está debaixo do dedo em cada tela; null quando não há nada para escolher ali. */
+  alvoDoDedo(ponto) {
+    if (!this.ajustes.hidden) return this.botaoEm([...this.ajustes.querySelectorAll('button')], ponto, 8);
+    if (this.pergunta?.item) return this.botaoEm([el('gestos-sim-btn'), el('gestos-nao-btn')], ponto, 30);
+    if (this.tela === 'roda' && this.pergunta) return this.botaoEm([this.resposta], ponto, 1);
+    if (this.tela === 'roda') { this.apontar(ponto); return this.alvos[this.escolhido] || null; }
+    if (this.tela === 'aviso') return this.botaoEm([...this.aviso.querySelectorAll('button')], ponto, 30);
+    return this.tela === 'lendo' ? this.botaoEm([this.lerBtn, el('gestos-voltar-btn')], ponto, 12) : null;
   }
 
-  verMao(pontos, agora) {
+  /** Dedos juntos seguram a página: ela acompanha a base da mão. */
+  arrastar(y) {
+    const pagina = !this.ajustes.hidden ? this.ajustes : this.pergunta?.item ? null
+      : this.tela === 'roda' && !this.pergunta ? this.lista : this.tela === 'lendo' ? this.nota : null;
+    if (y === null || !pagina) { this.arrasto = null; return; }
+    if (this.arrasto?.pagina !== pagina) this.arrasto = { pagina, y, rolagem: pagina.scrollTop };
+    pagina.scrollTop = this.arrasto.rolagem + (this.arrasto.y - y) * FORCA_DO_ARRASTO;
+    this.sossegoAte = performance.now() + SOSSEGO_DEPOIS_DE_ARRASTAR;
+  }
+
+  verMao(lidos, agora) {
+    const pontos = this.maoFirme.passo(lidos, agora);
     const video = { w: this.video.videoWidth, h: this.video.videoHeight };
     const tela = { w: this.canvas.clientWidth, h: this.canvas.clientHeight };
-    const lendo = this.tela === 'lendo';
-    const { ponto, mira: miraNaCamera, gesto, disparou } = this.gesto.passo(pontos && lerMao(pontos, video.w / video.h), agora, lendo || this.pergunta?.item ? TEMPOS_LEITURA : TEMPOS_RODA);
-    const cursor = ponto && naTela(ponto, video, tela);
-    const mira = miraNaCamera && naTela(miraNaCamera, video, tela);
+    const lendo = this.tela === 'lendo' && !this.pergunta?.item && this.ajustes.hidden;
+    const { ponto, apoio, gesto, pausou } = this.gesto.passo(pontos && lerMao(pontos, video.w / video.h), agora, lendo ? MAO_ABERTA_MS : Infinity);
     const estado = pontos ? 'vendo' : 'procurando';
     const recado = pontos ? 'Vendo sua mão' : this.brilho < ESCURO ? 'Pouca luz: aproxime a mão' : 'Mostre sua mão';
     if (estado !== this.webcam || recado !== this.recado) this.chip(estado, this.recado = recado);
-    const escolhendo = this.tela === 'roda' ? !this.pergunta?.item : this.tela === 'aviso' && this.aviso.querySelector('button');
-    this.desenharMao(pontos, video, tela, cursor && (escolhendo || lendo || this.pergunta?.item) ? cursor : null, gesto === 'pinca');
+    if (!this.ajustes.hidden) this.medirAcerto(!!pontos, agora);
 
-    if (this.app.vaultDrawer.classList.contains('open')) return;
-    if (this.pergunta?.item) {
-      if (disparou === 'palma') this.responder(false);
-      else this.apontarBotoes([el('gestos-sim-btn'), el('gestos-nao-btn')], mira, disparou, Infinity);
-    } else if (this.tela === 'roda' && this.pergunta) {
-      if (disparou === 'pinca') this.fecharResposta(); // a lista está escondida atrás da resposta
-    } else if (this.tela === 'roda') {
-      this.apontar(mira); // presa enquanto os dedos estão juntos: fechar não pode mudar de item
-      if (disparou === 'pinca' && this.escolhido >= 0) this.alvos[this.escolhido].click();
-    } else if (this.tela === 'aviso') {
-      this.apontarBotoes([...this.aviso.querySelectorAll('button')], mira, disparou, 70);
-    } else if (lendo) this.mandarNaNota(cursor, mira, gesto, disparou);
+    this.contagem.ver(gesto, ponto, agora);
+    const livre = !this.app.vaultDrawer.classList.contains('open');
+    const cursor = ponto && naTela(ponto, video, tela);
+    // Só o indicador esticado escolhe: mão aberta, relaxada ou em pinça não marca nem conta
+    const alvo = this.alvoDoDedo(livre && this.contagem.apontando(agora) ? cursor : null);
+    const { progresso, clicou } = this.contagem.contar(alvo);
+    const pinca = gesto === 'pinca';
+    // Uma piscada da câmera no meio do arrasto não solta a página
+    if (pinca) this.pincouEm = agora;
+    if (livre && pinca) this.arrastar(naTela(apoio, video, tela).y);
+    else if (pontos || agora - (this.pincouEm || 0) > 300) this.arrastar(null);
+    this.desenharMao(pontos, video, tela, cursor, pinca, progresso);
+
+    if (clicou) {
+      alvo.classList.remove('is-escolhido');
+      if (alvo === this.resposta) this.fecharResposta(); else alvo.click();
+    } else if (pausou && livre && this.leitura?.comecou) this.alternarLeitura();
   }
 
-  desenharMao(pontos, video, tela, cursor, juntos) {
+  desenharMao(pontos, video, tela, cursor, juntos, progresso) {
     const nitidez = Math.min(window.devicePixelRatio || 1, 2);
     const { canvas } = this;
     if (canvas.width !== Math.round(tela.w * nitidez) || canvas.height !== Math.round(tela.h * nitidez)) {
@@ -585,7 +670,7 @@ export class GestosController {
     c.fillStyle = '#fff';
     p.forEach((q) => { c.beginPath(); c.arc(q.x, q.y, grosso * 1.2, 0, Math.PI * 2); c.fill(); });
     if (!cursor) return;
-    // Cursor: círculo aberto apontando, cheio quando os dedos estão juntos
+    // Cursor: círculo aberto apontando, cheio com os dedos juntos; o vermelho dá a volta em 1 segundo
     c.globalAlpha = 1;
     c.beginPath();
     c.arc(cursor.x, cursor.y, juntos ? 14 : 22, 0, Math.PI * 2);
@@ -596,6 +681,16 @@ export class GestosController {
     c.lineWidth = 3;
     c.stroke();
     if (juntos) { c.fillStyle = '#ef4444'; c.fill(); }
+    if (!progresso) return;
+    const volta = (cor, largura, ate) => {
+      c.beginPath();
+      c.arc(cursor.x, cursor.y, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ate);
+      c.strokeStyle = cor;
+      c.lineWidth = largura;
+      c.stroke();
+    };
+    volta('rgba(6, 9, 17, .8)', 14, 1);
+    volta('#ff4d4d', 8, progresso);
   }
 
   // ---------- VOZ ----------
@@ -665,7 +760,7 @@ export class GestosController {
       if (item) this.abrirFalado(item, comando.alvo, comando.ler);
       else this.naoAchei(comando.alvo);
     } else if (acao === 'voltar') { if (!respondendo) this.voltar(); }
-    else if (acao === 'mais' && this.tela === 'roda') this.mostrarPasta(this.nivel.pasta, this.pagina + 1);
+    else if (acao === 'mais' && this.tela === 'roda') this.lista.scrollBy({ top: this.lista.clientHeight, behavior: 'smooth' });
     else if (this.tela !== 'lendo') return;
     else if (acao === 'pausar') this.pausar();
     else if (acao === 'continuar' && l.pausada) this.falar(l);

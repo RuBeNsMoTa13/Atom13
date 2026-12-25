@@ -30,15 +30,6 @@ export function pastaDeCima(paths, pasta) {
   return nivelDoVault(paths, pasta.split('/').slice(0, -1).join('/')).pasta;
 }
 
-/** O que cabe na roda; com itens demais, o último lugar vira "Mais". */
-export function paginaDaRoda(itens, pagina, max) {
-  if (itens.length <= max) return itens;
-  const por = max - 1;
-  const paginas = Math.ceil(itens.length / por);
-  const inicio = (pagina % paginas) * por;
-  return [...itens.slice(inicio, inicio + por), { tipo: 'mais', nome: 'Mais' }];
-}
-
 /** Item mais perto da mão; só troca quando outro fica claramente mais perto. */
 export function itemMaisPerto(centros, ponto, atual, alcance) {
   let melhor = -1;
@@ -75,20 +66,70 @@ export function naTela(ponto, video, tela) {
 export function lerMao(pontos, proporcao = 1) {
   const dist = (a, b) => Math.hypot((pontos[a].x - pontos[b].x) * proporcao, pontos[a].y - pontos[b].y);
   const tamanho = Math.max(dist(0, 9), dist(5, 17) * 1.4) || 1;
-  const abertos = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([ponta, meio]) => dist(ponta, 0) > dist(meio, 0) * 1.12);
+  // Quanto cada dedo está esticado: perto de 1,3 esticado, perto de 0,7 dobrado
+  const dedos = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([ponta, meio]) => dist(ponta, 0) / (dist(meio, 0) || 1));
   const pinca = dist(4, 8) / tamanho;
   return {
     // O círculo da tela segue a ponta do indicador, que é com o que a pessoa aponta
     x: pontos[8].x,
     y: pontos[8].y,
     pinca,
-    aberta: abertos && pinca > 0.5
+    // Só o indicador esticado: os outros três ficam bem mais dobrados que ele
+    aponta: dedos[0] > 1.08 && Math.max(...dedos.slice(1)) < Math.min(1.12, dedos[0] - 0.2),
+    apoio: { x: pontos[9].x, y: pontos[9].y }, // base da mão: não se mexe quando os dedos se juntam
+    aberta: Math.min(...dedos) > 1.12 && pinca > 0.5
   };
 }
 
+/**
+ * Níveis da "sensibilidade para achar a mão". `achar` = certeza para suspeitar que há uma mão;
+ * `confirmar` = certeza de que é mão mesmo, e não testa ou parede; `brilho` = até onde clarear a
+ * imagem escura. O 3 é o padrão, medido com fotos escuras e com ruído.
+ */
+export const SENSIBILIDADES = {
+  1: { achar: 0.6, confirmar: 0.9, brilho: 80 },
+  2: { achar: 0.45, confirmar: 0.8, brilho: 100 },
+  3: { achar: 0.3, confirmar: 0.7, brilho: 110 },
+  4: { achar: 0.2, confirmar: 0.5, brilho: 140 },
+  5: { achar: 0.1, confirmar: 0.3, brilho: 170 }
+};
+
+/** Níveis da "firmeza da mão": corte do filtro em Hz com a mão parada. Menor = mais firme e um pouco mais lento. */
+export const FIRMEZAS = { 1: 6, 2: 3, 3: 1.5, 4: 0.8, 5: 0.4 };
+
+/**
+ * Tira o tremor dos 21 pontos (filtro One Euro): parada, a mão é bem suavizada; em movimento,
+ * o filtro abre e ela acompanha sem atraso.
+ */
+export class MaoFirme {
+  constructor(corte = FIRMEZAS[3]) { this.corte = corte; this.antes = null; }
+
+  passo(pontos, agora) {
+    if (!pontos) return null;
+    const a = this.antes;
+    const dt = a ? (agora - a.quando) / 1000 : 0;
+    // Pulou longe de um quadro para o outro: é outra mão, não um movimento
+    const perto = a && Math.hypot(a.pontos[0].x - pontos[0].x, a.pontos[0].y - pontos[0].y) < 0.25;
+    if (!perto || dt <= 0 || dt > 0.5) {
+      this.antes = { quando: agora, pontos: pontos.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0 })) };
+      return this.antes.pontos;
+    }
+    const peso = (hz) => 1 / (1 + 1 / (2 * Math.PI * hz * dt));
+    const pv = peso(1.5); // a velocidade também treme
+    this.antes = { quando: agora, pontos: pontos.map((p, i) => {
+      const q = a.pontos[i];
+      const vx = q.vx + ((p.x - q.x) / dt - q.vx) * pv;
+      const vy = q.vy + ((p.y - q.y) / dt - q.vy) * pv;
+      const k = peso(this.corte + 12 * Math.hypot(vx, vy));
+      return { x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k, vx, vy };
+    }) };
+    return this.antes.pontos;
+  }
+}
+
 /** Quanto clarear o quadro antes de procurar a mão (1 = nada). `media` = brilho médio de 0 a 255. */
-export function ganhoParaLer(media) {
-  return Math.max(1, Math.min(6, 110 / Math.max(media, 1)));
+export function ganhoParaLer(media, alvo = SENSIBILIDADES[3].brilho) {
+  return Math.max(1, Math.min(6, alvo / Math.max(media, 1)));
 }
 
 /** Quanto clarear ou escurecer a webcam (1 = como veio). `media` = brilho médio de 0 a 255. */
@@ -96,66 +137,88 @@ export function luzDaCamera(media) {
   return Math.max(0.55, Math.min(2.4, 62 / Math.max(media, 1)));
 }
 
-/** Transforma leituras tremidas em gestos firmes: cada gesto vale uma vez até ser desfeito. */
+const JUNTAR_MS = 90;
+
+/** Diz que gesto a mão está fazendo: 'aponta', 'pinca', 'palma' ou null (mão relaxada). */
 export class GestoFirme {
   constructor() { this.zerar(); }
 
   zerar() {
-    this.desde = null;
     this.gesto = null;
-    // Mão que já entra na tela fazendo um gesto não dispara nada: precisa desfazer antes
-    this.pincaLivre = false;
-    this.palmaLivre = false;
+    this.desde = null;
+    this.palmaLivre = false; // mão que já entra aberta não pausa nada: precisa fechar antes
     this.ultimaMao = -Infinity;
     this.ponto = null;
-    this.mira = null;
-    this.rastro = [];
+    this.apoio = null;
   }
 
   /**
-   * Fechar os dedos arrasta a ponta do indicador para baixo. A mira volta para onde ela estava
-   * quando os dedos começaram a fechar, senão a pinça escolhe o botão vizinho.
+   * Devolve { ponto, apoio, gesto, pausou }. `ponto` = ponta do indicador; `apoio` = base da mão, que
+   * serve para arrastar. `pausou` vale uma vez, depois de `tempoDaPalma` ms com a mão aberta.
    */
-  antesDeFechar(agora) {
-    const r = this.rastro;
-    let i = r.length - 1;
-    while (i > 0 && r[i - 1].pinca > r[i].pinca + 0.02 && agora - r[i - 1].quando <= 400) i--;
-    return r[i].ponto;
-  }
-
-  /**
-   * `tempos` = quanto segurar cada gesto, em ms. Devolve { ponto, mira, gesto, disparou }:
-   * `ponto` segue o dedo; `mira` é o que a pessoa aponta e fica presa enquanto os dedos estão juntos.
-   */
-  passo(mao, agora, tempos) {
+  passo(mao, agora, tempoDaPalma = Infinity) {
     if (!mao) {
       if (agora - this.ultimaMao > 500) this.zerar(); // piscada curta não desfaz nada
-      return { ponto: this.ponto, mira: this.mira, gesto: null, disparou: null };
+      return { ponto: this.ponto, apoio: this.apoio, gesto: null, pausou: false };
     }
     this.ultimaMao = agora;
-    const p = this.ponto;
-    // Mão quase parada: segura o tremor. Mão andando: acompanha sem ficar para trás
-    const passo = p ? Math.min(1, 0.3 + Math.hypot(mao.x - p.x, mao.y - p.y) * 14) : 1;
-    this.ponto = p ? { x: p.x + (mao.x - p.x) * passo, y: p.y + (mao.y - p.y) * passo } : { x: mao.x, y: mao.y };
+    this.ponto = { x: mao.x, y: mao.y };
+    this.apoio = mao.apoio;
+    const gesto = mao.pinca < (this.gesto === 'pinca' ? 0.46 : 0.32) ? 'pinca' : mao.aponta ? 'aponta' : mao.aberta ? 'palma' : null;
+    if (gesto !== this.gesto) { this.gesto = gesto; this.desde = agora; }
+    const tempo = agora - this.desde;
+    // Soltar a pinça costuma abrir a mão: só volta a valer como pausa depois de apontar ou relaxar
+    if (gesto === 'pinca') this.palmaLivre = false;
+    else if (gesto !== 'palma' && tempo >= 300) this.palmaLivre = true;
+    const pausou = gesto === 'palma' && this.palmaLivre && tempo >= tempoDaPalma;
+    if (pausou) this.palmaLivre = false;
+    return { ponto: this.ponto, apoio: this.apoio, gesto: gesto === 'pinca' && tempo < JUNTAR_MS ? null : gesto, pausou };
+  }
+}
 
-    this.rastro = [...this.rastro.filter((r) => agora - r.quando <= 500), { ponto: this.ponto, pinca: mao.pinca, quando: agora }];
+export const SEGURAR_MS = 1000;
+const PISCADA_MS = 250; // a webcam às vezes perde o dedo por um instante
+const DEPOIS_DA_PINCA_MS = 500;
+const SAIR_DO_LUGAR = 0.08; // parte da imagem da câmera
 
-    const juntou = mao.pinca < (this.gesto === 'pinca' ? 0.46 : 0.32);
-    const gesto = juntou ? 'pinca' : mao.aberta ? 'palma' : null;
-    if (gesto !== this.gesto) {
-      this.gesto = gesto;
+/** O clique do modo Gestos: indicador em cima do mesmo alvo por um segundo. */
+export class Contagem {
+  constructor() { this.zerar(); }
+
+  zerar() {
+    this.alvo = null;
+    this.desde = 0;
+    this.apontouEm = -Infinity;
+    this.pincouEm = -Infinity;
+    this.preso = null; // onde o último clique aconteceu: ali não conta de novo até o dedo sair
+  }
+
+  /** Está apontando, contando as piscadas curtas da câmera. */
+  apontando(agora) { return agora - this.apontouEm <= PISCADA_MS; }
+
+  /** Diz que gesto a mão faz agora. Chamar antes de `contar`. */
+  ver(gesto, ponto, agora) {
+    this.agora = agora;
+    this.vale = gesto === 'aponta';
+    if (this.vale) this.apontouEm = agora;
+    if (gesto === 'pinca') { this.pincouEm = agora; this.apontouEm = -Infinity; }
+    this.ponto = ponto;
+    if (this.preso && (agora - this.apontouEm > 600 || (this.vale && Math.hypot(ponto.x - this.preso.x, ponto.y - this.preso.y) > SAIR_DO_LUGAR))) this.preso = null;
+  }
+
+  /** `alvo` = o que está debaixo do dedo, ou null. Devolve { progresso de 0 a 1, clicou }. */
+  contar(alvo) {
+    const { agora } = this;
+    if (!alvo || alvo !== this.alvo || this.preso || !this.apontando(agora) || agora - this.pincouEm < DEPOIS_DA_PINCA_MS) {
+      this.alvo = alvo;
       this.desde = agora;
-      if (gesto === 'pinca') this.mira = this.antesDeFechar(agora);
+      return { progresso: 0, clicou: false };
     }
-    if (gesto !== 'pinca') this.mira = this.ponto;
-    if (gesto !== 'pinca') this.pincaLivre = true;
-    if (gesto !== 'palma') this.palmaLivre = true;
-    const livre = gesto === 'pinca' ? 'pincaLivre' : 'palmaLivre';
-    if (gesto && this[livre] && agora - this.desde >= tempos[gesto]) {
-      this[livre] = false;
-      return { ponto: this.ponto, mira: this.mira, gesto, disparou: gesto };
-    }
-    return { ponto: this.ponto, mira: this.mira, gesto, disparou: null };
+    const progresso = Math.min(1, (agora - this.desde) / SEGURAR_MS);
+    if (progresso < 1 || !this.vale) return { progresso, clicou: false };
+    this.preso = this.ponto;
+    this.alvo = null;
+    return { progresso: 0, clicou: true };
   }
 }
 
