@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import datetime
@@ -43,42 +44,28 @@ def get_research_file_path(filename: str) -> Optional[Path]:
 
 def save_research_markdown(title: str, content: str, query: str = "", tags: Optional[List[str]] = None) -> Dict[str, Any]:
     """
-    Cria ou atualiza um arquivo Markdown com relatório de pesquisa estruturado.
+    Cria um arquivo Markdown: os dados técnicos ficam no cabeçalho, que a tela do Atom não mostra
+    e o Obsidian entende como propriedades. O texto começa direto no título.
     """
     now = datetime.datetime.now()
-    date_prefix = now.strftime("%Y-%m-%d_%H-%M-%S")
-    clean_title = sanitize_filename(title)
-    filename = f"{date_prefix}_{clean_title}.md"
+    filename = f"{now.strftime('%Y-%m-%d_%H-%M-%S')}_{sanitize_filename(title)}.md"
     file_path = RESEARCHES_DIR / filename
 
-    tag_str = ", ".join(tags) if tags else "Pesquisa Geral, Atom"
+    def entre_aspas(texto: str) -> str:
+        return json.dumps(texto, ensure_ascii=False)
 
-    markdown_document = f"""---
-title: "{title}"
-date: "{now.strftime('%d/%m/%Y %H:%M:%S')}"
-query: "{query}"
-tags: [{tag_str}]
-system: "Atom"
-author: "A.T.O.M. por Rubens Mota"
----
-
-# {title}
-
-| Metadado | Informação |
-| :--- | :--- |
-| **Data de Geração** | {now.strftime('%d/%m/%Y às %H:%M:%S')} |
-| **Consulta Original** | `{query or title}` |
-| **Classificação** | Pesquisa integrada |
-| **Mecanismo** | Atom (LLM Híbrido + Web + arXiv) |
-
----
-
-## 📋 Resumo Executivo
-{content}
-
----
-*Documento gerado automaticamente pelo Atom.*
-"""
+    cabecalho = [
+        "---",
+        f"title: {entre_aspas(title)}",
+        f"date: {entre_aspas(now.strftime('%d/%m/%Y %H:%M:%S'))}",
+        *([f"query: {entre_aspas(query)}"] if query else []),
+        f"tags: [{', '.join(tags or ['Pesquisa Geral', 'Atom'])}]",
+        "---",
+    ]
+    texto = (content or "").strip()
+    if not texto.startswith("# "):
+        texto = f"# {title}\n\n{texto}"
+    markdown_document = "\n".join(cabecalho) + f"\n\n{texto}\n"
 
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(markdown_document)
@@ -108,26 +95,19 @@ def list_researches() -> List[Dict[str, Any]]:
         return items
 
     for path in sorted(RESEARCHES_DIR.glob("*.md"), key=os.path.getmtime, reverse=True):
+        if path.name.lower() == "readme.md":
+            continue
         stat = path.stat()
-        title = path.stem
-        preview = ""
         try:
-            with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                lines = [line.strip() for line in f.readlines() if line.strip()]
-                # Procurar primeiro header # ou título
-                for line in lines:
-                    if line.startswith("# "):
-                        title = line.replace("# ", "").strip()
-                        break
-                # Obter breve preview
-                preview = " ".join(lines[2:8])[:220]
-        except Exception:
-            pass
+            texto = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            texto = ""
+        titulo = re.search(r"^# (.+)$", texto, re.MULTILINE)
 
         items.append({
             "filename": path.name,
-            "title": title,
-            "preview": preview,
+            "title": titulo.group(1).strip() if titulo else path.stem,
+            "preview": texto[:1500],  # a tela tira os dados técnicos e mostra o começo do texto
             "size": stat.st_size,
             "modified": datetime.datetime.fromtimestamp(stat.st_mtime).strftime("%d/%m/%Y %H:%M:%S"),
             "path": str(path)
@@ -181,12 +161,12 @@ def open_research_file(filename: Optional[str] = None) -> Dict[str, Any]:
                 "cloud": True,
                 "action": "download",
                 "download_url": f"/api/researches/{filename}/download",
-                "message": "Modo nuvem: use o botão ⬇️ Baixar Relatório (.md) para salvar o arquivo."
+                "message": "Use o botão Baixar para salvar o arquivo."
             }
         return {
             "success": False,
             "cloud": True,
-            "error": "Modo nuvem: a pasta de relatórios não pode ser aberta. Baixe cada relatório pela Central de Relatórios."
+            "error": "A pasta só abre no Atom instalado no PC. Aqui, use o botão Baixar de cada arquivo."
         }
 
     try:
