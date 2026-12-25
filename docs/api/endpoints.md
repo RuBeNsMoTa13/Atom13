@@ -48,10 +48,12 @@ Modelos baixados no Ollama, catálogo de modelos de API e quais serviços já t�
       }
     ],
     "env_providers": ["google"],
-    "default_model": "api:google:gemini-flash-latest"
+    "default_model": "api:google:gemini-flash-latest",
+    "limite_por_hora": 0
   }
   ```
 `mine` marca os modelos que a pessoa cadastrou. Eles ficam em `config/meus_modelos.json`, fora do git.
+`limite_por_hora` vem de `ATOM_RATE_LIMIT_PER_HOUR` e só vale na nuvem, para quem usa a chave do site. `0` quer dizer sem limite.
 
 ### `POST /api/models/list`
 Modelos que uma chave libera de verdade. A chave vai no corpo, nunca no endereço.
