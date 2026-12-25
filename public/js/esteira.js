@@ -1,5 +1,5 @@
 /**
- * MODO ESTEIRA, dentro do Gestos e só no celular: conta a corrida pela câmera frontal.
+ * MODO ESTEIRA, dentro do Gestos: conta a corrida pela câmera frontal.
  * Duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
  */
 import { carregarMediaPipe } from './focus-vision.js';

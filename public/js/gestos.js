@@ -312,7 +312,7 @@ export class GestosController {
   posicionar() {
     if (!this.alvos) return;
     // Para antes do fim da tela: apontar para o último nome não pode tirar a mão da câmera
-    const topo = this.esteira.vista === 'notas' ? 158 : 64; // a faixa da corrida fica em cima
+    const topo = this.esteira.vista === 'notas' && this.palco.clientWidth <= 760 ? 158 : 64; // no celular a faixa da corrida fica em cima
     const espaco = this.palco.clientHeight * 0.86 - topo;
     const cabem = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
     const volta = this.voltaBtn ? 1 : 0;
