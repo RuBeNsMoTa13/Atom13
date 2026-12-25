@@ -211,7 +211,7 @@ export class GestosController {
     const pausada = !!this.leitura?.pausada;
     const comecou = !!this.leitura?.comecou;
     const dica = this.tela === 'aviso' && this.aviso.querySelector('button') && !semMao ? 'Aponte para o botão por 1 segundo.'
-      : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : this.lista?.classList.contains('tem-abaixo') ? 'Aponte por 1 segundo para abrir. Junte os dedos e puxe para rolar.' : 'Aponte para o nome por 1 segundo.')
+      : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : this.nivel.itens.length > 5 ? 'Aponte 1 segundo para abrir. Junte os dedos e puxe para rolar.' : 'Aponte para o nome por 1 segundo.')
       : lendo ? (semMao ? (pausada ? 'Nota aberta.' : 'Lendo para você.') : pausada ? 'Junte os dedos e arraste para rolar.' : 'Mão aberta pausa.')
       : '';
     const exemplo = this.nivel?.itens[0]?.nome;
@@ -317,7 +317,6 @@ export class GestosController {
     if (this.voltaBtn) this.voltaBtn.style.top = `${inicio + altura * linhas}px`;
     this.medidas = { inicio, altura, linhas };
     this.bordas();
-    this.dicas();
   }
 
   /** Apaga aos poucos a borda da lista em que ainda há nomes escondidos. */
