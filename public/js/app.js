@@ -849,6 +849,7 @@ class JarvisApp {
     const res = await JarvisAPI.listProviderModels(provider, chave, { check: true });
     if (!res.success) return res;
     guardarChave(provider, chave);
+    delete this.ajustes.testes[provider]; // o resultado do botão Testar era da chave antiga
     this.guardarLista(provider, res);
     if (this.recomendados[provider]) this.escolherModelo(this.recomendados[provider]);
     this.modelosMudaram();
