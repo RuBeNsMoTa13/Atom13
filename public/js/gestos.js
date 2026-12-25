@@ -207,6 +207,13 @@ export class GestosController {
   }
 
   dicas() {
+    const pausada = !!this.leitura?.pausada;
+    const comecou = !!this.leitura?.comecou;
+    // Os botões vêm antes: um aviso no lugar da dica não pode deixar o nome deles atrasado
+    this.lerBtn.textContent = !pausada ? 'Pausar' : comecou ? 'Continuar' : 'Ler para mim';
+    this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
+    this.vozBtn.textContent = this.vozLigada ? 'Voz ligada' : 'Voz desligada';
+
     if (!this.ajustes.hidden) {
       el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
       el('gestos-dica-voz').textContent = 'Toque nos botões ou aponte por 1 segundo.';
@@ -234,8 +241,6 @@ export class GestosController {
     }
     const lendo = this.tela === 'lendo';
     const semMao = this.webcam === 'erro';
-    const pausada = !!this.leitura?.pausada;
-    const comecou = !!this.leitura?.comecou;
     const dica = this.tela === 'aviso' && this.aviso.querySelector('button') && !semMao ? 'Aponte para o botão por 1 segundo.'
       : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : this.nivel.itens.length > 5 ? 'Aponte 1 segundo para abrir. Junte os dedos e puxe para rolar.' : 'Aponte para o nome por 1 segundo.')
       : lendo ? (semMao ? (pausada ? 'Nota aberta.' : 'Lendo para você.') : pausada ? 'Junte os dedos e arraste para rolar.' : 'Mão aberta pausa.')
@@ -247,9 +252,6 @@ export class GestosController {
       : this.tela === 'aviso' ? ''
       : lendo ? `Ou fale: “Atom, ${!pausada ? 'pausa' : comecou ? 'continua' : 'lê pra mim'}”, ou pergunte: “Atom, …?”`
       : exemplo ? `Ou fale o nome: “${exemplo}”` : '';
-    this.lerBtn.textContent = !pausada ? 'Pausar' : comecou ? 'Continuar' : 'Ler para mim';
-    this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
-    this.vozBtn.textContent = this.vozLigada ? 'Voz ligada' : 'Voz desligada';
   }
 
   // ---------- NOTAS ----------
