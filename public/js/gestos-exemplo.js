@@ -1,15 +1,19 @@
 /** Notas de exemplo do modo Gestos: servem para treinar a mão e a voz antes de conectar um vault. */
 export const NOTAS_DE_EXEMPLO = {
-  'Notas de exemplo/Como usar.md': `Aponte com o dedo indicador para uma nota e junte o polegar com o indicador para abrir.
+  'Notas de exemplo/Como usar.md': `Deixe a mão inteira aparecer na câmera e use estes quatro formatos:
 
-## Com a nota aberta
-Junte os dedos e arraste para cima ou para baixo para rolar. Aponte para "Ler para mim" e junte os dedos para eu ler. Para sair, aponte para "Voltar".
-
-## Durante a leitura
-Abra a mão para pausar. Abra de novo para continuar.
+| | |
+|---|---|
+| ![indicador esticado e os outros dedos dobrados](/img/gestos/apontar.svg) | **Apontar.** Estique só o indicador. O círculo segue a ponta do dedo. |
+| ![ponta do polegar encostada na ponta do indicador](/img/gestos/juntar.svg) | **Escolher.** Encoste o polegar no indicador para abrir o que você apontou. |
+| ![polegar e indicador encostados, com a mão subindo ou descendo](/img/gestos/arrastar.svg) | **Rolar.** Com a nota aberta, junte os dedos e mova a mão para cima ou para baixo. |
+| ![mão aberta com os cinco dedos esticados](/img/gestos/abrir.svg) | **Pausar.** Durante a leitura, abra a mão. Feche e abra de novo para continuar. |
 
 ## Por voz
-Diga o nome da nota. Quando eu estiver lendo, comece com "Atom", como em "Atom, pausa".`,
+- “Marte” abre a nota com esse nome, quando a lista está na tela.
+- “Atom, lê pra mim” começa a leitura.
+- “Atom, pausa” para a leitura.
+- “Atom, voltar” volta para a lista.`,
   'Notas de exemplo/Espaço/Lua.md': `A Lua é o único satélite natural da Terra. Ela fica a cerca de 384 mil quilômetros daqui.
 
 ## Por que vemos sempre o mesmo lado

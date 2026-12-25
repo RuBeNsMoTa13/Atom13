@@ -31,7 +31,7 @@ export function limparHtml(html) {
     if (!TAGS_OK.has(tag)) { el.replaceWith(...el.childNodes); return; }
     if (tag === 'IMG') {
       const src = el.getAttribute('src') || '';
-      if (!/^https:\/\//i.test(src)) { el.remove(); return; }
+      if (!/^(https:\/\/|\/img\/gestos\/[a-z]+\.svg$)/i.test(src)) { el.remove(); return; } // só links e os desenhos do próprio Atom
       const [alt, largura] = (el.getAttribute('alt') || '').split(/\|(?=\d+(?:x\d+)?$)/); // Obsidian: ![texto|350](…)
       [...el.attributes].forEach((a) => el.removeAttribute(a.name));
       Object.entries({ src, alt, loading: 'lazy', referrerpolicy: 'no-referrer' }).forEach(([k, v]) => el.setAttribute(k, v));
