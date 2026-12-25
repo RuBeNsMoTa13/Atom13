@@ -67,7 +67,7 @@
 .vault-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault-chip button { min-height: 36px; padding: 0 8px; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px), (max-height: 500px) {
   .vault-note-bar { top: -16px; margin: -16px -16px 0; padding: 10px 16px; }
   .vault-note { font-size: 17px; }
 }

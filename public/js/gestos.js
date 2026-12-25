@@ -11,6 +11,7 @@ import {
 import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
+import { celular, telaAcesa } from './tela.js';
 
 const MODELO_MAO = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const OSSOS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -108,6 +109,13 @@ export class GestosController {
     this.dicas();
   }
 
+  /** Esc: devolve true se havia o que fechar. */
+  fecharAjustes() {
+    if (this.ajustes.hidden) return false;
+    this.abrirAjustes(false);
+    return true;
+  }
+
   ajustar({ sensibilidade = this.sensibilidade, firmeza = this.firmeza }) {
     if (sensibilidade !== this.sensibilidade) this.achou = null; // a medida recomeça no nível novo
     Object.assign(this, { sensibilidade, firmeza });
@@ -147,7 +155,7 @@ export class GestosController {
     app.vault.stopReading();
     app.audio.stopSpeaking();
     app.focus.emprestarCamera();
-    app.requestScreenWakeLock();
+    telaAcesa('gestos', true);
     this.atom = el('atom-char');
     this.casaDoAtom = this.atom.parentElement;
     el('gestos-atom').append(this.atom);
@@ -159,6 +167,7 @@ export class GestosController {
 
   sair() {
     this.visita++;
+    telaAcesa('gestos', false);
     this.esteira.fechar();
     this.abrirAjustes(false);
     this.fecharResposta();
@@ -312,7 +321,7 @@ export class GestosController {
   posicionar() {
     if (!this.alvos) return;
     // Para antes do fim da tela: apontar para o último nome não pode tirar a mão da câmera
-    const topo = this.esteira.vista === 'notas' && this.palco.clientWidth <= 760 ? 158 : 64; // no celular a faixa da corrida fica em cima
+    const topo = this.esteira.vista === 'notas' && celular() ? 158 : 64; // no celular a faixa da corrida fica em cima
     const espaco = this.palco.clientHeight * 0.86 - topo;
     const cabem = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
     const volta = this.voltaBtn ? 1 : 0;
@@ -901,10 +910,10 @@ export class GestosController {
       nota: this.exemplo ? null : leitura?.caminho,
       instrucao: this.exemplo && leitura ? `${INSTRUCAO}\n\nNota aberta:\n${NOTAS_DE_EXEMPLO[leitura.caminho]}` : INSTRUCAO,
       aoReceber: (parcial) => { if (valendo()) corpo.textContent = limparMarcas(parcial); },
-      aoResponder: async (final) => {
+      aoResponder: async (final, aviso) => {
         if (respondeu || !valendo()) return;
         respondeu = true;
-        const dita = limparMarcas(final) || 'Não consegui responder agora. Veja se há um modelo de IA escolhido na conversa.';
+        const dita = limparMarcas(final) || aviso || 'Não consegui responder agora.';
         corpo.textContent = dita;
         this.falandoResposta = dita;
         await app.vault.speakBlock(limparFala(dita), valendo);
@@ -925,7 +934,7 @@ export class GestosController {
     clearTimeout(this.pergunta.volta);
     this.pergunta = null;
     this.falandoResposta = '';
-    this.app.currentAbortController?.abort();
+    this.app.pararResposta();
     this.app.audio.stopSpeaking();
     this.palco.classList.remove('com-resposta', 'com-confirmacao');
     this.dicas();

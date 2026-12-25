@@ -3,14 +3,13 @@
    body[data-modo-atom] diz o modo; no celular, body[data-mobile-tab] diz a aba.
    ========================================================================== */
 .modo-topo, .modos-aba, .gestos, .foco-centro { display: none; }
-#focus-toggle-btn { display: none !important; } /* o Foco agora entra pela lista de modos */
 
 .modo-btn {
   min-height: 52px; padding: 0 26px; border-radius: 14px; border: 1px solid var(--border-color);
   background: var(--bg-card); color: var(--text-primary); font: 700 16px/1 var(--font-hud); white-space: nowrap; cursor: pointer;
 }
 .modo-btn:hover { border-color: var(--text-secondary); }
-.modo-btn.is-main { background: var(--accent-red); border-color: var(--accent-red); color: #fff; }
+.modo-btn.is-main { background: var(--botao); border-color: var(--botao); color: #fff; }
 .modo-btn.hidden { display: none; }
 :is(.modo-btn, .modos-lista button, .modos-cartoes button, .foco-ajustes-btn, .gestos-item, #modo-voltar):focus-visible {
   outline: 2px solid var(--cyan-core); outline-offset: 2px;
@@ -30,7 +29,7 @@ body[data-modo-atom="foco"] .foco-centro { display: flex; flex-direction: column
 }
 .foco-ajustes-btn:hover { color: var(--text-primary); }
 .foco-centro .focus-alert-banner { max-width: 440px; }
-body[data-modo-atom="foco"] .hud-centerstage :is(.atom-core-info, .voice-controls-bar, .atom-shortcuts, .atom-pomo-btn) { display: none !important; }
+body[data-modo-atom="foco"] .hud-centerstage :is(.palco-frase, .palco-acoes, .palco-voz, .palco-atalhos, .fala, .atom-pomo-btn) { display: none !important; }
 
 /* Webcam fixa: só a imagem e o que ela está vendo; ligar, calibrar e destacar ficam nos Ajustes */
 .focus-cam-widget:not(.is-floating) .focus-cam-head { display: none !important; }
@@ -51,27 +50,20 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 #focus-drawer .focus-group > summary small:not(:empty) + *, #focus-drawer .focus-group > summary:has(small:not(:empty))::after { margin-left: 4px; }
 
 /* ---------- PC ---------- */
-@media (min-width: 761px) {
-  /* Coluna da esquerda sempre à vista: modos em cima, webcam embaixo */
-  body .hud-cockpit,
-  body .hud-cockpit:has(#focus-cam-dock:not(.hidden)),
-  body .hud-cockpit:has(#focus-telemetry-card:not(.hidden)) { grid-template-columns: minmax(200px, 15vw) minmax(320px, 1fr) minmax(340px, 28vw) !important; }
-  body.side-panel-open .hud-cockpit { grid-template-columns: minmax(260px, 20vw) minmax(320px, 1fr) minmax(340px, 28vw) !important; }
-  body .hud-telemetry-panel, body.side-panel-open .hud-telemetry-panel {
-    display: flex !important; flex-direction: column; gap: 14px; padding: 4px 0 0; background: none !important; border-color: transparent !important;
-  }
-  body:not(.side-panel-open) .hud-telemetry-panel .focus-telemetry-card { display: none !important; }
+@media (min-width: 901px) and (min-height: 501px) {
+  /* Coluna da esquerda: modos em cima, painel (se a pessoa deixou aberto) e webcam embaixo */
   .modos-lista { display: flex; flex-direction: column; gap: 4px; flex: none; }
   .modos-lista button {
-    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; border: 0; border-radius: 13px;
-    background: none; color: var(--text-secondary); font: 500 16px/1 var(--font-hud); text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 15px; border: 0; border-radius: 14px;
+    background: none; color: var(--text-muted); font: 500 17px/1 var(--font-hud); text-align: left; cursor: pointer;
   }
   .modos-lista .ic { width: 20px; height: 20px; flex: none; }
   .modos-lista small { margin-left: auto; font: 600 13px/1 var(--font-hud); font-variant-numeric: tabular-nums; color: var(--cyan-core); }
   .modos-lista button:hover { color: var(--text-primary); }
-  .modos-lista button.is-active { background: var(--bg-card); color: var(--text-primary); }
+  .modos-lista button.is-active { background: var(--sel); color: var(--text-primary); }
   .modos-lista button.is-active .ic { color: var(--accent-red); }
-  .hud-telemetry-panel .focus-cam-dock { margin-top: auto; flex: none; }
+  .hud-telemetry-panel .painel-pc { order: 1; }
+  .hud-telemetry-panel .focus-cam-dock { order: 2; margin-top: auto; flex: none; }
 
   body[data-modo-atom="foco"] .hud-centerstage { justify-content: center; gap: 22px; }
   body[data-modo-atom="foco"] .atom-stage { flex: none; }
@@ -81,8 +73,8 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 
   /* Ajustes no lugar da conversa; fechar traz a conversa de volta */
   #focus-drawer {
-    position: static; display: none; width: auto; max-width: none; height: 100%; min-height: 0; z-index: auto; overflow: hidden;
-    border: 1px solid var(--border-color); border-radius: var(--border-radius-lg, 16px); box-shadow: none; transition: none;
+    position: static; display: none; width: auto; max-width: none; height: auto; min-height: 0; margin: 0 16px 16px 0; z-index: auto; overflow: hidden;
+    border: 0; border-radius: 20px; box-shadow: none; transition: none;
   }
   #focus-drawer .drawer-content { flex: 1; min-height: 0; overflow-y: auto; }
   body[data-modo-atom="foco"] #focus-drawer.open { display: flex; }
@@ -90,7 +82,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .focus-drawer-scrim { display: none; }
 
   body[data-modo-atom="gestos"] :is(.hud-centerstage, .hud-chat-panel) { display: none; }
-  body[data-modo-atom="gestos"] .gestos { display: flex; grid-column: 2 / -1; }
+  body[data-modo-atom="gestos"] .gestos { display: flex; grid-column: 2 / -1; margin: 0 16px 8px; }
 }
 
 /* ---------- Gestos ---------- */
@@ -209,22 +201,17 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .gestos-dica span { font-size: 15px; color: var(--text-secondary); }
 .gestos-botoes { display: flex; gap: 10px; }
 
-/* Gaveta fechada não deixa sombra na beirada da tela */
-.hud-drawer:not(.open) { box-shadow: none; }
-
 /* ---------- Celular ---------- */
-@media (max-width: 760px) {
+@media (max-width: 900px), (max-height: 500px) {
   .modos-lista { display: none; }
   body[data-mobile-tab="modos"] :is(.hud-chat-panel, .hud-telemetry-panel) { display: none !important; }
   .hud-cockpit > .focus-cam-dock { display: none; }
 
   /* Aba Modos: Atom grande e os cartões */
-  body[data-mobile-tab="modos"] .hud-centerstage { flex-direction: column !important; border-bottom: 0 !important; }
-  body[data-mobile-tab="modos"] .hud-centerstage .voice-controls-bar { display: none !important; }
-  body[data-mobile-tab="modos"] .hud-centerstage .atom-core-info { display: none !important; }
-  body[data-mobile-tab="modos"] .atom-stage { justify-content: center !important; }
-  body[data-mobile-tab="modos"][data-modo-atom="conversa"] .hud-centerstage { flex: 1 1 auto !important; justify-content: center; }
-  body[data-mobile-tab="modos"][data-modo-atom="conversa"] .hud-centerstage #atom-char { width: min(180px, 26dvh) !important; height: min(180px, 26dvh) !important; }
+  body[data-mobile-tab="modos"] .hud-centerstage :is(.palco-frase, .palco-atalhos, .fala) { display: none !important; }
+  body[data-mobile-tab="modos"] .atom-stage { justify-content: center; }
+  body[data-mobile-tab="modos"][data-modo-atom="conversa"] .hud-centerstage { flex: 1 1 auto; justify-content: center; gap: 20px; overflow-y: auto; }
+  body[data-mobile-tab="modos"][data-modo-atom="conversa"] .hud-centerstage #atom-char { width: min(180px, 26dvh); height: min(180px, 26dvh); }
   body[data-mobile-tab="modos"][data-modo-atom="conversa"] .atom-pomodoro-clock { display: none; }
   body[data-mobile-tab="modos"][data-modo-atom="conversa"] .modos-aba { display: block; order: 2; flex: none; padding: 0 16px 20px; }
   .modos-aba h2 { margin: 0 0 28px; text-align: center; font: 700 26px/1.2 var(--font-hud); color: var(--text-primary); }
@@ -238,7 +225,6 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .modos-cartoes span { font-size: 14px; line-height: 1.35; color: var(--text-secondary); }
 
   /* Foco: webcam no começo, Atom, relógio e botões; tudo sem rolar */
-  body[data-modo-atom="foco"] .hud-header { display: none !important; }
   body[data-modo-atom="foco"] .modo-topo {
     display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; order: -2; flex: none; padding: 6px 8px;
     color: var(--text-primary); font-family: var(--font-hud);
@@ -248,13 +234,12 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   #modo-voltar { justify-self: start; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text-secondary); font: 500 16px/1 var(--font-hud); cursor: pointer; }
   body[data-modo-atom="foco"] .hud-cockpit > .focus-cam-dock:not(.hidden) { display: block; order: -1; flex: none; margin: 0 16px; }
   .hud-cockpit > .focus-cam-dock .focus-pip-stage { aspect-ratio: auto !important; height: min(24dvh, 200px); }
-  body[data-modo-atom="foco"] .hud-centerstage { flex: 1 1 auto !important; justify-content: space-evenly !important; gap: 8px; padding: 6px 16px 10px !important; }
-  body[data-modo-atom="foco"] .hud-centerstage .atom-stage { flex: none !important; }
-  body[data-modo-atom="foco"] .hud-centerstage .atom-stage-row { flex-direction: column !important; gap: 10px !important; }
-  body[data-modo-atom="foco"] .hud-centerstage #atom-char { width: min(150px, 18dvh) !important; height: min(150px, 18dvh) !important; }
+  body[data-modo-atom="foco"] .hud-centerstage { flex: 1 1 auto; min-height: 0; justify-content: space-evenly; gap: 8px; padding: 6px 16px 10px; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-stage-row { flex-direction: column; gap: 10px; }
+  body[data-modo-atom="foco"] .hud-centerstage #atom-char { width: min(150px, 18dvh); height: min(150px, 18dvh); }
   body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock { align-self: center; }
   body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: min(112px, 14dvh); }
-  body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock:not(.is-atom-clock) .pomo-retro { zoom: .8 !important; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock:not(.is-atom-clock) .pomo-retro { zoom: .8; }
   body[data-modo-atom="foco"] .foco-centro { gap: 10px; }
   .foco-tempo { font-size: 56px; }
   .foco-botoes { width: 100%; }
@@ -262,15 +247,14 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 
   /* Ajustes: folha que sobe por cima */
   #focus-drawer.hud-drawer {
-    top: auto !important; bottom: 0; right: 0 !important; height: 66dvh !important; z-index: 230 !important; visibility: hidden;
-    transform: translateY(100%); transition: transform .25s ease, visibility .25s; border: 0; border-radius: 22px 22px 0 0;
+    top: auto; bottom: 0; right: 0; height: 66dvh; z-index: 230; visibility: hidden;
+    transform: translateY(100%); transition: transform .25s ease, visibility .25s; border-radius: 22px 22px 0 0;
   }
   #focus-drawer.hud-drawer.open { transform: none; visibility: visible; }
   .focus-drawer-scrim { z-index: 229; background: rgba(4, 6, 12, .6); }
 
   /* Gestos: a tela inteira é da webcam */
-  body[data-modo-atom="gestos"] :is(.hud-header, .mobile-tabbar, .hud-centerstage, .hud-chat-panel) { display: none !important; }
-  body[data-modo-atom="gestos"] .hud-cockpit { position: relative; }
+  body[data-modo-atom="gestos"] :is(.mobile-tabbar, .hud-centerstage, .hud-chat-panel) { display: none !important; }
   body[data-modo-atom="gestos"] .gestos { display: flex; position: absolute; inset: 0; gap: 0; }
   .gestos-palco { border-radius: 0; }
   .gestos-topo { right: 16px; top: calc(18px + env(safe-area-inset-top)); }
@@ -353,14 +337,14 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .is-curta :is(p, .esteira-corrigir) { display: none; }
 .gestos:has([data-esteira="corrida"]) .esteira-btn { display: none; } /* o Terminar já está nos números */
 #esteira-pronto-btn { width: 100%; min-height: 64px; margin: 16px 0 auto; font-size: 19px; }
-@media (min-width: 761px) {
+@media (min-width: 901px) and (min-height: 501px) {
   .esteira-tela > * { max-width: 560px; }
   .esteira-tela { padding-top: 24px !important; }
   /* Nota aberta: na coluna da direita, entre os botões e a câmera, sem cobrir o texto */
   [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { left: auto; right: 16px; bottom: 182px; width: 230px; background: var(--bg-space); font-size: 12px; }
   [data-tela="lendo"] .esteira-faixa strong { font-size: 20px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px), (max-height: 500px) {
   .gestos-botoes { gap: 8px; }
   .gestos-botoes .modo-btn { padding: 0 4px; font-size: 14px; }
   [data-esteira="notas"] .esteira-faixa { left: 12px; right: 12px; top: calc(58px + env(safe-area-inset-top)); bottom: auto; width: auto; }

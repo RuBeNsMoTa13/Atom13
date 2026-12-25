@@ -4,6 +4,7 @@
  * O estado fica em body[data-modo-atom] e, no celular, também em body[data-mobile-tab].
  */
 import { GestosController } from './gestos.js';
+import { celular, aoMudarDeTela } from './tela.js';
 
 export class ModosController {
   constructor(app) {
@@ -11,7 +12,6 @@ export class ModosController {
     this.modo = 'conversa';
     this.gestos = new GestosController(app, () => this.ir(this.antesDosGestos));
     this.antesDosGestos = 'conversa';
-    this.celular = window.matchMedia('(max-width: 760px)');
 
     document.querySelectorAll('[data-ir-modo]').forEach((btn) => {
       btn.addEventListener('click', () => this.ir(btn.dataset.irModo));
@@ -24,18 +24,18 @@ export class ModosController {
 
     // Webcam do Foco: embaixo da lista no PC, no começo da tela no celular
     this.dock = document.getElementById('focus-cam-dock');
-    this.celular.addEventListener?.('change', () => this.posicionarWebcam());
+    aoMudarDeTela(() => this.posicionarWebcam());
     this.posicionarWebcam();
     this.pintar('chat');
   }
 
   posicionarWebcam() {
-    const casa = document.querySelector(this.celular.matches ? '.hud-cockpit' : '.hud-telemetry-panel');
+    const casa = document.querySelector(celular() ? '.hud-cockpit' : '.hud-telemetry-panel');
     if (this.dock && casa && this.dock.parentElement !== casa) casa.append(this.dock);
   }
 
   tocarAba(aba) {
-    if (aba === 'mais') { document.getElementById('mobile-menu-btn')?.click(); return; }
+    if (aba === 'mais') { this.app.alternarMenuMais(); return; }
     if (aba === 'chat') { this.ir('conversa'); return; }
     // Aba Modos: sessão de foco em andamento volta direto para ela
     const emSessao = this.app.focus.engine.phase !== 'IDLE';
