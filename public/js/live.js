@@ -23,6 +23,18 @@ class AtomMic extends AudioWorkletProcessor {
 registerProcessor('atom-mic', AtomMic);
 `;
 
+/** Erro com nome, para a tela mostrar a frase certa (avisos.js). `microfone` = o navegador não deixou usar o microfone. */
+const problema = (dados) => Object.assign(new Error(dados.code), { dados: { provider: 'google', ...dados } });
+
+/** O Google fecha a conexão com uma frase em inglês: descobre qual é o problema. */
+export function codigoDaQueda(motivo) {
+  const t = String(motivo || '');
+  if (/quota|exceeded|rate limit|resource exhausted/i.test(t)) return 'limite';
+  if (/api key|unauthenticated|permission/i.test(t)) return 'chave_recusada';
+  if (/not found|not supported|invalid model/i.test(t)) return 'modelo_indisponivel';
+  return 'servico_fora';
+}
+
 function toBase64(bytes) {
   let bin = '';
   const step = 0x8000;
@@ -40,7 +52,8 @@ function fromBase64(b64) {
 export class AtomLive {
   /**
    * @param {object} h callbacks: onState(state), onUserText(text, final), onAtomText(text, final),
-   *   onTurn(userText, atomText), onMouth(level|null), onMicLevel(0..100), onError(msg), onClose(reason)
+   *   onTurn(userText, atomText), onMouth(level|null), onMicLevel(0..100), onEnding() perto do limite de tempo,
+   *   onError({ code, ... }) não ligou, onClose({ code }) caiu no meio
    */
   constructor(h = {}) {
     this.h = h;
@@ -60,13 +73,15 @@ export class AtomLive {
     this.active = true;
     this.emit('onState', 'CONNECTING');
     try {
+      await this.askMic();
+      if (!this.active) { this.stop(true); return; }
       const res = await fetch('/api/live/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_key: sessionKey, native })
-      });
+      }).catch(() => { throw problema({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' }); });
       const info = await res.json().catch(() => ({}));
-      if (!res.ok || !info.success) throw new Error(info.error || 'Não consegui preparar o modo Live.');
+      if (!res.ok || !info.success) throw problema({ ...info, code: info.code || 'servico_fora' });
       if (!this.active) return;
 
       const url = info.auth === 'token'
@@ -92,16 +107,17 @@ export class AtomLive {
       await this.startMic();
       this.emit('onState', 'LISTENING');
     } catch (e) {
-      const msg = e && e.message ? e.message : String(e);
+      if (!e.dados) console.warn('[LIVE]', e);
+      const erro = e.dados || problema({ code: 'servico_fora' }).dados;
       const stillWanted = this.active; // se a pessoa desligou no meio, não tenta de novo
       this.stop(true);
       if (!stillWanted) return;
       // O modelo "mesma voz" pode não existir para a chave: tenta uma vez o de áudio nativo
-      if (!native && !_retry) {
-        this.emit('onFallback', msg);
+      if (!native && !_retry && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
+        this.emit('onFallback', erro.code);
         return this.start({ voice, systemPrompt, sessionKey, native: true, functions, _retry: true });
       }
-      this.emit('onError', msg);
+      this.emit('onError', erro);
     }
   }
 
@@ -110,13 +126,14 @@ export class AtomLive {
       let ready = false;
       const ws = new WebSocket(url);
       this.ws = ws;
-      const timer = setTimeout(() => { if (!ready) reject(new Error('O Gemini Live não respondeu a tempo.')); }, 15000);
+      const timer = setTimeout(() => { if (!ready) reject(problema({ code: 'servico_fora' })); }, 15000);
       ws.onopen = () => ws.send(JSON.stringify(setupMsg));
-      ws.onerror = () => { if (!ready) { clearTimeout(timer); reject(new Error('Falha ao conectar no Gemini Live.')); } };
+      ws.onerror = () => { if (!ready) { clearTimeout(timer); reject(problema({ code: navigator.onLine === false ? 'sem_internet' : 'servico_fora' })); } };
       ws.onclose = (ev) => {
         clearTimeout(timer);
-        if (!ready) { reject(new Error(ev.reason || `Conexão recusada pelo Gemini Live (código ${ev.code}).`)); return; }
-        if (this.active) { this.stop(true); this.emit('onClose', ev.reason || 'A sessão Live terminou.'); }
+        if (ev.reason) console.warn('[LIVE] fechou:', ev.code, ev.reason);
+        if (!ready) { reject(problema({ code: codigoDaQueda(ev.reason) })); return; }
+        this.drop({ provider: 'google', code: codigoDaQueda(ev.reason) });
       };
       ws.onmessage = async (ev) => {
         let data = ev.data;
@@ -135,7 +152,7 @@ export class AtomLive {
       this.emit('onToolCall', msg.toolCall.functionCalls);
       return;
     }
-    if (msg.goAway) this.emit('onError', 'O Gemini vai encerrar esta sessão Live em instantes (limite de tempo). É só ligar de novo.');
+    if (msg.goAway) this.emit('onEnding');
     const sc = msg.serverContent;
     if (!sc) return;
 
@@ -173,10 +190,18 @@ export class AtomLive {
 
   /* ---------------- Microfone -> Gemini ---------------- */
 
+  /** Pede o microfone antes de conectar: se o navegador não deixar, não adianta seguir. */
+  async askMic() {
+    try {
+      this.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+      });
+    } catch (e) {
+      throw problema({ code: 'microfone', nome: e.name === 'TypeError' ? 'NotAllowedError' : e.name });
+    }
+  }
+
   async startMic() {
-    this.micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-    });
     const Ctx = window.AudioContext || window.webkitAudioContext;
     this.inCtx = new Ctx();
     await this.inCtx.resume();
@@ -309,6 +334,13 @@ export class AtomLive {
   }
 
   /* ---------------- Encerrar ---------------- */
+
+  /** Caiu no meio da conversa (o servidor fechou ou a internet sumiu). */
+  drop(erro) {
+    if (!this.active) return;
+    this.stop(true);
+    this.emit('onClose', erro);
+  }
 
   stop(silent = false) {
     const wasActive = this.active;
