@@ -192,85 +192,73 @@ export class GestosController {
     this.nivel = nivelDoVault(this.notas, pasta);
     this.pagina = pagina;
     this.montarRoda();
+    this.roda.classList.remove('com-escolha');
     this.mudarTela('roda');
     this.posicionar();
   }
 
+  /** Quantos nomes cabem com folga para a mão; "Voltar" ocupa um deles. */
+  cabem() {
+    const linhas = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
+    return linhas - (pastaDeCima(this.notas, this.nivel.pasta) !== null ? 1 : 0);
+  }
+
+  /** Nomes um embaixo do outro: o que o dedo aponta cresce, os outros ficam apagados. */
   montarRoda() {
-    const max = this.palco.clientWidth < 620 ? 6 : 8;
-    this.itens = paginaDaRoda(this.nivel.itens, this.pagina, max);
+    this.itens = paginaDaRoda(this.nivel.itens, this.pagina, this.cabem());
     this.escolhido = -1;
-    const temVolta = pastaDeCima(this.notas, this.nivel.pasta) !== null;
-    this.centro = document.createElement('div');
-    this.centro.className = 'gestos-centro';
-    this.centro.append(document.createElement('strong'), document.createElement('span'));
-    const anel = document.createElement('i');
-    anel.className = 'gestos-anel';
-    this.pilulas = this.itens.map((item) => {
+    const linhas = this.itens.map((item) => {
+      const conta = item.tipo === 'pasta' ? contarItens(nivelDoVault(this.notas, item.caminho).itens)
+        : item.tipo === 'mais' ? 'ver as outras' : 'nota';
+      return { icone: item.tipo === 'nota' ? 'nota' : item.tipo, nome: item.nome, conta, tipo: item.tipo, acao: () => this.abrir(item) };
+    });
+    if (pastaDeCima(this.notas, this.nivel.pasta) !== null) {
+      linhas.push({ icone: 'voltar', nome: 'Voltar', conta: 'pasta de cima', tipo: 'volta', acao: () => this.voltar() });
+    }
+    this.alvos = linhas.map(({ icone, nome, conta, tipo, acao }) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `gestos-item is-${item.tipo}`;
-      const nome = document.createElement('span');
-      nome.textContent = item.nome;
-      if (item.tipo === 'pasta') b.insertAdjacentHTML('beforeend', '<svg class="ic" aria-label="Pasta"><use href="#i-pasta"/></svg>');
-      b.append(nome);
-      b.addEventListener('click', () => this.abrir(item));
+      b.className = `gestos-item is-${tipo}`;
+      b.innerHTML = `<span class="gestos-nome"><svg class="ic" aria-hidden="true"><use href="#i-${icone}"/></svg><span><strong></strong><small></small></span></span>`;
+      b.querySelector('strong').textContent = nome;
+      b.querySelector('small').textContent = conta;
+      b.addEventListener('click', acao);
       return b;
     });
-    if (temVolta) {
-      const volta = document.createElement('button');
-      volta.type = 'button';
-      volta.className = 'gestos-volta';
-      volta.textContent = '‹ Voltar';
-      volta.addEventListener('click', () => this.voltar());
-      this.centro.append(volta);
-    }
-    this.roda.replaceChildren(anel, ...this.pilulas, this.centro);
-    this.escreverCentro();
+    const topo = document.createElement('div');
+    topo.className = 'gestos-topo';
+    topo.append(document.createElement('strong'), document.createElement('span'));
+    topo.children[0].textContent = this.nivel.pasta.split('/').pop() || 'Minhas notas';
+    topo.children[1].textContent = contarItens(this.nivel.itens);
+    this.roda.replaceChildren(topo, ...this.alvos);
   }
 
   posicionar() {
-    if (!this.pilulas) return;
-    const w = this.palco.clientWidth;
+    if (!this.alvos) return;
     const h = this.palco.clientHeight;
-    const max = w < 620 ? 6 : 8;
-    if (paginaDaRoda(this.nivel.itens, this.pagina, max).length !== this.itens.length) this.montarRoda();
-    const rx = Math.min(w / 2 - (w < 620 ? 74 : 120), 330);
-    // Roda um pouco para cima: apontar para o item de baixo não pode tirar a mão da câmera
-    const cy = h * 0.43;
-    const ry = Math.min(cy - 70, w < 620 ? 230 : 260);
-    this.roda.style.setProperty('--cy', `${cy}px`);
-    this.roda.style.setProperty('--rx', `${rx}px`);
-    this.roda.style.setProperty('--ry', `${ry}px`);
-    this.centros = this.pilulas.map((b, i) => {
-      const angulo = -Math.PI / 2 + (i / this.pilulas.length) * Math.PI * 2;
-      const c = { x: w / 2 + Math.cos(angulo) * rx, y: cy + Math.sin(angulo) * ry };
-      b.style.left = `${c.x}px`;
-      b.style.top = `${c.y}px`;
-      return c;
+    if (paginaDaRoda(this.nivel.itens, this.pagina, this.cabem()).length !== this.itens.length) this.montarRoda();
+    // Para antes do fim da tela: apontar para o último nome não pode tirar a mão da câmera
+    const topo = 64;
+    const altura = Math.min(124, (h * 0.86 - topo) / this.alvos.length);
+    const inicio = topo + Math.max(0, (h * 0.86 - topo - altura * this.alvos.length) / 2);
+    this.roda.style.setProperty('--linha', `${altura}px`);
+    this.centros = this.alvos.map((b, i) => {
+      b.style.top = `${inicio + altura * i}px`;
+      return { x: 0, y: inicio + altura * (i + 0.5) };
     });
-    this.alcance = Math.min(rx, ry) * 0.62;
-    // O "Voltar" fica no meio da roda e também pode ser escolhido com a mão
-    const volta = this.roda.querySelector('.gestos-volta');
-    this.alvos = volta ? [...this.pilulas, volta] : this.pilulas;
-    if (volta) this.centros.push({ x: w / 2, y: cy + 34 });
+    this.alcance = altura * 0.9;
   }
 
-  escreverCentro() {
-    const item = this.itens[this.escolhido];
-    const atual = this.nivel.pasta.split('/').pop();
-    const [nome, conta] = this.centro.children;
-    nome.textContent = item ? item.nome : atual || 'Minhas notas';
-    conta.textContent = item?.tipo === 'nota' ? 'nota' : item?.tipo === 'mais' ? 'ver as outras'
-      : contarItens(item ? nivelDoVault(this.notas, item.caminho).itens : this.nivel.itens);
-  }
-
+  /** Só a altura da mão importa: cada nome vale a largura inteira. */
   apontar(ponto) {
     const antes = this.escolhido;
-    this.escolhido = ponto ? itemMaisPerto(this.centros, ponto, antes, this.alcance) : -1;
+    this.escolhido = ponto ? itemMaisPerto(this.centros, { x: 0, y: ponto.y }, antes, this.alcance) : -1;
     if (antes === this.escolhido) return;
-    this.alvos.forEach((b, i) => b.classList.toggle('is-escolhido', i === this.escolhido));
-    this.escreverCentro();
+    this.alvos.forEach((b, i) => {
+      b.classList.toggle('is-escolhido', i === this.escolhido);
+      b.classList.toggle('is-perto', this.escolhido >= 0 && Math.abs(i - this.escolhido) === 1);
+    });
+    this.roda.classList.toggle('com-escolha', this.escolhido >= 0);
   }
 
   abrir(item) {
