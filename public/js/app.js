@@ -1751,7 +1751,9 @@ class JarvisApp {
   pintarConversas() {
     this.pintarEstado();
     document.body.classList.toggle('sem-historico', !Conversas.list().length);
-    if (!el('history-panel').classList.contains('hidden')) this.renderHistory();
+    // Está escrevendo um nome novo ou decidindo se apaga: não mexe na lista debaixo da mão da pessoa
+    const mexendo = el('history-list').querySelector('input, .is-main');
+    if (!mexendo && !el('history-panel').classList.contains('hidden')) this.renderHistory();
   }
 
   toggleHistory(open = el('history-panel').classList.contains('hidden')) {
@@ -1817,13 +1819,17 @@ class JarvisApp {
   }
 
   apagarConversa(id) {
+    const atual = id === this.conversationId;
+    if (atual) this.pararResposta(); // antes de apagar: parar guarda o pedaço que já chegou
     Conversas.remove(id);
     this.audio.playToolBeep();
-    if (id === this.conversationId) {
-      this.pararResposta();
+    if (atual) {
       this.startNewConversation(true);
       this.toggleHistory(true);
-    } else this.pintarConversas();
+    } else {
+      this.renderHistory();
+      this.pintarConversas();
+    }
   }
 
   renderMarkdown(text) {
