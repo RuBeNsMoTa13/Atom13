@@ -51,6 +51,17 @@ export function itemMaisPerto(centros, ponto, atual, alcance) {
 }
 
 // ---------- MÃO ----------
+/** Índice do botão mais perto do dedo, até `folga` px fora da borda; -1 quando nenhum. */
+export function botaoPerto(caixas, ponto, folga) {
+  let melhor = -1;
+  let menor = folga;
+  caixas.forEach((c, i) => {
+    const d = Math.hypot(Math.max(c.x - ponto.x, 0, ponto.x - c.x - c.w), Math.max(c.y - ponto.y, 0, ponto.y - c.y - c.h));
+    if (d < menor) { menor = d; melhor = i; }
+  });
+  return melhor;
+}
+
 /** Da posição na câmera para a tela: imagem espelhada e cortada para preencher (object-fit: cover). */
 export function naTela(ponto, video, tela) {
   const escala = Math.max(tela.w / video.w, tela.h / video.h);
@@ -155,7 +166,10 @@ export function comandoDeVoz(frase, { lendoAgora = '', chamado = false } = {}) {
   const direto = COMANDOS.find(([, regra]) => regra.test(dita));
   if (direto) return { acao: direto[0] };
   const abrir = dita.match(/^(?:abre|abra|abrir|le|leia|ler)\s+(?:(?:a|o|as|os|minha|meu)\s+)?(?:(nota|pasta)\s+)?(?:(?:de|do|da|sobre)\s+)?(.+?)(?:\s+e\s+(?:le|leia|ler)\b.*)?$/);
-  if (abrir) return { acao: 'abrir', alvo: abrir[2], ...(abrir[1] && { tipo: abrir[1] }) };
+  if (abrir) {
+    const ler = /(?:^|\se\s)(?:le|leia|ler)\b/.test(dita); // "abre X" só abre; "lê X" e "abre X e lê" também leem
+    return { acao: 'abrir', alvo: abrir[2], ...(abrir[1] && { tipo: abrir[1] }), ...(ler && { ler }) };
+  }
   // Pergunta: devolve como foi dita, com acentos, sem o "Atom" da frente
   const partes = String(frase).split(/(?:^|[\s,.!?])(?:atom|[áa]tomo|aton|a tom)(?=[\s,.!?]|$)/i);
   return { acao: 'perguntar', texto: partes.at(-1).replace(/^[\s,.!?]+/, '').trim() || dita };

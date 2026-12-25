@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera
+  simOuNao, contarItens, luzDaCamera, botaoPerto
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -90,7 +90,9 @@ test('só atende quem chama pelo nome', () => {
   assert.deepEqual(a('Atom'), { acao: 'chamou' });
   assert.deepEqual(a('pausa', { chamado: true }), { acao: 'pausar' });
   assert.deepEqual(a('você viu o jogo Atom lê pra mim'), { acao: 'continuar' });
-  assert.deepEqual(a('Atom, abre redes e lê pra mim'), { acao: 'abrir', alvo: 'redes' });
+  assert.deepEqual(a('Atom, abre redes e lê pra mim'), { acao: 'abrir', alvo: 'redes', ler: true });
+  assert.deepEqual(a('Atom, abre redes'), { acao: 'abrir', alvo: 'redes' });
+  assert.equal(a('Atom, lê a nota redes').ler, true);
   assert.deepEqual(a('Atom, o que é função?'), { acao: 'perguntar', texto: 'o que é função?' });
   assert.equal(a('átomo', { lendoAgora: 'O átomo tem um núcleo.' }), null, 'não obedece à própria voz');
 });
@@ -147,4 +149,12 @@ test('webcam escura clareia, clara escurece, com limite', () => {
   assert.ok(luzDaCamera(150) < 0.7);
   assert.equal(luzDaCamera(0), 2.4);
   assert.equal(luzDaCamera(255), 0.55);
+});
+
+test('botão apontado aceita um pouco fora da borda', () => {
+  const caixas = [{ x: 100, y: 0, w: 100, h: 50 }, { x: 100, y: 70, w: 100, h: 50 }];
+  assert.equal(botaoPerto(caixas, { x: 150, y: 20 }, 36), 0);
+  assert.equal(botaoPerto(caixas, { x: 90, y: 100 }, 36), 1);
+  assert.equal(botaoPerto(caixas, { x: 10, y: 100 }, 36), -1);
+  assert.equal(botaoPerto(caixas, { x: 900, y: 900 }, Infinity), 1);
 });

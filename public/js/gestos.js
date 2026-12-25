@@ -6,7 +6,7 @@
 import { carregarMediaPipe } from './focus-vision.js';
 import {
   nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera
+  simOuNao, contarItens, luzDaCamera, botaoPerto
 } from './gestos-logica.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
@@ -17,8 +17,9 @@ const OSSOS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [
 const INTERVALO_MS = 30;
 const LARGURA_LIDA = 960; // o suficiente para achar a mão, e mais leve que a câmera inteira
 const TEMPOS_RODA = { pinca: 90, palma: Infinity };
-const TEMPOS_LEITURA = { pinca: 800, palma: 600 };
-const FOLGA_DEPOIS_DE_ABRIR = 3000; // a mão ainda está abrindo da pinça: não é pedido de pausa
+const TEMPOS_LEITURA = { pinca: 90, palma: 600 };
+const FORCA_DO_ARRASTO = 1.8; // a nota anda mais que a mão, para o braço cansar menos
+const SOSSEGO_DEPOIS_DE_ARRASTAR = 6000; // rolou por conta própria: a leitura não puxa a página de volta
 const ESPERA_DEPOIS_DO_NOME = 7000; // disse só "Atom": a próxima frase é com ele
 const ESPERA_SIM_OU_NAO = 12000;
 const PAUSA_DEPOIS_DA_RESPOSTA = 5000; // tempo para outra pergunta antes de voltar a ler
@@ -58,6 +59,7 @@ export class GestosController {
     el('gestos-sair-btn').addEventListener('click', aoSair);
     this.aoSair = aoSair;
     this.lerBtn.addEventListener('click', () => this.alternarLeitura());
+    el('gestos-voltar-btn').addEventListener('click', () => this.voltar());
     this.vozBtn.classList.toggle('hidden', !Reconhecimento);
     this.vozBtn.addEventListener('click', () => {
       this.vozLigada = !this.vozLigada;
@@ -135,26 +137,30 @@ export class GestosController {
   dicas() {
     if (this.pergunta?.item) {
       el('gestos-dica').textContent = 'Fale “sim” ou “não”.';
-      el('gestos-dica-voz').textContent = this.webcam === 'erro' ? '' : 'Ou junte os dedos para sim e abra a mão para não.';
-      this.lerBtn.classList.add('hidden');
+      el('gestos-dica-voz').textContent = this.webcam === 'erro' ? '' : 'Ou aponte para a resposta e junte os dedos.';
+      return;
+    }
+    if (this.pergunta && this.tela === 'roda') {
+      el('gestos-dica').textContent = 'Junte os dedos para fechar.';
+      el('gestos-dica-voz').textContent = 'Ou fale: “Atom, voltar”';
       return;
     }
     const lendo = this.tela === 'lendo';
     const semMao = this.webcam === 'erro';
     const pausada = !!this.leitura?.pausada;
+    const comecou = !!this.leitura?.comecou;
     const dica = this.tela === 'aviso' && this.aviso.querySelector('button') && !semMao ? 'Aponte para o botão e junte os dedos.'
       : this.tela === 'roda' ? (semMao ? 'Toque ou fale o nome da nota.' : 'Junte os dedos para abrir.')
-      : lendo ? (semMao ? (pausada ? 'Leitura pausada.' : 'Lendo para você.') : pausada ? 'Mão aberta continua.' : 'Mão aberta pausa.')
+      : lendo ? (semMao ? (pausada ? 'Nota aberta.' : 'Lendo para você.') : pausada ? 'Junte os dedos e arraste para rolar.' : 'Mão aberta pausa.')
       : '';
     const exemplo = this.nivel?.itens[0]?.nome;
     const comVoz = this.vozLigada && Reconhecimento;
     el('gestos-dica').textContent = dica;
-    el('gestos-dica-voz').textContent = !comVoz || !dica ? (lendo && !semMao ? 'Dedos juntos volta para as notas.' : '')
+    el('gestos-dica-voz').textContent = !comVoz || !dica ? ''
       : this.tela === 'aviso' ? ''
-      : lendo ? `Ou fale: “Atom, ${pausada ? 'continua' : 'pausa'}”, ou pergunte: “Atom, …?”`
+      : lendo ? `Ou fale: “Atom, ${!pausada ? 'pausa' : comecou ? 'continua' : 'lê pra mim'}”, ou pergunte: “Atom, …?”`
       : exemplo ? `Ou fale o nome: “${exemplo}”` : '';
-    this.lerBtn.classList.toggle('hidden', !lendo);
-    this.lerBtn.textContent = pausada ? 'Continuar' : 'Pausar';
+    this.lerBtn.textContent = !pausada ? 'Pausar' : comecou ? 'Continuar' : 'Ler para mim';
     this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
     this.vozBtn.textContent = this.vozLigada ? 'Voz ligada' : 'Voz desligada';
   }
@@ -261,14 +267,15 @@ export class GestosController {
     this.roda.classList.toggle('com-escolha', this.escolhido >= 0);
   }
 
-  abrir(item) {
+  abrir(item, ler = false) {
     if (item.tipo === 'mais') this.mostrarPasta(this.nivel.pasta, this.pagina + 1);
     else if (item.tipo === 'pasta') this.mostrarPasta(item.caminho);
-    else this.lerNota(item.caminho);
+    else this.abrirNota(item.caminho, ler);
     this.app.audio.playToolBeep();
   }
 
   voltar() {
+    if (this.pergunta) { this.fecharResposta(); return; }
     if (this.tela === 'lendo') {
       this.pararLeitura();
       this.mostrarPasta(this.nivel.pasta, this.pagina);
@@ -279,10 +286,11 @@ export class GestosController {
   }
 
   // ---------- LEITURA ----------
-  async lerNota(caminho) {
+  /** Abre em silêncio; só lê em voz alta quando a pessoa pede. */
+  async abrirNota(caminho, ler = false) {
     this.fecharResposta();
     this.pararLeitura();
-    const leitura = { caminho, indice: 0, pausada: false, aberta: performance.now() };
+    const leitura = { caminho, indice: 0, pausada: true, comecou: false };
     this.leitura = leitura;
     this.avisar('Abrindo a nota…');
     try {
@@ -293,9 +301,8 @@ export class GestosController {
       this.nota.scrollTop = 0;
       leitura.blocos = this.app.vault.blocks(this.nota);
       this.app.vault.drawDiagrams(this.nota);
-      leitura.aberta = performance.now();
       this.mudarTela('lendo');
-      this.falar(leitura);
+      if (ler) this.falar(leitura);
     } catch (e) {
       if (this.leitura !== leitura) return;
       this.leitura = null;
@@ -307,19 +314,23 @@ export class GestosController {
     const vez = leitura.vez = {}; // pausar, pular e repetir trocam a vez
     const valendo = () => this.leitura === leitura && leitura.vez === vez;
     leitura.pausada = false;
+    leitura.comecou = true;
+    leitura.retomar = false;
     this.dicas();
     while (leitura.indice < leitura.blocos.length) {
       const { el: bloco, text } = leitura.blocos[leitura.indice];
       this.nota.querySelector('.is-reading')?.classList.remove('is-reading');
       bloco.classList.add('is-reading');
-      bloco.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (performance.now() > (this.sossegoAte || 0)) bloco.scrollIntoView({ block: 'center', behavior: 'smooth' });
       const terminou = await this.app.vault.speakBlock(text, valendo);
       if (!valendo()) return;
       if (!terminou) { leitura.pausada = true; this.dicas(); return; } // Esc ou outra fala interrompeu
       leitura.indice++;
     }
-    this.leitura = null;
-    this.mostrarPasta(this.nivel.pasta, this.pagina);
+    // Acabou: a nota continua aberta, pronta para ler de novo
+    this.nota.querySelector('.is-reading')?.classList.remove('is-reading');
+    Object.assign(leitura, { indice: 0, pausada: true, comecou: false, vez: null });
+    this.dicas();
   }
 
   alternarLeitura() {
@@ -330,11 +341,20 @@ export class GestosController {
 
   pausar() {
     const l = this.leitura;
+    if (l) l.retomar = false;
     if (!l?.blocos || l.pausada) return;
     l.pausada = true;
     l.vez = null;
     this.app.audio.stopSpeaking();
     this.dicas();
+  }
+
+  /** Para só enquanto o Atom ouve ou responde; volta sozinho se estava lendo. */
+  segurar() {
+    const l = this.leitura;
+    const lia = !!l?.blocos && (!l.pausada || l.retomar);
+    this.pausar();
+    if (l) l.retomar = lia;
   }
 
   irPara(passo) {
@@ -349,7 +369,7 @@ export class GestosController {
   notaVizinha(passo) {
     const notas = this.nivel?.itens.filter((i) => i.tipo === 'nota') || [];
     const i = notas.findIndex((n) => n.caminho === this.leitura?.caminho);
-    if (notas.length) this.lerNota(notas[(i + passo + notas.length) % notas.length].caminho);
+    if (notas.length) this.abrirNota(notas[(i + passo + notas.length) % notas.length].caminho, !!this.leitura && !this.leitura.pausada);
   }
 
   pararLeitura() {
@@ -455,17 +475,37 @@ export class GestosController {
     this.palco.style.setProperty('--luz', luzDaCamera(soma / (data.length / 4)).toFixed(2));
   }
 
-  /** Avisos também têm botão: dá para escolher com a mão. */
-  apontarAviso(cursor, disparou) {
+  /** Acende o botão que o dedo aponta e clica nele quando os dedos se juntam. Devolve se clicou. */
+  apontarBotoes(botoes, cursor, gesto, disparou, folga) {
     const palco = this.palco.getBoundingClientRect();
-    const botoes = [...this.aviso.querySelectorAll('button')];
-    const centros = botoes.map((b) => {
-      const r = b.getBoundingClientRect();
-      return { x: r.x + r.width / 2 - palco.x, y: r.y + r.height / 2 - palco.y };
-    });
-    const perto = cursor ? itemMaisPerto(centros, cursor, -1, 130) : -1;
-    botoes.forEach((b, i) => b.classList.toggle('is-escolhido', i === perto));
-    if (disparou === 'pinca') botoes[perto]?.click();
+    // Com os dedos juntos a escolha fica presa, como na lista de notas
+    if (gesto !== 'pinca' || !botoes.includes(this.botao)) {
+      const caixas = botoes.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { x: r.x - palco.x, y: r.y - palco.y, w: r.width, h: r.height };
+      });
+      this.botao = cursor ? botoes[botaoPerto(caixas, cursor, folga)] || null : null;
+    }
+    botoes.forEach((b) => b.classList.toggle('is-escolhido', b === this.botao));
+    if (disparou !== 'pinca' || !this.botao) return false;
+    this.botao.classList.remove('is-escolhido');
+    this.botao.click();
+    this.botao = null;
+    return true;
+  }
+
+  /** Nota aberta: botões, arrastar a página e mão aberta para pausar. */
+  mandarNaNota(cursor, gesto, disparou) {
+    if (this.arrasto && gesto === 'pinca' && cursor) {
+      this.nota.scrollTop = this.arrasto.rolagem + (this.arrasto.y - cursor.y) * FORCA_DO_ARRASTO;
+      this.sossegoAte = performance.now() + SOSSEGO_DEPOIS_DE_ARRASTAR;
+      return;
+    }
+    this.arrasto = null;
+    const clicou = this.apontarBotoes([this.lerBtn, el('gestos-voltar-btn')], cursor, gesto, disparou, 36);
+    if (clicou || !disparou) return;
+    if (disparou === 'pinca') { if (cursor) this.arrasto = { y: cursor.y, rolagem: this.nota.scrollTop }; }
+    else if (this.leitura?.comecou) this.alternarLeitura();
   }
 
   verMao(pontos, agora) {
@@ -477,23 +517,21 @@ export class GestosController {
     const estado = pontos ? 'vendo' : 'procurando';
     if (estado !== this.webcam) this.chip(estado, pontos ? 'Vendo sua mão' : 'Mostre sua mão');
     const escolhendo = this.tela === 'roda' ? !this.pergunta?.item : this.tela === 'aviso' && this.aviso.querySelector('button');
-    this.desenharMao(pontos, video, tela, escolhendo ? cursor : null, gesto === 'pinca');
+    this.desenharMao(pontos, video, tela, cursor && (escolhendo || lendo || this.pergunta?.item) ? cursor : null, gesto === 'pinca');
 
     if (this.app.vaultDrawer.classList.contains('open')) return;
     if (this.pergunta?.item) {
-      if (disparou) this.responder(disparou === 'pinca');
-      return;
-    }
-    if (this.tela === 'roda') {
+      if (disparou === 'palma') this.responder(false);
+      else this.apontarBotoes([el('gestos-sim-btn'), el('gestos-nao-btn')], cursor, gesto, disparou, Infinity);
+    } else if (this.tela === 'roda' && this.pergunta) {
+      if (disparou === 'pinca') this.fecharResposta(); // a lista está escondida atrás da resposta
+    } else if (this.tela === 'roda') {
       // Com os dedos juntos a escolha fica presa: juntar não pode mudar de item
       if (gesto !== 'pinca' || !cursor) this.apontar(cursor);
       if (disparou === 'pinca' && this.escolhido >= 0) this.alvos[this.escolhido].click();
     } else if (this.tela === 'aviso') {
-      this.apontarAviso(cursor, disparou);
-    } else if (lendo && disparou) {
-      if (disparou === 'pinca') this.voltar();
-      else if (agora - this.leitura.aberta > FOLGA_DEPOIS_DE_ABRIR) this.alternarLeitura();
-    }
+      this.apontarBotoes([...this.aviso.querySelectorAll('button')], cursor, gesto, disparou, 70);
+    } else if (lendo) this.mandarNaNota(cursor, gesto, disparou);
   }
 
   desenharMao(pontos, video, tela, cursor, juntos) {
@@ -508,6 +546,7 @@ export class GestosController {
     c.clearRect(0, 0, tela.w, tela.h);
     if (!pontos) return;
     const p = pontos.map((x) => naTela(x, video, tela));
+    c.globalAlpha = this.tela === 'lendo' ? 0.4 : 1; // por cima do texto, mais apagada
     const grosso = Math.max(1.5, Math.min(4, tela.w / 220));
     c.lineWidth = grosso;
     c.lineCap = 'round';
@@ -518,11 +557,17 @@ export class GestosController {
     c.fillStyle = '#fff';
     p.forEach((q) => { c.beginPath(); c.arc(q.x, q.y, grosso * 1.2, 0, Math.PI * 2); c.fill(); });
     if (!cursor) return;
+    // Cursor: círculo aberto apontando, cheio quando os dedos estão juntos
+    c.globalAlpha = 1;
+    c.beginPath();
+    c.arc(cursor.x, cursor.y, juntos ? 14 : 22, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(6, 9, 17, .7)';
+    c.lineWidth = 7;
+    c.stroke();
     c.strokeStyle = '#fff';
     c.lineWidth = 3;
-    c.beginPath();
-    c.arc(cursor.x, cursor.y, juntos ? 12 : 22, 0, Math.PI * 2);
     c.stroke();
+    if (juntos) { c.fillStyle = '#ef4444'; c.fill(); }
   }
 
   // ---------- VOZ ----------
@@ -589,7 +634,7 @@ export class GestosController {
     this.fecharResposta();
     if (acao === 'abrir') {
       const item = this.acharItem(comando.alvo, { tipo: comando.tipo });
-      if (item) this.abrirFalado(item, comando.alvo);
+      if (item) this.abrirFalado(item, comando.alvo, comando.ler);
       else this.naoAchei(comando.alvo);
     } else if (acao === 'voltar') { if (!respondendo) this.voltar(); }
     else if (acao === 'mais' && this.tela === 'roda') this.mostrarPasta(this.nivel.pasta, this.pagina + 1);
@@ -612,8 +657,8 @@ export class GestosController {
   }
 
   /** Pasta abre na hora e o Atom conta o que tem nela; nota ele confirma antes, porque pode ter ouvido errado. */
-  abrirFalado(item, dito) {
-    if (item.tipo === 'nota') { this.confirmar(item, dito); return; }
+  abrirFalado(item, dito, ler = false) {
+    if (item.tipo === 'nota') { this.confirmar(item, dito, { ler }); return; }
     this.fecharResposta();
     this.pararLeitura();
     this.abrir(item);
@@ -629,12 +674,12 @@ export class GestosController {
   }
 
   // ---------- CONFIRMAÇÃO ----------
-  async confirmar(item, dito, fora = []) {
+  async confirmar(item, dito, { fora = [], ler = false } = {}) {
     this.fecharResposta();
-    this.pausar();
+    this.segurar();
     clearTimeout(this.fimDaEscuta);
     const leitura = this.tela === 'lendo' ? this.leitura : null;
-    const pergunta = this.pergunta = { item, dito, fora, leitura };
+    const pergunta = this.pergunta = { item, dito, fora, ler, leitura };
     const [onde, corpo] = this.resposta.children;
     onde.textContent = item.caminho.split('/').slice(0, -1).join(' › ');
     corpo.textContent = `É a nota “${item.nome}”?`;
@@ -648,19 +693,19 @@ export class GestosController {
   }
 
   responder(sim, outra = '') {
-    const { item, dito, fora } = this.pergunta || {};
+    const { item, dito, fora, ler } = this.pergunta || {};
     if (!item) return;
     if (sim) {
       this.fecharResposta();
       this.pararLeitura();
-      this.abrir(item);
+      this.abrir(item, ler);
       return;
     }
     // "Não, é a Busca semântica" ou a próxima nota parecida com o que foi dito
     const recusadas = [...fora, item.caminho];
     const nome = outra || dito;
     const proxima = this.acharItem(nome, { fora: recusadas, tipo: outra ? '' : 'nota' });
-    if (proxima?.tipo === 'nota') this.confirmar(proxima, nome, recusadas);
+    if (proxima?.tipo === 'nota') this.confirmar(proxima, nome, { fora: recusadas, ler });
     else if (proxima) this.abrirFalado(proxima, nome);
     else if (this.desistir()) return;
     else { this.escutar(); this.dizer('Qual nota, então?'); }
@@ -671,6 +716,7 @@ export class GestosController {
     const { leitura } = this.pergunta || {};
     this.fecharResposta();
     if (!leitura || leitura !== this.leitura) return false;
+    if (!leitura.retomar) return false;
     this.falar(leitura);
     return true;
   }
@@ -679,20 +725,23 @@ export class GestosController {
   /** Disse só "Atom": para de ler e presta atenção na próxima frase. */
   escutar() {
     this.fecharResposta();
-    this.pausar();
+    this.segurar();
     this.chamadoAte = performance.now() + ESPERA_DEPOIS_DO_NOME;
     el('gestos-dica').textContent = 'Pode falar.';
     el('gestos-dica-voz').textContent = 'Estou ouvindo você.';
     this.app.audio.playToolBeep();
     clearTimeout(this.fimDaEscuta);
-    this.fimDaEscuta = setTimeout(() => this.dicas(), ESPERA_DEPOIS_DO_NOME);
+    this.fimDaEscuta = setTimeout(() => {
+      this.dicas();
+      if (this.leitura?.retomar && !this.pergunta) this.falar(this.leitura);
+    }, ESPERA_DEPOIS_DO_NOME);
   }
 
   async perguntar(texto) {
     const { app } = this;
     if (app.isGenerating) return;
     this.fecharResposta();
-    this.pausar();
+    this.segurar();
     clearTimeout(this.fimDaEscuta);
     const leitura = this.tela === 'lendo' ? this.leitura : null;
     const pergunta = this.pergunta = { leitura };
@@ -701,6 +750,7 @@ export class GestosController {
     quem.textContent = texto;
     corpo.textContent = 'Pensando…';
     this.palco.classList.add('com-resposta');
+    this.dicas();
     app.chatInput.value = texto;
     let respondeu = false;
     await app.handleUserSubmit({
@@ -717,7 +767,7 @@ export class GestosController {
         if (!valendo()) return;
         this.falandoResposta = '';
         // Estava lendo uma nota: volta de onde parou, com um tempo para outra pergunta
-        if (leitura && leitura === this.leitura) {
+        if (leitura?.retomar && leitura === this.leitura) {
           pergunta.volta = setTimeout(() => { if (valendo() && this.leitura === leitura) { this.fecharResposta(); this.falar(leitura); } }, PAUSA_DEPOIS_DA_RESPOSTA);
         }
       }

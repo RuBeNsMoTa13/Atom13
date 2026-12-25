@@ -2,8 +2,11 @@
 export const NOTAS_DE_EXEMPLO = {
   'Notas de exemplo/Como usar.md': `Aponte com o dedo indicador para uma nota e junte o polegar com o indicador para abrir.
 
+## Com a nota aberta
+Junte os dedos e arraste para cima ou para baixo para rolar. Aponte para "Ler para mim" e junte os dedos para eu ler. Para sair, aponte para "Voltar".
+
 ## Durante a leitura
-Abra a mão para pausar. Abra de novo para continuar. Junte os dedos para voltar às notas.
+Abra a mão para pausar. Abra de novo para continuar.
 
 ## Por voz
 Diga o nome da nota. Quando eu estiver lendo, comece com "Atom", como em "Atom, pausa".`,
