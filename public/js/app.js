@@ -15,6 +15,7 @@ import { JarvisAPI } from './api.js';
 import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
+import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
 
 class JarvisApp {
   constructor() {
@@ -1466,12 +1467,7 @@ class JarvisApp {
 
     this.modalDossierTitle.innerText = res.filename;
     
-    // Renderizar com Marked
-    if (window.marked) {
-      this.modalDossierContent.innerHTML = window.marked.parse(res.content);
-    } else {
-      this.modalDossierContent.innerText = res.content;
-    }
+    this.modalDossierContent.innerHTML = this.renderMarkdown(res.content);
 
     if (this.modalDownloadBtn) {
       this.modalDownloadBtn.onclick = () => this.downloadFile(filename);
@@ -1703,7 +1699,7 @@ class JarvisApp {
       },
 
       onClientAction: (actionEvent) => {
-        if (actionEvent.action === 'open_url' && actionEvent.url) {
+        if (actionEvent.action === 'open_url' && linkSeguro(actionEvent.url)) {
           window.open(actionEvent.url, '_blank');
           this.logTerminal(`[AÇÃO CLIENTE]: Aberto link no navegador: ${actionEvent.url}`, 'sys');
         }
@@ -2444,7 +2440,7 @@ class JarvisApp {
   }
 
   escapeHtml(t) {
-    return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return escapar(t);
   }
 
   startNewConversation(welcomeText = null, silent = false) {
@@ -2629,8 +2625,8 @@ class JarvisApp {
         const toolTypeClass = toolEvent.tool.includes('search') ? 'search' : toolEvent.tool.includes('command') ? 'cmd' : 'dossier';
         badge.className = `tool-execution-card ${toolTypeClass}`;
         badge.innerHTML = `
-          <div class="tool-header-line">${ic('raio')} ${toolEvent.label}</div>
-          <div>${toolEvent.details}</div>
+          <div class="tool-header-line">${ic('raio')} ${escapar(toolEvent.label)}</div>
+          <div>${escapar(toolEvent.details)}</div>
         `;
         toolsContainer.appendChild(badge);
       },
@@ -2640,10 +2636,10 @@ class JarvisApp {
         card.innerHTML = `
           <div class="report-card-info">
             <span class="report-card-tag">ARQUIVO MARKDOWN PRONTO</span>
-            <span class="report-card-title">${ic('arquivo')} ${filename}</span>
+            <span class="report-card-title">${ic('arquivo')} ${escapar(filename)}</span>
           </div>
           <div class="report-card-actions">
-            <a href="${downloadUrl}" download="${filename}" class="chat-report-download-btn" title="Baixar relatório em Markdown">${ic('baixar')} BAIXAR (.MD)</a>
+            <a href="${escapar(downloadUrl)}" download="${escapar(filename)}" class="chat-report-download-btn" title="Baixar relatório em Markdown">${ic('baixar')} BAIXAR (.MD)</a>
             <button class="hud-btn-subtle read-dossier-btn" style="padding: 5px 8px; font-size: 11px; cursor: pointer;">${ic('livro')} LER</button>
           </div>
         `;
@@ -2661,10 +2657,10 @@ class JarvisApp {
         const downloadUrl = JarvisAPI.getDownloadUrl(fileData.filename);
         card.innerHTML = `
           <div class="tool-header-line">${ic('arquivo')} ARQUIVO MARKDOWN SALVO</div>
-          <div style="margin: 4px 0;"><strong>${fileData.title || fileData.filename}</strong></div>
-          <div style="font-size: 10px; color: #a3a3a3;">${fileData.filename} (${fileData.size || 0} bytes)</div>
+          <div style="margin: 4px 0;"><strong>${escapar(fileData.title || fileData.filename)}</strong></div>
+          <div style="font-size: 10px; color: #a3a3a3;">${escapar(fileData.filename)} (${fileData.size || 0} bytes)</div>
           <div style="display: flex; gap: 8px; margin-top: 6px;">
-            <a href="${downloadUrl}" download="${fileData.filename}" class="chat-report-download-btn" style="font-size: 10px; padding: 3px 8px;">${ic('baixar')} Baixar (.md)</a>
+            <a href="${escapar(downloadUrl)}" download="${escapar(fileData.filename)}" class="chat-report-download-btn" style="font-size: 10px; padding: 3px 8px;">${ic('baixar')} Baixar (.md)</a>
             <button class="hud-btn-subtle" style="margin-top: 0; padding: 3px 8px; font-size: 10px; cursor: pointer;">${ic('pasta')} Abrir no Windows</button>
           </div>
         `;
@@ -2678,16 +2674,7 @@ class JarvisApp {
   }
 
   renderMarkdown(text) {
-    if (!text) return '';
-    if (window.marked) {
-      try {
-        return window.marked.parse(text);
-      } catch (e) {
-        console.error("Erro no parse de Markdown:", e);
-      }
-    }
-    // Fallback básico
-    return text.replace(/\n/g, '<br>');
+    return markdownSeguro(text);
   }
 }
 
