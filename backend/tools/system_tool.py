@@ -125,11 +125,16 @@ def is_cloud_safe_command(command: str) -> bool:
     return True
 
 
+# O PowerShell responde na tabela de acentos da janela que abriu o Atom, quase sempre a antiga: "maçã" chegava quebrada
+RESPONDER_EM_UTF8 = "try{[Console]::OutputEncoding=[Text.Encoding]::UTF8}catch{};"
+TABELA_ANTIGA = "oem" if os.name == "nt" else "cp850"  # "oem" é a tabela antiga deste Windows; no Brasil, a cp850
+
+
 def _resolve_shell_command(command: str) -> Optional[List[str]]:
     """Retorna o comando para o shell disponível (PowerShell no Windows, pwsh ou sh no Linux)."""
     for exe in ("powershell.exe", "powershell", "pwsh"):
         if shutil.which(exe):
-            return [exe, "-NoProfile", "-NonInteractive", "-Command", command]
+            return [exe, "-NoProfile", "-NonInteractive", "-Command", f"{RESPONDER_EM_UTF8} {command}"]
     if shutil.which("sh"):
         # Sem shell interpretando o texto: separação segura dos argumentos
         try:
@@ -137,6 +142,17 @@ def _resolve_shell_command(command: str) -> Optional[List[str]]:
         except ValueError:
             return None
     return None
+
+
+def _ler_saida(dados: bytes) -> str:
+    """Programa antigo pode ignorar o UTF-8. Linha por linha, porque um comando só pode misturar as duas tabelas."""
+    linhas = []
+    for linha in (dados or b"").splitlines():
+        try:
+            linhas.append(linha.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            linhas.append(linha.decode(TABELA_ANTIGA, errors="replace"))
+    return "\n".join(linhas).strip()
 
 
 def _simples(texto: str) -> str:
@@ -267,15 +283,13 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
         process = subprocess.run(
             argv,
             capture_output=True,
-            text=True,
             timeout=timeout,
-            encoding="utf-8",
-            errors="replace"
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"}  # o Python que a pessoa rodar também responde em UTF-8
         )
         elapsed = round(time.time() - start_time, 2)
         
-        stdout = process.stdout.strip()
-        stderr = process.stderr.strip()
+        stdout = _ler_saida(process.stdout)
+        stderr = _ler_saida(process.stderr)
         
         return {
             "success": process.returncode == 0,

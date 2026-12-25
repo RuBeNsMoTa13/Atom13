@@ -1,6 +1,10 @@
 """Portaria da API, comandos com confirmação e abertura de programas."""
 import json
+import os
 import socket
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +23,14 @@ def no_pc(monkeypatch):
     monkeypatch.setattr(system_tool, "is_cloud_environment", lambda: False)
     monkeypatch.setattr("backend.server.is_cloud_environment", lambda: False)
     return TestClient(app, base_url=PC)
+
+
+@pytest.fixture
+def no_site(monkeypatch):
+    """Faz de conta que o Atom está no ar, na internet."""
+    monkeypatch.setattr(system_tool, "is_cloud_environment", lambda: True)
+    monkeypatch.setattr("backend.server.is_cloud_environment", lambda: True)
+    return TestClient(app)
 
 
 # --- PORTARIA ---
@@ -176,10 +188,35 @@ def test_live_tambem_espera_confirmar(no_pc, rodados):
     assert res["requires_confirmation"] and res["dangerous"] and rodados == []
 
 
-def test_conta_a_verdade_quando_nao_rodou(monkeypatch, modelo):
-    eventos = conversa(TestClient(app), "rode o comando ipconfig")  # no site, comando do Windows não roda
+def test_conta_a_verdade_quando_nao_rodou(no_site, modelo):
+    eventos = conversa(no_site, "rode o comando ipconfig")  # no site, comando do Windows não roda
     assert "NÃO FOI EXECUTADO" in modelo[-1] and "COMANDO EXECUTADO" not in modelo[-1]
     assert not any(e["type"] == "tool_start" for e in eventos)  # a tela não diz "Rodando o comando"
+
+
+# --- ACENTO NA RESPOSTA DO COMANDO ---
+@pytest.mark.parametrize("tabela", ["utf-8", "utf-8-sig", system_tool.TABELA_ANTIGA])
+def test_resposta_chega_com_acento_em_qualquer_tabela(no_pc, monkeypatch, tabela):
+    programa = ("import sys; sys.stdout.buffer.write('José\\r\\npreço'.encode('%s')); "
+                "sys.stderr.buffer.write('água'.encode('%s'))" % (tabela, tabela))
+    monkeypatch.setattr(system_tool, "_resolve_shell_command", lambda comando: [sys.executable, "-c", programa])
+    res = system_tool.execute_os_command("qualquer")
+    assert res["success"] and (res["stdout"], res["stderr"]) == ("José\npreço", "água")
+
+
+def test_powershell_responde_em_utf8_sem_mudar_o_comando(monkeypatch):
+    monkeypatch.setattr(system_tool.shutil, "which", lambda nome: nome)
+    programa, *_, pedido = system_tool._resolve_shell_command("echo maçã; dir")
+    assert programa == "powershell.exe" and "OutputEncoding" in pedido and pedido.endswith("; echo maçã; dir")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="precisa do PowerShell do Windows")
+def test_powershell_de_verdade_devolve_o_acento():
+    """Numa janela nova e escondida, que o Windows abre com a tabela de acentos antiga."""
+    codigo = "from backend.tools import system_tool; print(ascii(system_tool.execute_os_command('echo maçã')['stdout']))"
+    saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=60,
+                           cwd=Path(__file__).parent.parent, creationflags=subprocess.CREATE_NO_WINDOW)
+    assert saida.stdout.strip() == ascii("maçã"), saida.stderr
 
 
 # --- ABRIR PROGRAMAS ---
