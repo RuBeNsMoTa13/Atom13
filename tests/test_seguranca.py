@@ -207,16 +207,20 @@ def test_resposta_chega_com_acento_em_qualquer_tabela(no_pc, monkeypatch, tabela
 def test_powershell_responde_em_utf8_sem_mudar_o_comando(monkeypatch):
     monkeypatch.setattr(system_tool.shutil, "which", lambda nome: nome)
     programa, *_, pedido = system_tool._resolve_shell_command("echo maçã; dir")
-    assert programa == "powershell.exe" and "OutputEncoding" in pedido and pedido.endswith("; echo maçã; dir")
+    preparo, comando = pedido.splitlines()
+    assert programa == "powershell.exe" and "UTF8" in preparo and comando == "echo maçã; dir"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="precisa do PowerShell do Windows")
 def test_powershell_de_verdade_devolve_o_acento():
     """Numa janela nova e escondida, que o Windows abre com a tabela de acentos antiga."""
-    codigo = "from backend.tools import system_tool; print(ascii(system_tool.execute_os_command('echo maçã')['stdout']))"
+    codigo = ("import json; from backend.tools.system_tool import execute_os_command as rodar; "
+              "print(json.dumps([rodar('echo maçã')['stdout'], rodar('comando-que-nao-existe')['stderr']]))")
     saida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=60,
                            cwd=Path(__file__).parent.parent, creationflags=subprocess.CREATE_NO_WINDOW)
-    assert saida.stdout.strip() == ascii("maçã"), saida.stderr
+    certo, errado = json.loads(saida.stdout)
+    assert certo == "maçã"
+    assert "comando-que-nao-existe" in errado and "OutputEncoding" not in errado and "\ufffd" not in errado
 
 
 # --- ABRIR PROGRAMAS ---

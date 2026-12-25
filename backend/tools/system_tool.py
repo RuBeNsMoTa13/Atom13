@@ -125,8 +125,9 @@ def is_cloud_safe_command(command: str) -> bool:
     return True
 
 
-# O PowerShell responde na tabela de acentos da janela que abriu o Atom, quase sempre a antiga: "maçã" chegava quebrada
-RESPONDER_EM_UTF8 = "try{[Console]::OutputEncoding=[Text.Encoding]::UTF8}catch{};"
+# O PowerShell responde na tabela de acentos da janela que abriu o Atom, quase sempre a antiga: "maçã" chegava quebrada.
+# Fica numa linha separada, para não aparecer na mensagem quando o comando da pessoa dá erro.
+RESPONDER_EM_UTF8 = "try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}\n"
 TABELA_ANTIGA = "oem" if os.name == "nt" else "cp850"  # "oem" é a tabela antiga deste Windows; no Brasil, a cp850
 
 
@@ -134,7 +135,7 @@ def _resolve_shell_command(command: str) -> Optional[List[str]]:
     """Retorna o comando para o shell disponível (PowerShell no Windows, pwsh ou sh no Linux)."""
     for exe in ("powershell.exe", "powershell", "pwsh"):
         if shutil.which(exe):
-            return [exe, "-NoProfile", "-NonInteractive", "-Command", f"{RESPONDER_EM_UTF8} {command}"]
+            return [exe, "-NoProfile", "-NonInteractive", "-Command", RESPONDER_EM_UTF8 + command]
     if shutil.which("sh"):
         # Sem shell interpretando o texto: separação segura dos argumentos
         try:
