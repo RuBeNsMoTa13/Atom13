@@ -58,7 +58,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
     background: none; color: var(--text-muted); font: 500 17px/1 var(--font-hud); text-align: left; cursor: pointer;
   }
   .modos-lista .ic { width: 20px; height: 20px; flex: none; }
-  .modos-lista small { margin-left: auto; font: 600 13px/1 var(--font-hud); font-variant-numeric: tabular-nums; color: var(--cyan-core); }
+  .modos-lista small { margin-left: auto; font: 600 13px/1 var(--font-hud); font-variant-numeric: tabular-nums; color: var(--text-primary); }
   .modos-lista button:hover { color: var(--text-primary); }
   .modos-lista button.is-active { background: var(--sel); color: var(--text-primary); }
   .modos-lista button.is-active .ic { color: var(--accent-red); }

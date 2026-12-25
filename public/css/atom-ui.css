@@ -95,7 +95,7 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
 .atom-seg { display: inline-flex; border: 1px solid var(--border-muted); border-radius: 4px; overflow: hidden; margin: 6px 0 8px; }
 .atom-seg-btn { padding: 8px 14px; background: transparent; border: none; color: var(--text-secondary); font-family: var(--font-sans); font-size: 13px; cursor: pointer; }
 .atom-seg-btn + .atom-seg-btn { border-left: 1px solid var(--border-muted); }
-.atom-seg-btn.active { background: var(--accent-red); color: #fff; }
+.atom-seg-btn.active { background: var(--botao); color: #fff; }
 
 /* Microfone: vira "parar" enquanto o Atom responde ou fala; sem pulsar à toa */
 

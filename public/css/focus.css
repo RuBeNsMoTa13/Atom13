@@ -156,17 +156,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-#focus-start-btn {
-  background: var(--accent-red);
-  border-color: var(--accent-red);
-  color: #ffffff;
-}
-#focus-start-btn:hover {
-  background: var(--accent-red-hover);
-  border-color: var(--accent-red-hover);
-  color: #ffffff;
-  box-shadow: none;
-}
 .focus-session-controls .hidden,
 .focus-hidden {
   display: none !important;
@@ -482,16 +471,16 @@
   color: #c9cfe0;
 }
 .focus-cam-turnon-btn {
-  background: var(--accent-red);
-  border-color: var(--accent-red);
+  background: var(--botao);
+  border-color: var(--botao);
   color: #ffffff;
   font-size: 10.5px;
   padding: 5px 10px;
   box-shadow: none;
 }
 .focus-cam-turnon-btn:hover {
-  background: var(--accent-red-hover);
-  border-color: var(--accent-red-hover);
+  background: color-mix(in srgb, var(--botao) 88%, #fff);
+  border-color: transparent;
   color: #ffffff;
   box-shadow: none;
   transform: none;
