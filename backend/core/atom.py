@@ -265,6 +265,7 @@ class AtomBrain:
             if command_id:
                 yield comecou("os_command", "Rodando o comando")
                 cmd_result = await run_in_threadpool(rodar_confirmado, command_id)
+                yield terminou("os_command", cmd_result)
             else:
                 cmd_result = await run_in_threadpool(rodar_ou_pedir, intent["command"], autonomous)
                 if cmd_result.get("confirm_id"):
@@ -273,8 +274,9 @@ class AtomBrain:
                            "command": cmd_result["command"], "dangerous": cmd_result["dangerous"]}
                     yield {"type": "stream_end", "full_content": ""}
                     return
-                yield comecou("os_command", "Rodando o comando", intent["command"])
-            yield terminou("os_command", cmd_result)
+                if not cmd_result.get("blocked"):  # no site o comando nem roda: a resposta explica
+                    yield comecou("os_command", "Rodando o comando", intent["command"])
+                    yield terminou("os_command", cmd_result)
             context_injection = relato(cmd_result)
 
         elif tool_name == "arxiv_search":

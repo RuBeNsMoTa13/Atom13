@@ -145,7 +145,9 @@ def get_models():
         "local_models": local_models,
         "api_models": api_models,
         "env_providers": api_model_manager.providers_with_env_key(),
-        "default_model": jarvis_brain.default_model
+        "default_model": jarvis_brain.default_model,
+        # Quem usa a chave do site tem esse tanto por hora; a tela avisa. 0 = sem limite.
+        "limite_por_hora": max(0, RATE_LIMIT_PER_HOUR) if is_cloud_environment() else 0
     }
 
 class TTSRequest(BaseModel):

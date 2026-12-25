@@ -177,8 +177,9 @@ def test_live_tambem_espera_confirmar(no_pc, rodados):
 
 
 def test_conta_a_verdade_quando_nao_rodou(monkeypatch, modelo):
-    conversa(TestClient(app), "rode o comando ipconfig")  # no site, comando do Windows não roda
+    eventos = conversa(TestClient(app), "rode o comando ipconfig")  # no site, comando do Windows não roda
     assert "NÃO FOI EXECUTADO" in modelo[-1] and "COMANDO EXECUTADO" not in modelo[-1]
+    assert not any(e["type"] == "tool_start" for e in eventos)  # a tela não diz "Rodando o comando"
 
 
 # --- ABRIR PROGRAMAS ---
