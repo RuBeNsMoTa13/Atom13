@@ -1,7 +1,7 @@
 /**
  * MODO GESTOS: funções puras (sem tela nem câmera) para a roda de notas, a mão e a voz.
  */
-import { nomeDaNota, notaDeApoio, procurarPorNome } from './vault-texto.js';
+import { nomeDaNota, notaDeApoio } from './vault-texto.js';
 
 const simples = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -153,13 +153,61 @@ export function comandoDeVoz(frase, { lendoAgora = '', chamado = false } = {}) {
   return { acao: 'perguntar', texto: partes.at(-1).replace(/^[\s,.!?]+/, '').trim() || dita };
 }
 
-/** Primeiro o que está na roda, depois o vault inteiro. */
-export function acharPeloNome(itens, paths, alvo) {
-  const dito = simples(alvo);
-  const naRoda = itens.find((i) => i.tipo !== 'mais' && simples(i.nome) === dito)
-    || itens.find((i) => i.tipo !== 'mais' && simples(i.nome).includes(dito));
-  if (naRoda) return naRoda;
-  const palavras = dito.split(' ').filter((p) => p.length > 2);
-  const [caminho] = procurarPorNome(paths, palavras.length ? palavras : [dito]);
-  return caminho ? { tipo: 'nota', nome: nomeDaNota(caminho), caminho } : null;
+// ---------- NOME DA NOTA FALADO ----------
+const LIGACAO = new Set(['a', 'o', 'as', 'os', 'e', 'de', 'do', 'da', 'dos', 'das', 'em', 'nota', 'pasta']);
+const palavrasDe = (texto) => simples(texto).split(' ').filter((p) => p && !LIGACAO.has(p));
+
+/** O reconhecimento erra uma letra ou outra em palavra comprida; em palavra curta, uma letra muda tudo. */
+function quaseIgual(a, b) {
+  if (a === b) return true;
+  const limite = Math.floor(Math.min(a.length, b.length) / 6);
+  if (!limite || Math.abs(a.length - b.length) > limite) return false;
+  let linha = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const nova = [i];
+    for (let j = 1; j <= b.length; j++) {
+      nova[j] = Math.min(linha[j] + 1, nova[j - 1] + 1, linha[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    linha = nova;
+  }
+  return linha[b.length] <= Math.min(limite, 2);
+}
+
+/** 3 = disse o nome inteiro; 2 = sem os parênteses, ou só eles; entre 0 e 1 = parte do nome; 0 = não é esta. */
+function quantoBate(nome, dito) {
+  const junto = (t) => palavrasDe(t).join('');
+  const alvo = junto(dito);
+  if (!alvo) return 0;
+  if (quaseIgual(junto(nome), alvo)) return 3;
+  const [, fora, dentro] = String(nome).match(/^(.*?)\s*\((.+)\)\s*$/) || [];
+  if (fora && quaseIgual(junto(fora), alvo)) return 2;
+  if (dentro && quaseIgual(junto(dentro), alvo)) return 1.5;
+  const doNome = palavrasDe(nome);
+  const ditas = palavrasDe(dito);
+  if (!ditas.every((d) => doNome.some((n) => quaseIgual(n, d)))) return 0;
+  return ditas.length / doNome.length;
+}
+
+function melhorNome(itens, dito, minimo) {
+  let melhor = null;
+  let pontos = 0;
+  for (const item of itens) {
+    const p = item.tipo === 'mais' ? 0 : quantoBate(item.nome, dito);
+    if (p >= minimo && p > pontos) { melhor = item; pontos = p; }
+  }
+  return melhor;
+}
+
+/** Na roda, falar só o nome de um item já abre, sem "Atom": a frase tem que ser o nome e mais nada. */
+export const nomeSozinho = (itens, frase) => melhorNome(itens, frase, 2);
+
+/** Procura na roda e no vault inteiro (notas e pastas). Empatou, vale o que está na roda. */
+export function acharPeloNome(itens, paths, alvo, minimo = 0.01) {
+  const notas = paths.filter((p) => !notaDeApoio(p)).map((p) => ({ tipo: 'nota', nome: nomeDaNota(p), caminho: p }));
+  const pastas = new Set(notas.flatMap(({ caminho }) => {
+    const partes = caminho.split('/').slice(0, -1);
+    return partes.map((_, i) => partes.slice(0, i + 1).join('/'));
+  }));
+  const todas = [...pastas].map((p) => ({ tipo: 'pasta', nome: p.split('/').pop(), caminho: p }));
+  return melhorNome([...itens, ...notas, ...todas], alvo, minimo);
 }

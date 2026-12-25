@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome
+  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -99,4 +99,27 @@ test('acha pelo nome na roda e depois no vault todo', () => {
   assert.equal(acharPeloNome(itens, VAULT, 'python').tipo, 'pasta');
   assert.equal(acharPeloNome(itens, VAULT, 'funcoes').caminho, 'Estudos/Python/Funções.md');
   assert.equal(acharPeloNome(itens, VAULT, 'culinária'), null);
+});
+
+test('falar só o nome da nota já abre', () => {
+  const nomes = ['IA', 'Embedding', 'CNN (Rede neural convolucional)', 'LangGraph', 'Nó (LangGraph)', 'Compilador e Interpretador', 'JavaScript'];
+  const itens = nomes.map((nome) => ({ tipo: 'nota', nome, caminho: `${nome}.md` }));
+  const so = (f) => nomeSozinho(itens, f)?.nome;
+  assert.equal(so('Embedding.'), 'Embedding');
+  assert.equal(so('embeding'), 'Embedding', 'uma letra errada');
+  assert.equal(so('java script'), 'JavaScript');
+  assert.equal(so('CNN'), 'CNN (Rede neural convolucional)');
+  assert.equal(so('langgraph'), 'LangGraph');
+  assert.equal(so('compilador e interpretador'), 'Compilador e Interpretador');
+  for (const f of ['bora treinar', 'compilador', 'a ia vai acabar com tudo', 'mia', 'rede', 'embedding é difícil']) assert.equal(so(f), undefined, f);
+});
+
+test('com "Atom", nome abre e pergunta continua pergunta', () => {
+  const paths = ['Estudos/IA/Embedding.md', 'Estudos/IA/Busca semântica.md', 'Estudos/IA/IA.md', 'Estudos/Web/Padrões de Resiliência de APIs.md', 'Estudos/00 - MOC Estudos.md'];
+  const abre = (f) => acharPeloNome([], paths, f, 0.5)?.caminho;
+  assert.equal(abre('Embedding'), 'Estudos/IA/Embedding.md');
+  assert.equal(abre('busca'), 'Estudos/IA/Busca semântica.md');
+  assert.equal(abre('padrões de resiliência'), 'Estudos/Web/Padrões de Resiliência de APIs.md');
+  assert.equal(abre('web'), 'Estudos/Web');
+  for (const f of ['o que é embedding', 'explica a busca semântica', 'por que isso importa', 'e a ia faz o quê']) assert.equal(abre(f), undefined, f);
 });

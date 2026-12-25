@@ -5,7 +5,7 @@
  */
 import { carregarMediaPipe } from './focus-vision.js';
 import {
-  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome
+  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho
 } from './gestos-logica.js';
 import { limparFala } from './vault-texto.js';
 
@@ -135,7 +135,7 @@ export class GestosController {
     el('gestos-dica').textContent = dica;
     el('gestos-dica-voz').textContent = !comVoz || !dica ? (lendo && !semMao ? 'Dedos juntos volta para as notas.' : '')
       : lendo ? `Ou fale: “Atom, ${pausada ? 'continua' : 'pausa'}”, ou pergunte: “Atom, …?”`
-      : exemplo ? `Ou fale: “Atom, abre ${exemplo}”` : '';
+      : exemplo ? `Ou fale o nome: “${exemplo}”` : '';
     this.lerBtn.classList.toggle('hidden', !lendo);
     this.lerBtn.textContent = pausada ? 'Continuar' : 'Pausar';
     this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
@@ -496,19 +496,29 @@ export class GestosController {
     const l = this.leitura;
     const lendoAgora = this.falandoResposta || (l?.blocos && !l.pausada ? l.blocos[l.indice]?.text : '') || '';
     const comando = comandoDeVoz(frase, { lendoAgora, chamado: performance.now() < this.chamadoAte });
-    if (!comando) return;
+    if (!comando) {
+      const item = this.tela === 'roda' && !this.pergunta && this.nivel ? nomeSozinho(this.nivel.itens, frase) : null;
+      if (item) this.abrir(item);
+      return;
+    }
     this.chamadoAte = 0;
     const { acao } = comando;
     if (acao === 'sair') { this.aoSair(); return; }
     if (!this.nivel || !['roda', 'lendo'].includes(this.tela)) return;
     if (acao === 'chamou') { this.escutar(); return; }
-    if (acao === 'perguntar') { this.perguntar(comando.texto); return; }
+    if (acao === 'perguntar') {
+      // "Atom, Embedding": só o nome (ou boa parte dele) é pedido para abrir, não pergunta
+      const item = this.acharItem(comando.texto, 0.5);
+      if (!item) { this.perguntar(comando.texto); return; }
+      this.abrirFalado(item);
+      return;
+    }
     // Qualquer comando encerra a resposta que estiver na tela
     const respondendo = !!this.pergunta;
     this.fecharResposta();
     if (acao === 'abrir') {
-      const item = acharPeloNome(this.tela === 'roda' ? this.nivel.itens : [], this.app.vault.notes, comando.alvo);
-      if (item) { this.pararLeitura(); this.abrir(item); }
+      const item = this.acharItem(comando.alvo);
+      if (item) this.abrirFalado(item);
       else el('gestos-dica-voz').textContent = `Não achei “${comando.alvo}” nas pastas liberadas.`;
     } else if (acao === 'voltar') { if (!respondendo) this.voltar(); }
     else if (acao === 'mais' && this.tela === 'roda') this.mostrarPasta(this.nivel.pasta, this.pagina + 1);
@@ -519,6 +529,16 @@ export class GestosController {
     else if (acao === 'repetir') this.irPara(0);
     else if (acao === 'proxima') this.notaVizinha(1);
     else if (acao === 'anterior') this.notaVizinha(-1);
+  }
+
+  acharItem(nome, minimo) {
+    return acharPeloNome(this.tela === 'roda' ? this.nivel.itens : [], this.app.vault.notes, nome, minimo);
+  }
+
+  abrirFalado(item) {
+    this.fecharResposta();
+    this.pararLeitura();
+    this.abrir(item);
   }
 
   // ---------- PERGUNTAS ----------
