@@ -26,9 +26,9 @@
 .linha small:empty { display: none; }
 small.is-ok { color: var(--ok); }
 small.is-erro { color: var(--erro); }
-.linha-valor { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--text-muted); font-size: 15px; font-weight: 400; text-align: right; }
+.linha-valor { display: flex; align-items: center; gap: 12px; min-width: 0; margin-left: auto; color: var(--text-muted); font-size: 15px; font-weight: 400; text-align: right; }
 button.linha[data-ajustes] .linha-valor { overflow: hidden; }
-button.linha[data-ajustes]::after { content: '›'; flex: none; margin-left: -4px; color: var(--text-muted); font-size: 20px; line-height: 1; }
+button.linha[data-ajustes]::after { content: '›'; position: relative; top: -2px; flex: none; margin-left: -4px; color: var(--text-muted); font-size: 20px; line-height: 1; }
 button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; }
 /* A régua não encolhe: o número ao lado dela tem que caber */
 .linha-valor:has(input[type="range"]) { flex: none; }

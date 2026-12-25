@@ -359,4 +359,84 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   [data-esteira="notas"][data-tela="lendo"] .gestos-controles { top: calc(106px + env(safe-area-inset-top)); }
   [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: calc(182px + env(safe-area-inset-top)); }
 }
+/* ---------- Celular pequeno em pé: Atom e relógio lado a lado, para o tempo e os botões caberem ---------- */
+@media (max-width: 480px) and (max-height: 700px) {
+  body[data-modo-atom="foco"] .hud-centerstage .atom-stage-row { flex-direction: row; gap: 18px; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: 18dvh; }
+}
+
+/* ---------- Tablet em pé: a webcam do Foco não fica uma tira ---------- */
+@media (min-width: 600px) and (max-width: 900px) and (min-height: 501px) {
+  body[data-modo-atom="foco"] .hud-cockpit > .focus-cam-dock:not(.hidden) { width: min(560px, 100% - 32px); margin: 8px auto 0; }
+  .hud-cockpit > .focus-cam-dock .focus-pip-stage { height: min(30dvh, 315px); }
+}
+
+/* ---------- Celular deitado: lado a lado, para nada ficar por cima de nada ----------
+   O min-width deixa de fora o celular em pé com o teclado aberto. */
+@media (max-height: 500px) and (min-width: 560px) {
+  /* Foco: webcam de um lado; Atom, tempo e botões do outro */
+  body[data-modo-atom="foco"] .hud-cockpit { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
+  body[data-modo-atom="foco"] .modo-topo { grid-column: 1 / -1; padding: 0 8px; }
+  body[data-modo-atom="foco"] .hud-cockpit > .focus-cam-dock:not(.hidden) { align-self: center; margin: 0 0 0 max(16px, env(safe-area-inset-left)); }
+  .hud-cockpit > .focus-cam-dock .focus-pip-stage { height: calc(100dvh - var(--abas) - 96px); }
+  body[data-modo-atom="foco"] .focus-cam-widget.is-floating { top: 56px; left: max(16px, env(safe-area-inset-left)); right: auto; }
+  body[data-modo-atom="foco"] .hud-centerstage { justify-content: safe center; gap: 6px; padding: 0 max(16px, env(safe-area-inset-right)) 4px 16px; overflow-y: auto; }
+  body[data-modo-atom="foco"] .hud-cockpit:not(:has(> .focus-cam-dock:not(.hidden))) .hud-centerstage { grid-column: 1 / -1; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-stage-row { flex-direction: row; gap: 14px; }
+  body[data-modo-atom="foco"] .hud-centerstage #atom-char { width: 20dvh; height: 20dvh; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: 27dvh; }
+  body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock:not(.is-atom-clock) .pomo-retro { zoom: .7; }
+  body[data-modo-atom="foco"] .foco-centro { gap: 5px; }
+  .foco-tempo { font-size: 44px; }
+  .foco-botoes .modo-btn { min-height: 46px; }
+  .foco-ajustes-btn { min-height: 40px; }
+  #focus-drawer.hud-drawer { height: 90dvh; }
+
+  /* Gestos: Atom, dica e botões em uma linha só */
+  .gestos-barra { flex-wrap: nowrap; gap: 12px; padding: 6px max(14px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .gestos-atom #atom-char { width: 52px !important; height: 52px !important; }
+  .gestos-dica { flex: 1 1 0; min-height: 0; gap: 2px; }
+  .gestos-dica strong { font-size: 17px; }
+  .gestos-dica span { font-size: 13.5px; }
+  .gestos-botoes { flex: none; width: auto; }
+  .gestos-botoes .modo-btn { flex: none; min-height: 48px; padding: 0 14px; }
+  .gestos-topo { top: 14px; }
+  .gestos-ajustes { right: auto; width: min(460px, 56%); top: 10px; }
+  .com-ajustes .gestos-chip { left: auto; right: 14px; }
+  .com-resposta .gestos-resposta { padding: 56px 196px 16px 20px; }
+  .gestos-resposta p { font-size: 22px; }
+
+  /* Lendo: botões e câmera na coluna da direita, o texto usa o resto */
+  [data-tela="lendo"] .gestos-nota { top: 54px; padding: 4px 196px 45dvh 20px; font-size: 21px; }
+  [data-tela="lendo"] .gestos-controles, [data-esteira="notas"][data-tela="lendo"] .gestos-controles { flex-direction: column; gap: 10px; left: auto; right: 12px; top: 12px; width: 168px; }
+  .gestos-controles .modo-btn { flex: none; min-height: 58px; font-size: 17px; }
+  [data-tela="lendo"] :is(#gestos-video, #gestos-quadro) { inset: auto 12px 12px auto; width: 168px; height: 24dvh; }
+
+  /* Esteira: velocidade de um lado; números, postura e botões do outro */
+  [data-esteira="corrida"] #esteira-corrida {
+    display: grid; grid-template: "kmh numeros" "kmh postura" "unidade botoes" / minmax(0, .8fr) minmax(0, 1.2fr); align-content: safe center; gap: 8px 18px; padding: 12px 16px;
+  }
+  .esteira-kmh { grid-area: kmh; align-self: end; font-size: 88px; }
+  .esteira-unidade { grid-area: unidade; align-self: start; }
+  .esteira-numeros { grid-area: numeros; margin: 0; }
+  .esteira-numeros div { padding: 10px 4px; }
+  .esteira-postura { grid-area: postura; margin: 0; padding: 10px; font-size: 17px; }
+  .esteira-botoes { grid-area: botoes; margin: 0; }
+  .esteira-botoes .modo-btn { min-height: 64px; }
+  [data-esteira="notas"] .esteira-faixa, [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { top: 10px; left: 12px; right: 196px; padding: 8px 4px; }
+  [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: 72px; }
+  [data-esteira="resumo"] #esteira-resumo { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: safe center; column-gap: 28px; padding: 12px 20px; text-align: left; }
+  #esteira-resumo h3 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 20px; }
+  #esteira-resumo dl { grid-row: 2 / span 3; }
+  #esteira-resumo dl div { padding: 8px 2px; }
+  #esteira-resumo p { align-self: end; margin: 0 0 8px; }
+  .esteira-corrigir { grid-row: 3; }
+  #esteira-pronto-btn { grid-row: 4; align-self: end; min-height: 56px; margin: 12px 0 0; }
+}
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 760px) {
+  .gestos-dica strong { font-size: 15px; }
+  .gestos-dica span { font-size: 12.5px; }
+  .gestos-botoes { gap: 6px; }
+  .gestos-botoes .modo-btn { padding: 0 10px; font-size: 13.5px; }
+}
 @media (prefers-reduced-motion: reduce) { .gestos-nome, .gestos-nome strong, #focus-drawer.hud-drawer { transition: none !important; } }

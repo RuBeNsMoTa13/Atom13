@@ -443,8 +443,11 @@
   height: 100%;
   transform: scaleX(-1);
 }
-.focus-video {
+.focus-video,
+.focus-landmarks-canvas {
   object-fit: cover;
+}
+.focus-video {
   background: #000;
 }
 .focus-landmarks-canvas {
@@ -1145,8 +1148,9 @@
 
 /* Celular: a câmera destacada é pequena, começa no alto (longe do relógio e do Enviar) e arrasta de qualquer lugar */
 @media (max-width: 900px), (max-height: 500px) {
-  .focus-pip-stage { aspect-ratio: 16 / 9; }
-  .focus-video { object-fit: contain; }
+  /* A imagem do celular em pé é comprida: aqui entra só o meio dela, onde fica o rosto */
+  .focus-cam-widget.is-floating .focus-pip-stage { aspect-ratio: 16 / 9 !important; }
+  .focus-cam-widget.is-floating .focus-pose-readout { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .focus-cam-widget.is-floating {
     left: auto; right: 12px; bottom: auto; z-index: 170; touch-action: none; cursor: grab;
     top: calc(96px + env(safe-area-inset-top)); /* embaixo do topo da conversa */
@@ -1160,6 +1164,18 @@
   /* Todos os botões numa linha: o nome da janela e a letra do tamanho saem */
   .focus-cam-widget.is-floating :is(.focus-pip-title, .focus-pip-size-tag) { display: none; }
   .focus-cam-widget.is-floating .focus-pip-btn { padding: 6px !important; }
+  .focus-cam-widget.is-floating .focus-cam-head { justify-content: center; padding: 4px !important; }
+  .focus-cam-widget.is-floating :is(.focus-pip-actions, .focus-pip-size-group) { justify-content: center; gap: 3px; }
+}
+@media (max-width: 480px) {
+  /* Com o relógio do Pomodoro, o topo da conversa tem duas linhas */
+  body:has(.atom-pomodoro-clock:not(.hidden)):not([data-modo-atom="foco"]) .focus-cam-widget.is-floating { top: calc(128px + env(safe-area-inset-top)); }
+}
+@media (max-height: 500px) {
+  /* Celular deitado: baixa o bastante para não encostar na caixa de escrever */
+  .focus-cam-widget.is-floating { top: 52px; }
+  .focus-cam-widget.is-floating .focus-pose-readout { display: none; }
+  .focus-cam-widget.is-floating:is(.size-lg, .size-xl) { width: 300px; }
 }
 
 /* Celular: tamanhos de botão pensados pro dedo (alvo mínimo ~44px) */
