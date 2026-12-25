@@ -1783,7 +1783,7 @@ class JarvisApp {
     row.className = `historico-item${c.id === this.conversationId ? ' is-ativa' : ''}`;
     const n = c.messages.filter((m) => m.role === 'user').length;
     row.innerHTML = `
-      <button type="button" class="historico-abrir"><span>${escapar(c.title)}</span><small>${dataPorExtenso(c.updated)} · ${n} ${n === 1 ? 'pergunta' : 'perguntas'}</small></button>
+      <button type="button" class="historico-abrir"><span>${escapar(c.title)}</span><small>${dataPorExtenso(c.updated, true)} <em>· ${n} ${n === 1 ? 'pergunta' : 'perguntas'}</em></small></button>
       <div class="historico-botoes"></div>`;
     row.querySelector('.historico-abrir').addEventListener('click', () => this.openConversation(c.id));
     const botoes = row.querySelector('.historico-botoes');
