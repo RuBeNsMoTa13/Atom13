@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v64';
+const CACHE_NAME = 'atom-v65';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -35,6 +35,8 @@ const STATIC_ASSETS = [
   '/js/gestos.js',
   '/js/gestos-logica.js',
   '/js/gestos-exemplo.js',
+  '/js/esteira.js',
+  '/js/esteira-logica.js',
   '/img/gestos/apontar.svg',
   '/img/gestos/segurar.svg',
   '/img/gestos/arrastar.svg',

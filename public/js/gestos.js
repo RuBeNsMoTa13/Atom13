@@ -8,6 +8,7 @@ import {
   nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
   simOuNao, contarItens, luzDaCamera, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from './gestos-logica.js';
+import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
 
@@ -62,8 +63,9 @@ export class GestosController {
 
     el('gestos-sim-btn').addEventListener('click', () => this.responder(true));
     el('gestos-nao-btn').addEventListener('click', () => this.responder(false));
-    el('gestos-sair-btn').addEventListener('click', aoSair);
-    this.aoSair = aoSair;
+    // Sair no meio da corrida mostra o resumo antes
+    this.aoSair = () => { if (this.esteira.correndo) this.esteira.terminar(); else aoSair(); };
+    el('gestos-sair-btn').addEventListener('click', () => this.aoSair());
     this.lerBtn.addEventListener('click', () => this.alternarLeitura());
     el('gestos-voltar-btn').addEventListener('click', () => this.voltar());
     this.vozBtn.classList.toggle('hidden', !Reconhecimento);
@@ -73,6 +75,7 @@ export class GestosController {
       if (this.vozLigada) this.ouvir(); else this.pararDeOuvir();
       this.dicas();
     });
+    this.esteira = new Esteira(this);
     this.prepararAjustes();
     new ResizeObserver(() => { if (this.tela === 'roda') this.posicionar(); }).observe(this.palco);
     // Conectou o vault pela gaveta: a roda aparece quando ela fecha
@@ -156,6 +159,7 @@ export class GestosController {
 
   sair() {
     this.visita++;
+    this.esteira.fechar();
     this.abrirAjustes(false);
     this.fecharResposta();
     this.pararLeitura();
@@ -194,6 +198,11 @@ export class GestosController {
     if (!this.ajustes.hidden) {
       el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
       el('gestos-dica-voz').textContent = 'Toque nos botões ou aponte por 1 segundo.';
+      return;
+    }
+    const daEsteira = this.esteira.dica();
+    if (daEsteira) {
+      [el('gestos-dica').textContent, el('gestos-dica-voz').textContent] = daEsteira;
       return;
     }
     if (this.pergunta?.item) {
@@ -303,7 +312,7 @@ export class GestosController {
   posicionar() {
     if (!this.alvos) return;
     // Para antes do fim da tela: apontar para o último nome não pode tirar a mão da câmera
-    const topo = 64;
+    const topo = this.esteira.vista === 'notas' ? 158 : 64; // a faixa da corrida fica em cima
     const espaco = this.palco.clientHeight * 0.86 - topo;
     const cabem = Math.max(3, Math.min(6, Math.floor(this.palco.clientHeight / 78)));
     const volta = this.voltaBtn ? 1 : 0;
@@ -535,11 +544,18 @@ export class GestosController {
       const h = Math.round(w * this.video.videoHeight / this.video.videoWidth);
       for (const c of [lido, mostrado]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       lido.getContext('2d').drawImage(this.video, 0, 0, w, h);
+      if (this.esteira.naHora(agora)) {
+        this.esteira.ler(lido, agora, this.contagem.apontando(agora) || agora - (this.pincouEm || 0) < 1000);
+        mostrado.getContext('2d').drawImage(lido, 0, 0);
+        this.esteira.desenhar(mostrado);
+        return;
+      }
       let pontos = null;
       const inicio = performance.now();
       try { pontos = this.detector.detectForVideo(this.quadroParaLer(lido), agora).landmarks?.[0] || null; } catch (e) { return; }
       // A tela mostra o mesmo quadro em que a mão foi lida: com o vídeo ao vivo, o desenho ficaria atrasado
       mostrado.getContext('2d').drawImage(lido, 0, 0);
+      this.esteira.desenhar(mostrado);
       custo += (performance.now() - inicio - custo) * 0.2;
       // Aparelho lento demais: melhor o vídeo solto e o desenho um pouco atrás do que a imagem travando
       if (custo < 90) this.palco.dataset.quadro = '1';
@@ -599,7 +615,12 @@ export class GestosController {
   /** O que está debaixo do dedo em cada tela; null quando não há nada para escolher ali. */
   alvoDoDedo(ponto) {
     if (!this.ajustes.hidden) return this.botaoEm([...this.ajustes.querySelectorAll('button')], ponto, 8);
+    if (this.esteira.cobrindo) return this.botaoEm(this.esteira.botoes, ponto, 12);
     if (this.pergunta?.item) return this.botaoEm([el('gestos-sim-btn'), el('gestos-nao-btn')], ponto, 30);
+    if (this.esteira.vista === 'notas' && !this.pergunta) {
+      const faixa = this.botaoEm([this.esteira.faixa], ponto, 1);
+      if (faixa) { if (this.tela === 'roda') this.apontar(null); return faixa; }
+    }
     if (this.tela === 'roda' && this.pergunta) return this.botaoEm([this.resposta], ponto, 1);
     if (this.tela === 'roda') { this.apontar(ponto); return this.alvos[this.escolhido] || null; }
     if (this.tela === 'aviso') return this.botaoEm([...this.aviso.querySelectorAll('button')], ponto, 30);
@@ -608,7 +629,7 @@ export class GestosController {
 
   /** Dedos juntos seguram a página: ela acompanha a base da mão. */
   arrastar(y) {
-    const pagina = !this.ajustes.hidden ? this.ajustes : this.pergunta?.item ? null
+    const pagina = !this.ajustes.hidden ? this.ajustes : this.esteira.cobrindo || this.pergunta?.item ? null
       : this.tela === 'roda' && !this.pergunta ? this.lista : this.tela === 'lendo' ? this.nota : null;
     if (y === null || !pagina) { this.arrasto = null; return; }
     if (this.arrasto?.pagina !== pagina) this.arrasto = { pagina, y, rolagem: pagina.scrollTop };
@@ -623,7 +644,7 @@ export class GestosController {
     const lendo = this.tela === 'lendo' && !this.pergunta?.item && this.ajustes.hidden;
     const { ponto, apoio, gesto, pausou } = this.gesto.passo(pontos && lerMao(pontos, video.w / video.h), agora, lendo ? MAO_ABERTA_MS : Infinity);
     const estado = pontos ? 'vendo' : 'procurando';
-    const recado = pontos ? 'Vendo sua mão' : this.brilho < ESCURO ? 'Pouca luz: aproxime a mão' : 'Mostre sua mão';
+    const recado = pontos ? 'Vendo sua mão' : this.esteira.correndo && this.esteira.corpo ? 'Vendo seu corpo' : this.brilho < ESCURO ? 'Pouca luz: aproxime a mão' : 'Mostre sua mão';
     if (estado !== this.webcam || recado !== this.recado) this.chip(estado, this.recado = recado);
     if (!this.ajustes.hidden) this.medirAcerto(!!pontos, agora);
 
@@ -735,13 +756,14 @@ export class GestosController {
       // Com o Atom falando não vale: ele poderia obedecer ao próprio nome de nota que está dizendo
       const livre = this.tela === 'roda' && this.nivel && !this.falandoResposta && !this.falaCurta && (!this.pergunta || this.pergunta.item);
       const item = livre ? nomeSozinho(this.nivel.itens, frase) : null;
-      if (item) this.abrirFalado(item, frase);
+      if (item) { this.esteira.abrirNotas(); this.abrirFalado(item, frase); }
       return;
     }
     this.chamadoAte = 0;
     const { acao } = comando;
     if (acao === 'sair') { this.aoSair(); return; }
     if (!this.nivel || !['roda', 'lendo'].includes(this.tela)) return;
+    this.esteira.abrirNotas();
     if (acao === 'chamou') { this.escutar(); return; }
     if (acao === 'perguntar') {
       // "Atom, Embedding": só o nome (ou boa parte dele) é pedido para abrir, não pergunta

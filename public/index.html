@@ -847,6 +847,33 @@
             <div class="gestos-pontas gestos-pontas-fim"><span>Mais rápida</span><span>Mais firme</span></div>
             <div class="gestos-ajustes-fim"><button type="button" class="modo-btn" id="gestos-ajustes-padrao">Voltar ao padrão</button><button type="button" class="modo-btn is-main" id="gestos-ajustes-ok">Pronto</button></div>
           </div>
+          <div id="esteira-corrida" class="esteira-tela" role="group" aria-label="Corrida">
+            <strong id="esteira-kmh" class="esteira-kmh">0,0</strong><span class="esteira-unidade">km/h, estimado</span>
+            <div class="esteira-numeros">
+              <div><strong id="esteira-passos">0</strong><span>passos/min</span></div>
+              <div><strong id="esteira-tempo">0:00</strong><span>tempo</span></div>
+              <div><strong id="esteira-km">~0,00</strong><span>km</span></div>
+            </div>
+            <p id="esteira-postura" class="esteira-postura" role="status"></p>
+            <div class="esteira-botoes"><button type="button" id="esteira-notas-btn" class="modo-btn is-main">Minhas notas</button><button type="button" id="esteira-parar-btn" class="modo-btn">Terminar</button></div>
+          </div>
+          <button type="button" id="esteira-faixa" class="esteira-faixa" aria-label="Voltar para os números da corrida">
+            <span><strong>0:00</strong>tempo</span><span><strong>0,0</strong>km/h</span><span><strong>0</strong>passos/min</span><em></em>
+          </button>
+          <div id="esteira-resumo" class="esteira-tela esteira-resumo" role="group" aria-label="Resumo da corrida">
+            <h3>Resumo da corrida</h3>
+            <dl>
+              <div><dt>Tempo</dt><dd id="esteira-fim-tempo"></dd></div>
+              <div><dt>Distância</dt><dd id="esteira-fim-km"></dd></div>
+              <div><dt>Velocidade média</dt><dd id="esteira-fim-media"></dd></div>
+              <div><dt>Passos por minuto</dt><dd id="esteira-fim-passos"></dd></div>
+              <div><dt>Ombro caído</dt><dd id="esteira-fim-ombro"></dd></div>
+              <div><dt>Cabeça baixa</dt><dd id="esteira-fim-cabeca"></dd></div>
+            </dl>
+            <p>A esteira marcou outra distância? Corrija e eu acerto a próxima.</p>
+            <div class="esteira-corrigir"><button type="button" id="esteira-menos-btn" class="modo-btn" aria-label="Diminuir a distância">−</button><strong id="esteira-certo-km"></strong><button type="button" id="esteira-mais-btn" class="modo-btn" aria-label="Aumentar a distância">+</button></div>
+            <button type="button" id="esteira-pronto-btn" class="modo-btn is-main">Pronto</button>
+          </div>
           <span class="gestos-chip" id="gestos-chip" role="status"></span>
         </div>
         <div class="gestos-barra">
@@ -854,6 +881,7 @@
           <div class="gestos-dica" role="status"><strong id="gestos-dica"></strong><span id="gestos-dica-voz"></span></div>
           <div class="gestos-botoes">
             <button type="button" id="gestos-voz-btn" class="modo-btn" aria-pressed="false">Voz</button>
+            <button type="button" id="esteira-btn" class="modo-btn esteira-btn">Esteira</button>
             <button type="button" id="gestos-ajustes-btn" class="modo-btn" aria-expanded="false">Ajustes</button>
             <button type="button" id="gestos-sair-btn" class="modo-btn">Sair</button>
           </div>
