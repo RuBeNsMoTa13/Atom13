@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho
+  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
+  simOuNao, contarItens, luzDaCamera
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -116,10 +117,34 @@ test('falar só o nome da nota já abre', () => {
 
 test('com "Atom", nome abre e pergunta continua pergunta', () => {
   const paths = ['Estudos/IA/Embedding.md', 'Estudos/IA/Busca semântica.md', 'Estudos/IA/IA.md', 'Estudos/Web/Padrões de Resiliência de APIs.md', 'Estudos/00 - MOC Estudos.md'];
-  const abre = (f) => acharPeloNome([], paths, f, 0.5)?.caminho;
+  const abre = (f) => acharPeloNome([], paths, f, { minimo: 0.5 })?.caminho;
   assert.equal(abre('Embedding'), 'Estudos/IA/Embedding.md');
   assert.equal(abre('busca'), 'Estudos/IA/Busca semântica.md');
   assert.equal(abre('padrões de resiliência'), 'Estudos/Web/Padrões de Resiliência de APIs.md');
   assert.equal(abre('web'), 'Estudos/Web');
   for (const f of ['o que é embedding', 'explica a busca semântica', 'por que isso importa', 'e a ia faz o quê']) assert.equal(abre(f), undefined, f);
+});
+
+test('confirmação aceita sim, não e "não, é a outra"', () => {
+  for (const f of ['Sim.', 'isso mesmo', 'pode abrir', 'Atom, sim', 'é essa']) assert.deepEqual(simOuNao(f), { sim: true }, f);
+  assert.deepEqual(simOuNao('Não'), { sim: false, outra: '' });
+  assert.deepEqual(simOuNao('não, é a busca semântica'), { sim: false, outra: 'busca semantica' });
+  for (const f of ['sim eu vi o jogo', 'bora', 'acho que não', 'embedding']) assert.equal(simOuNao(f), null, f);
+});
+
+test('nota e pasta com o mesmo nome, e nota já recusada', () => {
+  const paths = ['Estudos/Git/Git.md', 'Estudos/Git/Git avançado.md', 'Estudos/Redes.md'];
+  assert.equal(comandoDeVoz('Atom, abre a pasta git').tipo, 'pasta');
+  assert.equal(acharPeloNome([], paths, 'git', { tipo: 'pasta' }).caminho, 'Estudos/Git');
+  assert.equal(acharPeloNome([], paths, 'git', { tipo: 'nota' }).caminho, 'Estudos/Git/Git.md');
+  assert.equal(acharPeloNome([], paths, 'git', { tipo: 'nota', fora: ['Estudos/Git/Git.md'] }).caminho, 'Estudos/Git/Git avançado.md');
+  assert.equal(contarItens(nivelDoVault(paths).itens), '1 pasta e 1 nota');
+  assert.equal(contarItens(nivelDoVault(paths, 'Estudos/Git').itens), '2 notas');
+});
+
+test('webcam escura clareia, clara escurece, com limite', () => {
+  assert.ok(luzDaCamera(20) > 2);
+  assert.ok(luzDaCamera(150) < 0.7);
+  assert.equal(luzDaCamera(0), 2.4);
+  assert.equal(luzDaCamera(255), 0.55);
 });

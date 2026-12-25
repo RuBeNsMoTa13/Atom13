@@ -826,11 +826,14 @@
       <section id="gestos" class="gestos" aria-label="Modo Gestos">
         <div class="gestos-palco" id="gestos-palco">
           <video id="gestos-video" class="gestos-cam" autoplay muted playsinline></video>
+          <canvas id="gestos-quadro" class="gestos-cam" aria-hidden="true"></canvas>
           <canvas id="gestos-mao" class="gestos-cam" aria-hidden="true"></canvas>
           <div id="gestos-roda" class="gestos-roda"></div>
           <article id="gestos-nota" class="gestos-nota vault-note msg-content"></article>
           <div id="gestos-aviso" class="gestos-aviso"></div>
-          <div id="gestos-resposta" class="gestos-resposta" role="status"><small></small><p></p></div>
+          <div id="gestos-resposta" class="gestos-resposta" role="status"><small></small><p></p>
+            <div class="gestos-sim-nao"><button type="button" id="gestos-sim-btn" class="modo-btn is-main">Sim</button><button type="button" id="gestos-nao-btn" class="modo-btn">Não</button></div>
+          </div>
           <span class="gestos-chip" id="gestos-chip" role="status"></span>
         </div>
         <div class="gestos-barra">

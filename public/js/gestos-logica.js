@@ -67,11 +67,17 @@ export function lerMao(pontos, proporcao = 1) {
   const abertos = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([ponta, meio]) => dist(ponta, 0) > dist(meio, 0) * 1.12);
   const pinca = dist(4, 8) / tamanho;
   return {
-    x: (pontos[4].x + pontos[8].x) / 2,
-    y: (pontos[4].y + pontos[8].y) / 2,
+    // O círculo da tela segue a ponta do indicador, que é com o que a pessoa aponta
+    x: pontos[8].x,
+    y: pontos[8].y,
     pinca,
     aberta: abertos && pinca > 0.5
   };
+}
+
+/** Quanto clarear ou escurecer a webcam (1 = como veio). `media` = brilho médio de 0 a 255. */
+export function luzDaCamera(media) {
+  return Math.max(0.55, Math.min(2.4, 62 / Math.max(media, 1)));
 }
 
 /** Transforma leituras tremidas em gestos firmes: cada gesto vale uma vez até ser desfeito. */
@@ -96,9 +102,11 @@ export class GestoFirme {
     }
     this.ultimaMao = agora;
     const p = this.ponto;
-    this.ponto = p ? { x: p.x + (mao.x - p.x) * 0.45, y: p.y + (mao.y - p.y) * 0.45 } : { x: mao.x, y: mao.y };
+    // Mão quase parada: segura o tremor. Mão andando: acompanha sem ficar para trás
+    const passo = p ? Math.min(1, 0.3 + Math.hypot(mao.x - p.x, mao.y - p.y) * 14) : 1;
+    this.ponto = p ? { x: p.x + (mao.x - p.x) * passo, y: p.y + (mao.y - p.y) * passo } : { x: mao.x, y: mao.y };
 
-    const juntou = mao.pinca < (this.gesto === 'pinca' ? 0.42 : 0.28);
+    const juntou = mao.pinca < (this.gesto === 'pinca' ? 0.46 : 0.32);
     const gesto = juntou ? 'pinca' : mao.aberta ? 'palma' : null;
     if (gesto !== this.gesto) {
       this.gesto = gesto;
@@ -146,11 +154,35 @@ export function comandoDeVoz(frase, { lendoAgora = '', chamado = false } = {}) {
   if (!dita) return { acao: 'chamou' };
   const direto = COMANDOS.find(([, regra]) => regra.test(dita));
   if (direto) return { acao: direto[0] };
-  const abrir = dita.match(/^(?:abre|abra|abrir|le|leia|ler)\s+(?:(?:a|o|as|os|minha|meu)\s+)?(?:(?:nota|pasta)\s+)?(?:(?:de|do|da|sobre)\s+)?(.+?)(?:\s+e\s+(?:le|leia|ler)\b.*)?$/);
-  if (abrir) return { acao: 'abrir', alvo: abrir[1] };
+  const abrir = dita.match(/^(?:abre|abra|abrir|le|leia|ler)\s+(?:(?:a|o|as|os|minha|meu)\s+)?(?:(nota|pasta)\s+)?(?:(?:de|do|da|sobre)\s+)?(.+?)(?:\s+e\s+(?:le|leia|ler)\b.*)?$/);
+  if (abrir) return { acao: 'abrir', alvo: abrir[2], ...(abrir[1] && { tipo: abrir[1] }) };
   // Pergunta: devolve como foi dita, com acentos, sem o "Atom" da frente
   const partes = String(frase).split(/(?:^|[\s,.!?])(?:atom|[áa]tomo|aton|a tom)(?=[\s,.!?]|$)/i);
   return { acao: 'perguntar', texto: partes.at(-1).replace(/^[\s,.!?]+/, '').trim() || dita };
+}
+
+const SIM = /^(?:(?:sim|isso|e|essa|esse|mesmo|mesma|pode|abre|abrir|ser|claro|certeza|com|quero|exato|ok|aham|uhum)(?:\s+|$))+$/;
+const NAO = /^(?:nao|errado|cancela|cancelar|negativo)(?:\s+|$)/;
+
+/**
+ * Resposta para "É a nota X?". Aqui o "Atom" é dispensado, porque foi ele quem perguntou.
+ * Devolve null quando não é resposta, { sim: true } ou { sim: false, outra: 'nome dito junto' }.
+ */
+export function simOuNao(frase) {
+  const dita = simples(frase).replace(/^(?:atom|atomo|aton|a tom)\s+/, '');
+  if (SIM.test(dita)) return { sim: true };
+  if (!NAO.test(dita)) return null;
+  const outra = dita.replace(/^(?:(?:nao|errado|cancela|cancelar|negativo|e|era|essa|esse|isso|quero|abre|abrir|outra|a|o)(?:\s+|$))+/, '');
+  return { sim: false, outra };
+}
+
+/** "3 pastas e 2 notas" */
+export function contarItens(itens) {
+  const conta = (tipo) => {
+    const n = itens.filter((i) => i.tipo === tipo).length;
+    return n ? `${n} ${tipo}${n > 1 ? 's' : ''}` : '';
+  };
+  return [conta('pasta'), conta('nota')].filter(Boolean).join(' e ') || 'vazia';
 }
 
 // ---------- NOME DA NOTA FALADO ----------
@@ -201,13 +233,17 @@ function melhorNome(itens, dito, minimo) {
 /** Na roda, falar só o nome de um item já abre, sem "Atom": a frase tem que ser o nome e mais nada. */
 export const nomeSozinho = (itens, frase) => melhorNome(itens, frase, 2);
 
-/** Procura na roda e no vault inteiro (notas e pastas). Empatou, vale o que está na roda. */
-export function acharPeloNome(itens, paths, alvo, minimo = 0.01) {
+/**
+ * Procura na roda e no vault inteiro (notas e pastas). Empatou, vale o que está na roda.
+ * `tipo` = a pessoa disse "nota" ou "pasta"; `fora` = caminhos que ela já recusou.
+ */
+export function acharPeloNome(itens, paths, alvo, { minimo = 0.01, tipo = '', fora = [] } = {}) {
   const notas = paths.filter((p) => !notaDeApoio(p)).map((p) => ({ tipo: 'nota', nome: nomeDaNota(p), caminho: p }));
   const pastas = new Set(notas.flatMap(({ caminho }) => {
     const partes = caminho.split('/').slice(0, -1);
     return partes.map((_, i) => partes.slice(0, i + 1).join('/'));
   }));
   const todas = [...pastas].map((p) => ({ tipo: 'pasta', nome: p.split('/').pop(), caminho: p }));
-  return melhorNome([...itens, ...notas, ...todas], alvo, minimo);
+  const servem = [...itens, ...notas, ...todas].filter((i) => (!tipo || i.tipo === tipo) && !fora.includes(i.caminho));
+  return melhorNome(servem, alvo, minimo);
 }

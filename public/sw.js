@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v56';
+const CACHE_NAME = 'atom-v57';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -34,6 +34,7 @@ const STATIC_ASSETS = [
   '/js/modos.js',
   '/js/gestos.js',
   '/js/gestos-logica.js',
+  '/js/gestos-exemplo.js',
   '/js/focus-vision.js',
   '/js/focus-engine.js',
   '/js/focus-ui.js',

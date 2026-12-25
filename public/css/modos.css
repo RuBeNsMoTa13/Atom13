@@ -97,8 +97,12 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .gestos { flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
 .gestos-palco { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 18px; background: var(--bg-card); }
 .gestos-cam { position: absolute; inset: 0; width: 100%; height: 100%; }
-video.gestos-cam { object-fit: cover; transform: scaleX(-1); filter: brightness(.5); }
-canvas.gestos-cam { z-index: 3; pointer-events: none; }
+#gestos-video, #gestos-quadro { object-fit: cover; transform: scaleX(-1); filter: brightness(var(--luz, .7)); }
+#gestos-quadro { visibility: hidden; }
+[data-quadro] #gestos-quadro { visibility: visible; }
+[data-quadro] #gestos-video { opacity: 0; }
+#gestos-mao { z-index: 3; pointer-events: none; }
+.gestos-aviso .modo-btn.is-escolhido { background: var(--accent-red); color: #fff; transform: scale(1.06); }
 .gestos-chip {
   position: absolute; left: 14px; top: 14px; z-index: 4; padding: 9px 13px; border-radius: 12px;
   background: rgba(8, 12, 22, .82); color: #cbd5e1; font-size: 15px;
@@ -117,6 +121,8 @@ canvas.gestos-cam { z-index: 3; pointer-events: none; }
   background: rgba(8, 12, 22, .88); color: #fff; font: 600 18px/1.2 var(--font-hud); cursor: pointer; transition: background .12s, transform .12s;
 }
 .gestos-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.gestos-item.is-pasta { display: flex; align-items: center; gap: 9px; }
+.gestos-item .ic { flex: none; width: 19px; height: 19px; }
 .gestos-item.is-mais { color: #cbd5e1; }
 .gestos-item:is(.is-escolhido, :hover) { background: var(--accent-red); color: #fff; transform: translate(-50%, -50%) scale(1.08); }
 .gestos-centro {
@@ -142,6 +148,9 @@ canvas.gestos-cam { z-index: 3; pointer-events: none; }
 }
 .gestos-resposta small { font-size: 18px; color: var(--text-secondary); }
 .gestos-resposta p { margin: 0; font: 600 28px/1.4 var(--font-hud); color: var(--text-primary); white-space: pre-line; }
+.gestos-sim-nao { display: none; gap: 14px; margin-top: 14px; }
+.com-confirmacao .gestos-sim-nao { display: flex; }
+.gestos-sim-nao .modo-btn { min-width: 130px; min-height: 60px; font-size: 20px; }
 
 /* Lendo: a nota ocupa o palco e a webcam vai para o canto */
 [data-tela="lendo"] .gestos-nota {
@@ -151,7 +160,7 @@ canvas.gestos-cam { z-index: 3; pointer-events: none; }
 .gestos-nota .vault-note-title { font-size: 34px !important; color: var(--text-primary); }
 .gestos-nota :is(h1, h2, h3, h4) { font-size: 25px; }
 .gestos-nota .is-reading { color: var(--text-primary); }
-[data-tela="lendo"] .gestos-cam { inset: auto 16px 16px auto; width: 230px; height: 150px; border-radius: 14px; filter: none; z-index: 3; }
+[data-tela="lendo"] .gestos-cam { inset: auto 16px 16px auto; width: 230px; height: 150px; border-radius: 14px; z-index: 3; }
 
 .gestos-barra { display: flex; align-items: center; gap: 18px; flex: none; min-height: 104px; }
 .gestos-atom { flex: none; }
