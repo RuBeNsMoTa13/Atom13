@@ -147,6 +147,9 @@ body.primeira-vez :is(.conversa-msgs, .conversa-pe, #new-chat-btn), body.primeir
 .leitura-btn .ic { width: 18px; height: 18px; }
 .leitura-btn:hover { background: var(--sel); color: var(--text-primary); }
 .leitura-voltar { display: none; }
+#modal-open-win-btn i { font-style: normal; }
+/* Janela estreita na Python: só "Abrir", para o botão de voltar caber */
+@media (max-width: 520px) { #modal-open-win-btn i { display: none; } .leitura-topo { gap: 0; } #modal-open-win-btn { padding-inline: 8px; } }
 .leitura-corpo { min-height: 0; padding: 4px 32px 36px; overflow-y: auto; outline: 0; overscroll-behavior: contain; }
 .leitura-corpo h1 { margin: 0; color: var(--text-primary); font: 700 26px/1.25 var(--font-hud); overflow-wrap: anywhere; }
 .leitura-data { margin: 8px 0 0; color: var(--text-muted); font: 400 14px/1.4 var(--font-hud); }
