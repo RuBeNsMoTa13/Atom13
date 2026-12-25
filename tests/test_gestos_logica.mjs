@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, botaoPerto
+  simOuNao, contarItens, luzDaCamera, ganhoParaLer, botaoPerto
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -170,4 +170,10 @@ test('fechar os dedos não troca o que estava apontado', () => {
   assert.ok(Math.abs(r.mira.y - 0.2) < 0.02, `mira em ${r.mira.y}`);
   assert.ok(r.ponto.y > 0.33, 'o círculo continua seguindo o dedo');
   assert.ok(passo(0.6, 1, 700).mira.y > 0.4, 'soltou: a mira volta para o dedo');
+});
+
+test('só clareia o quadro quando falta luz', () => {
+  assert.equal(ganhoParaLer(150), 1);
+  assert.equal(ganhoParaLer(55), 2);
+  assert.equal(ganhoParaLer(0), 6);
 });

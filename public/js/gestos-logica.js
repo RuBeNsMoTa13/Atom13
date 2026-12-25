@@ -86,6 +86,11 @@ export function lerMao(pontos, proporcao = 1) {
   };
 }
 
+/** Quanto clarear o quadro antes de procurar a mão (1 = nada). `media` = brilho médio de 0 a 255. */
+export function ganhoParaLer(media) {
+  return Math.max(1, Math.min(6, 110 / Math.max(media, 1)));
+}
+
 /** Quanto clarear ou escurecer a webcam (1 = como veio). `media` = brilho médio de 0 a 255. */
 export function luzDaCamera(media) {
   return Math.max(0.55, Math.min(2.4, 62 / Math.max(media, 1)));

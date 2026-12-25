@@ -6,7 +6,7 @@
 import { carregarMediaPipe } from './focus-vision.js';
 import {
   nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, botaoPerto
+  simOuNao, contarItens, luzDaCamera, ganhoParaLer, botaoPerto
 } from './gestos-logica.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
@@ -18,6 +18,9 @@ const INTERVALO_MS = 30;
 const LARGURA_LIDA = 960; // o suficiente para achar a mão, e mais leve que a câmera inteira
 const TEMPOS_RODA = { pinca: 90, palma: Infinity };
 const TEMPOS_LEITURA = { pinca: 90, palma: 600 };
+// Webcam simples à noite: medido com fotos escuras e com ruído, 0.3 acha mais mãos que o padrão (0.5)
+const CONFIANCA = 0.3;
+const ESCURO = 40; // brilho médio (0 a 255) em que vale pedir mais luz
 const FORCA_DO_ARRASTO = 1.8; // a nota anda mais que a mão, para o braço cansar menos
 const SOSSEGO_DEPOIS_DE_ARRASTAR = 6000; // rolou por conta própria: a leitura não puxa a página de volta
 const ESPERA_DEPOIS_DO_NOME = 7000; // disse só "Atom": a próxima frase é com ele
@@ -418,7 +421,10 @@ export class GestosController {
     const criar = (delegate) => mod.HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: MODELO_MAO, delegate },
       runningMode: 'VIDEO',
-      numHands: 1
+      numHands: 1,
+      minHandDetectionConfidence: CONFIANCA,
+      minHandPresenceConfidence: CONFIANCA,
+      minTrackingConfidence: CONFIANCA
     });
     return criar('GPU').catch(() => criar('CPU'));
   }
@@ -451,7 +457,7 @@ export class GestosController {
       lido.getContext('2d').drawImage(this.video, 0, 0, w, h);
       let pontos = null;
       const inicio = performance.now();
-      try { pontos = this.detector.detectForVideo(lido, agora).landmarks?.[0] || null; } catch (e) { return; }
+      try { pontos = this.detector.detectForVideo(this.quadroParaLer(lido), agora).landmarks?.[0] || null; } catch (e) { return; }
       // A tela mostra o mesmo quadro em que a mão foi lida: com o vídeo ao vivo, o desenho ficaria atrasado
       mostrado.getContext('2d').drawImage(lido, 0, 0);
       custo += (performance.now() - inicio - custo) * 0.2;
@@ -464,6 +470,28 @@ export class GestosController {
     this.quadro = requestAnimationFrame(passo);
   }
 
+  /**
+   * Com pouca luz, o ruído da webcam esconde a mão. Desfocar um pouco apaga o ruído e clarear
+   * devolve o contraste; a pessoa continua vendo a imagem original.
+   */
+  quadroParaLer(lido) {
+    const ganho = ganhoParaLer(this.brilho ?? 255);
+    if (ganho === 1) return lido;
+    const claro = this.claro ??= document.createElement('canvas');
+    if (claro.width !== lido.width || claro.height !== lido.height) { claro.width = lido.width; claro.height = lido.height; }
+    const c = claro.getContext('2d');
+    c.filter = `blur(${(lido.width / 320).toFixed(1)}px)`;
+    c.drawImage(lido, 0, 0);
+    c.filter = 'none';
+    // color-dodge com cinza k multiplica a imagem por 1 / (1 - k)
+    const k = Math.round(255 * (1 - 1 / ganho));
+    c.globalCompositeOperation = 'color-dodge';
+    c.fillStyle = `rgb(${k}, ${k}, ${k})`;
+    c.fillRect(0, 0, claro.width, claro.height);
+    c.globalCompositeOperation = 'source-over';
+    return claro;
+  }
+
   /** Quarto escuro fica mais claro e lugar claro escurece um pouco, para o texto aparecer por cima. */
   medirLuz() {
     const mini = this.mini ??= Object.assign(document.createElement('canvas'), { width: 16, height: 9 });
@@ -472,7 +500,8 @@ export class GestosController {
     const { data } = c.getImageData(0, 0, 16, 9);
     let soma = 0;
     for (let i = 0; i < data.length; i += 4) soma += data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
-    this.palco.style.setProperty('--luz', luzDaCamera(soma / (data.length / 4)).toFixed(2));
+    this.brilho = soma / (data.length / 4);
+    this.palco.style.setProperty('--luz', luzDaCamera(this.brilho).toFixed(2));
   }
 
   /** Acende o botão que o dedo aponta e clica nele quando os dedos se juntam. Devolve se clicou. */
@@ -514,7 +543,8 @@ export class GestosController {
     const cursor = ponto && naTela(ponto, video, tela);
     const mira = miraNaCamera && naTela(miraNaCamera, video, tela);
     const estado = pontos ? 'vendo' : 'procurando';
-    if (estado !== this.webcam) this.chip(estado, pontos ? 'Vendo sua mão' : 'Mostre sua mão');
+    const recado = pontos ? 'Vendo sua mão' : this.brilho < ESCURO ? 'Pouca luz: aproxime a mão' : 'Mostre sua mão';
+    if (estado !== this.webcam || recado !== this.recado) this.chip(estado, this.recado = recado);
     const escolhendo = this.tela === 'roda' ? !this.pergunta?.item : this.tela === 'aviso' && this.aviso.querySelector('button');
     this.desenharMao(pontos, video, tela, cursor && (escolhendo || lendo || this.pergunta?.item) ? cursor : null, gesto === 'pinca');
 
