@@ -9,7 +9,7 @@ import { avisoDoErro, avisoDoMicrofone } from './avisos.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
-import { botao } from './mensagens.js';
+import { botao, perguntarNaLinha } from './mensagens.js';
 import { celular, aoMudarDeTela } from './tela.js';
 
 const el = (id) => document.getElementById(id);
@@ -95,7 +95,8 @@ export class AjustesController {
     el('ajustes-voltar').hidden = !anterior;
     if (anterior) el('ajustes-voltar').querySelector('span').textContent = this.paginas[anterior].dataset.titulo;
     this.paginas[atual].scrollTop = 0;
-    this.paginas[atual].querySelectorAll('[role="status"]').forEach((s) => { s.textContent = ''; });
+    this.paginas[atual].querySelectorAll('[role="status"]').forEach((s) => { if (!s.closest('.baixando')) s.textContent = ''; });
+    el('pull-progress-box').hidden = !this.baixando; // o download segue mesmo com a página fechada
     if (atual === 'modelo') el('modelo-busca').value = '';
     this.pintar();
   }
@@ -148,7 +149,7 @@ export class AjustesController {
     const busca = el('modelo-busca').value.trim();
     const lista = el('modelo-lista');
     lista.replaceChildren();
-    app.servicosComChave().forEach((s) => this.grupoDeModelos(lista, SERVICOS[s].nome, app.modelosDe(s), { servicoId: s, busca }));
+    app.servicosProntos().forEach((s) => this.grupoDeModelos(lista, SERVICOS[s].nome, app.modelosDe(s), { servicoId: s, busca }));
     if (app.localModels.length) this.grupoDeModelos(lista, 'No seu PC, sem internet', app.modelosDoPc(), { servicoId: 'ollama', busca });
     if (!lista.children.length) {
       const frase = app.preparando ? 'Preparando' : busca ? 'Não achei nenhum modelo com esse nome.' : 'Conecte uma chave para ver os modelos dela.';
@@ -227,7 +228,7 @@ export class AjustesController {
 
   pintarDigitar() {
     const { app } = this;
-    const servicos = [...app.servicosComChave(), ...(app.isWeb ? [] : ['ollama'])];
+    const servicos = [...app.servicosProntos(), ...(app.isWeb ? [] : ['ollama'])];
     const lista = el('digitar-servico');
     const antes = lista.value;
     lista.innerHTML = servicos.map((s) => `<option value="${s}">${s === 'ollama' ? 'Ollama, no seu PC' : SERVICOS[s].nome}</option>`).join('');
@@ -464,6 +465,7 @@ export class AjustesController {
       el('pull-percent-text').textContent = por === undefined ? '' : `${por}%`;
       if (por !== undefined) el('pull-bar-fill').style.width = `${por}%`;
     };
+    this.baixando = true;
     el('pull-progress-box').hidden = false;
     el('pull-model-btn').disabled = true;
     dizer(`Procurando ${nome}`, 0);
@@ -473,6 +475,7 @@ export class AjustesController {
       const [, frase] = ANDAMENTO.find(([jeito]) => jeito.test(p.status || '')) || [null, `Baixando ${nome}`];
       dizer(frase, p.percent);
     });
+    this.baixando = false;
     el('pull-model-btn').disabled = false;
     if (erro) {
       dizer(erro.code === 'desconhecido' || erro.code === 'modelo_indisponivel' ? 'Não achei esse modelo. Confira o nome no site do Ollama.' : erro.code === 'interrompida' ? 'O download parou no meio. Toque em Baixar para continuar.' : app.avisoDe(erro).texto);
@@ -521,10 +524,11 @@ export class AjustesController {
       const linha = document.createElement('div');
       linha.className = 'linha';
       linha.innerHTML = `<span>${escapar(m.name)}<small>${escapar(`${SERVICOS[m.provider]?.nome || m.provider}: ${m.model_id}`)}</small></span><span class="linha-botoes"></span>`;
-      linha.lastElementChild.append(botao('Apagar', async () => {
+      const botoes = linha.lastElementChild;
+      botoes.append(botao('Apagar', () => perguntarNaLinha(botoes, 'Apagar este modelo da lista?', async () => {
         const res = await app.apagarModelo(m.id);
         if (!res.success) this.dizer('avancado', app.avisoDe(res).texto);
-      }));
+      }, () => this.pintarAvancado())));
       caixa.firstElementChild.append(linha);
     });
   }

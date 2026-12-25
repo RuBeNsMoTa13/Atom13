@@ -35,6 +35,9 @@ button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; 
 .linha.is-acao > span:first-child { color: var(--text-secondary); }
 .linha-botoes { display: flex; flex: none; gap: 6px; }
 .linha-botoes .botao, .linha > .botao, .aviso .botao { min-height: 38px; padding: 7px 13px; }
+.linha:has(.linha-botoes > span) { flex-wrap: wrap; }
+.linha-botoes:has(> span) { flex: 1 1 100%; align-items: center; }
+.linha-botoes > span { flex: 1; }
 
 /* Escolha única: bolinha à direita */
 .linha.is-opcao { justify-content: flex-start; }

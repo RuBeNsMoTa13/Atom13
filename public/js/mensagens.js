@@ -21,6 +21,11 @@ export function botao(rotulo, aoTocar, { principal = false, icone = '' } = {}) {
   return b;
 }
 
+/** Antes de apagar, a pergunta aparece na própria linha, no lugar dos botões. */
+export function perguntarNaLinha(botoes, pergunta, apagar, desistir) {
+  botoes.replaceChildren(criar('span', '', escapar(pergunta)), botao('Apagar', apagar, { principal: true }), botao('Não', desistir));
+}
+
 async function copiar(texto) {
   try { await navigator.clipboard.writeText(texto); return true; } catch (e) {}
   // Python aberta pelo IP da rede: sem https o navegador não deixa usar a área de transferência

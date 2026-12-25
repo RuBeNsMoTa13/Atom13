@@ -336,6 +336,17 @@ class ApiModelManager:
             nomes.append("GOOGLE_API_KEY")
         return next((os.environ[n].strip() for n in nomes if n and os.environ.get(n, "").strip()), None)
 
+    def _chave_para_usar(self, model_cfg: Dict[str, Any], session_key: Optional[str] = None) -> Optional[str]:
+        """O servidor da própria pessoa (LM Studio, llama.cpp) costuma não pedir chave."""
+        sem_chave = "sem-chave" if model_cfg.get("provider") == "custom" and not is_cloud_environment() else None
+        return self.resolve_api_key(model_cfg, session_key) or sem_chave
+
+    def _endereco(self, provider: str, base_url: Optional[str] = None) -> Optional[str]:
+        """Onde o serviço atende. No servidor da pessoa, vale o endereço que ela cadastrou."""
+        cadastrados = self._ler(MEUS_MODELOS) if provider == "custom" and not base_url else []
+        dela = next((m["base_url"] for m in cadastrados if m.get("provider") == "custom" and m.get("base_url")), None)
+        return base_url or dela or PROVIDER_DEFAULTS.get(provider, {}).get("base_url")
+
     # --- O QUE A CHAVE LIBERA ---
     def list_provider_models(self, provider: str, session_key: Optional[str] = None,
                              check: bool = False) -> List[Dict[str, Any]]:
@@ -345,13 +356,13 @@ class ApiModelManager:
         cfg = PROVIDER_DEFAULTS.get(provider)
         if not cfg:
             raise AtomErro("desconhecido", provider, detalhe=f"Serviço desconhecido: {provider}")
-        key = self.resolve_api_key({"provider": provider}, session_key)
+        key = self._chave_para_usar({"provider": provider}, session_key)
         if not key:
             raise AtomErro("sem_chave", provider)
         try:
             if provider == "google":
                 return self._listar_google(key)
-            return self._listar_padrao_openai(provider, cfg["base_url"], key, check)
+            return self._listar_padrao_openai(provider, self._endereco(provider), key, check)
         except Exception as e:
             erro = classificar(e, provider, chave=key)
             logger.warning(f"Não consegui listar modelos de {provider} ({erro.codigo})")
@@ -425,7 +436,7 @@ class ApiModelManager:
         """
         provider = (model_cfg.get("provider") or "openai").lower()
         model_id = model_cfg.get("model_id") or "gemini-flash-latest"
-        api_key = self.resolve_api_key(model_cfg, session_key)
+        api_key = self._chave_para_usar({**model_cfg, "provider": provider}, session_key)
         if not api_key:
             raise AtomErro("sem_chave", provider, model_id)
         image = _parse_image_base64(image_base64)
@@ -515,7 +526,7 @@ class ApiModelManager:
         """OpenAI e todos os serviços que copiam a API dela."""
         from openai import AsyncOpenAI
         provider, model_id = cfg["provider"], cfg["model_id"]
-        url = cfg.get("base_url") or PROVIDER_DEFAULTS.get(provider, {}).get("base_url")
+        url = self._endereco(provider, cfg.get("base_url"))
         if provider not in PROVIDER_DEFAULTS or not url:
             raise AtomErro("modelo_indisponivel", provider, model_id)
         if url != PROVIDER_DEFAULTS[provider]["base_url"] or provider == "custom":

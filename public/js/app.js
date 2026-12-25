@@ -13,7 +13,7 @@ import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
-import { Mensagens, botao } from './mensagens.js';
+import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
 import { avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
@@ -372,7 +372,8 @@ class JarvisApp {
       rosto: this.reactor.face, ferramenta: this.ferramenta, semInternet: navigator.onLine === false,
       preparando: this.preparando, semChave, primeiraVez, celular: celular()
     });
-    const modelo = this.preparando && !this.currentModel ? 'Preparando' : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
+    const espera = navigator.onLine === false ? 'Sem internet' : 'Preparando';
+    const modelo = this.preparando && !this.currentModel ? espera : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
     document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = modelo; });
     document.body.classList.toggle('sem-chave', semChave);
     document.body.classList.toggle('primeira-vez', primeiraVez);
@@ -749,7 +750,7 @@ class JarvisApp {
     if (this.localModels.length) this.ollamaAberto = true;
     // O modelo da última vez já pode ser usado enquanto as listas chegam
     const salvo = ler('modelo');
-    if (!this.servicosComChave().length) { this.preparando = false; this.escolherPrimeiro(); }
+    if (!this.servicosProntos().length) { this.preparando = false; this.escolherPrimeiro(); }
     else if (!this.currentModel && this.hasKeyFor(partesDoModelo(salvo).servico)) this.currentModel = salvo;
     this.modelosMudaram();
 
@@ -788,9 +789,16 @@ class JarvisApp {
     return Object.keys(SERVICOS).filter((s) => s !== 'ollama' && (chaveDe(s) || this.chavesDoServidor.includes(s)));
   }
 
-  hasKeyFor(provider) { return this.servicosComChave().includes(provider); }
+  /** Os de cima e o servidor da própria pessoa (LM Studio, llama.cpp), que só existe na Python e não pede chave. */
+  servicosProntos() {
+    const prontos = this.servicosComChave();
+    const temServidor = !this.isWeb && this.meusModelos().some((m) => m.provider === 'custom');
+    return temServidor && !prontos.includes('custom') ? [...prontos, 'custom'] : prontos;
+  }
 
-  precisaDeChave() { return !this.preparando && !this.localModels.length && !this.servicosComChave().length; }
+  hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
+
+  precisaDeChave() { return !this.preparando && !this.localModels.length && !this.servicosProntos().length; }
 
   meusModelos() { return this.isWeb ? ler('meus_modelos') : this.apiModels.filter((m) => m.mine); }
 
@@ -825,7 +833,7 @@ class JarvisApp {
   escolherPrimeiro() {
     this.currentModel = modeloInicial({
       salvo: this.currentModel || ler('modelo'),
-      servicosComChave: this.servicosComChave(),
+      servicosComChave: this.servicosProntos(),
       recomendados: this.recomendados,
       locais: this.localModels,
       padraoLocal: this.defaultModel,
@@ -876,6 +884,8 @@ class JarvisApp {
   async apagarModelo(id) {
     const res = this.isWeb ? { success: true } : await JarvisAPI.deleteApiModel(id);
     if (!res.success) return res;
+    // Era o modelo em uso e só existia porque ela cadastrou: volta para o primeiro da lista
+    if (this.currentModel === id && !Object.values(this.liveModels).flat().some((m) => m.id === id)) { this.currentModel = ''; guardar('modelo', ''); }
     if (this.isWeb) guardar('meus_modelos', this.meusModelos().filter((m) => m.id !== id));
     else await this.loadModels();
     this.modelosMudaram();
@@ -1760,11 +1770,7 @@ class JarvisApp {
     const botoes = row.querySelector('.historico-botoes');
     botoes.append(
       botao('Renomear', () => this.renomearConversa(row, c)),
-      botao('Apagar', () => {
-        // A pergunta aparece na própria linha
-        botoes.replaceChildren(Object.assign(document.createElement('span'), { textContent: 'Apagar esta conversa?' }),
-          botao('Apagar', () => this.apagarConversa(c.id), { principal: true }), botao('Não', () => this.renderHistory()));
-      })
+      botao('Apagar', () => perguntarNaLinha(botoes, 'Apagar esta conversa?', () => this.apagarConversa(c.id), () => this.renderHistory()))
     );
     return row;
   }
