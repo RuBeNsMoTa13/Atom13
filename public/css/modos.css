@@ -175,7 +175,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .gestos-nota .is-reading { color: var(--text-primary); }
 /* Botões grandes ao lado do texto, no alcance da mão */
 .gestos-controles { display: none; }
-[data-tela="lendo"] .gestos-controles { display: flex; flex-direction: column; gap: 14px; position: absolute; right: 16px; top: 16px; z-index: 3; width: 230px; }
+[data-tela="lendo"] .gestos-controles { display: flex; flex-direction: column; gap: 44px; position: absolute; right: 16px; top: 16px; z-index: 3; width: 230px; }
 .gestos-controles .modo-btn { min-height: 84px; font-size: 21px; }
 .com-confirmacao .gestos-controles { visibility: hidden; }
 .gestos-palco .modo-btn { transition: transform .14s, box-shadow .14s; }

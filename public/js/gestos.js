@@ -476,16 +476,13 @@ export class GestosController {
   }
 
   /** Acende o botão que o dedo aponta e clica nele quando os dedos se juntam. Devolve se clicou. */
-  apontarBotoes(botoes, cursor, gesto, disparou, folga) {
+  apontarBotoes(botoes, mira, disparou, folga) {
     const palco = this.palco.getBoundingClientRect();
-    // Com os dedos juntos a escolha fica presa, como na lista de notas
-    if (gesto !== 'pinca' || !botoes.includes(this.botao)) {
-      const caixas = botoes.map((b) => {
-        const r = b.getBoundingClientRect();
-        return { x: r.x - palco.x, y: r.y - palco.y, w: r.width, h: r.height };
-      });
-      this.botao = cursor ? botoes[botaoPerto(caixas, cursor, folga)] || null : null;
-    }
+    const caixas = botoes.map((b) => {
+      const r = b.getBoundingClientRect();
+      return { x: r.x - palco.x, y: r.y - palco.y, w: r.width, h: r.height };
+    });
+    this.botao = mira ? botoes[botaoPerto(caixas, mira, folga)] || null : null;
     botoes.forEach((b) => b.classList.toggle('is-escolhido', b === this.botao));
     if (disparou !== 'pinca' || !this.botao) return false;
     this.botao.classList.remove('is-escolhido');
@@ -495,14 +492,15 @@ export class GestosController {
   }
 
   /** Nota aberta: botões, arrastar a página e mão aberta para pausar. */
-  mandarNaNota(cursor, gesto, disparou) {
+  mandarNaNota(cursor, mira, gesto, disparou) {
     if (this.arrasto && gesto === 'pinca' && cursor) {
       this.nota.scrollTop = this.arrasto.rolagem + (this.arrasto.y - cursor.y) * FORCA_DO_ARRASTO;
       this.sossegoAte = performance.now() + SOSSEGO_DEPOIS_DE_ARRASTAR;
       return;
     }
     this.arrasto = null;
-    const clicou = this.apontarBotoes([this.lerBtn, el('gestos-voltar-btn')], cursor, gesto, disparou, 36);
+    // Só vale em cima do botão: em qualquer outro lugar da nota, juntar os dedos é para rolar
+    const clicou = this.apontarBotoes([this.lerBtn, el('gestos-voltar-btn')], mira, disparou, 1);
     if (clicou || !disparou) return;
     if (disparou === 'pinca') { if (cursor) this.arrasto = { y: cursor.y, rolagem: this.nota.scrollTop }; }
     else if (this.leitura?.comecou) this.alternarLeitura();
@@ -512,8 +510,9 @@ export class GestosController {
     const video = { w: this.video.videoWidth, h: this.video.videoHeight };
     const tela = { w: this.canvas.clientWidth, h: this.canvas.clientHeight };
     const lendo = this.tela === 'lendo';
-    const { ponto, gesto, disparou } = this.gesto.passo(pontos && lerMao(pontos, video.w / video.h), agora, lendo || this.pergunta?.item ? TEMPOS_LEITURA : TEMPOS_RODA);
+    const { ponto, mira: miraNaCamera, gesto, disparou } = this.gesto.passo(pontos && lerMao(pontos, video.w / video.h), agora, lendo || this.pergunta?.item ? TEMPOS_LEITURA : TEMPOS_RODA);
     const cursor = ponto && naTela(ponto, video, tela);
+    const mira = miraNaCamera && naTela(miraNaCamera, video, tela);
     const estado = pontos ? 'vendo' : 'procurando';
     if (estado !== this.webcam) this.chip(estado, pontos ? 'Vendo sua mão' : 'Mostre sua mão');
     const escolhendo = this.tela === 'roda' ? !this.pergunta?.item : this.tela === 'aviso' && this.aviso.querySelector('button');
@@ -522,16 +521,15 @@ export class GestosController {
     if (this.app.vaultDrawer.classList.contains('open')) return;
     if (this.pergunta?.item) {
       if (disparou === 'palma') this.responder(false);
-      else this.apontarBotoes([el('gestos-sim-btn'), el('gestos-nao-btn')], cursor, gesto, disparou, Infinity);
+      else this.apontarBotoes([el('gestos-sim-btn'), el('gestos-nao-btn')], mira, disparou, Infinity);
     } else if (this.tela === 'roda' && this.pergunta) {
       if (disparou === 'pinca') this.fecharResposta(); // a lista está escondida atrás da resposta
     } else if (this.tela === 'roda') {
-      // Com os dedos juntos a escolha fica presa: juntar não pode mudar de item
-      if (gesto !== 'pinca' || !cursor) this.apontar(cursor);
+      this.apontar(mira); // presa enquanto os dedos estão juntos: fechar não pode mudar de item
       if (disparou === 'pinca' && this.escolhido >= 0) this.alvos[this.escolhido].click();
     } else if (this.tela === 'aviso') {
-      this.apontarBotoes([...this.aviso.querySelectorAll('button')], cursor, gesto, disparou, 70);
-    } else if (lendo) this.mandarNaNota(cursor, gesto, disparou);
+      this.apontarBotoes([...this.aviso.querySelectorAll('button')], mira, disparou, 70);
+    } else if (lendo) this.mandarNaNota(cursor, mira, gesto, disparou);
   }
 
   desenharMao(pontos, video, tela, cursor, juntos) {

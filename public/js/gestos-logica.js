@@ -103,13 +103,29 @@ export class GestoFirme {
     this.palmaLivre = false;
     this.ultimaMao = -Infinity;
     this.ponto = null;
+    this.mira = null;
+    this.rastro = [];
   }
 
-  /** `tempos` = quanto segurar cada gesto, em ms. Devolve { ponto, gesto, disparou }. */
+  /**
+   * Fechar os dedos arrasta a ponta do indicador para baixo. A mira volta para onde ela estava
+   * quando os dedos começaram a fechar, senão a pinça escolhe o botão vizinho.
+   */
+  antesDeFechar(agora) {
+    const r = this.rastro;
+    let i = r.length - 1;
+    while (i > 0 && r[i - 1].pinca > r[i].pinca + 0.02 && agora - r[i - 1].quando <= 400) i--;
+    return r[i].ponto;
+  }
+
+  /**
+   * `tempos` = quanto segurar cada gesto, em ms. Devolve { ponto, mira, gesto, disparou }:
+   * `ponto` segue o dedo; `mira` é o que a pessoa aponta e fica presa enquanto os dedos estão juntos.
+   */
   passo(mao, agora, tempos) {
     if (!mao) {
       if (agora - this.ultimaMao > 500) this.zerar(); // piscada curta não desfaz nada
-      return { ponto: this.ponto, gesto: null, disparou: null };
+      return { ponto: this.ponto, mira: this.mira, gesto: null, disparou: null };
     }
     this.ultimaMao = agora;
     const p = this.ponto;
@@ -117,20 +133,24 @@ export class GestoFirme {
     const passo = p ? Math.min(1, 0.3 + Math.hypot(mao.x - p.x, mao.y - p.y) * 14) : 1;
     this.ponto = p ? { x: p.x + (mao.x - p.x) * passo, y: p.y + (mao.y - p.y) * passo } : { x: mao.x, y: mao.y };
 
+    this.rastro = [...this.rastro.filter((r) => agora - r.quando <= 500), { ponto: this.ponto, pinca: mao.pinca, quando: agora }];
+
     const juntou = mao.pinca < (this.gesto === 'pinca' ? 0.46 : 0.32);
     const gesto = juntou ? 'pinca' : mao.aberta ? 'palma' : null;
     if (gesto !== this.gesto) {
       this.gesto = gesto;
       this.desde = agora;
+      if (gesto === 'pinca') this.mira = this.antesDeFechar(agora);
     }
+    if (gesto !== 'pinca') this.mira = this.ponto;
     if (gesto !== 'pinca') this.pincaLivre = true;
     if (gesto !== 'palma') this.palmaLivre = true;
     const livre = gesto === 'pinca' ? 'pincaLivre' : 'palmaLivre';
     if (gesto && this[livre] && agora - this.desde >= tempos[gesto]) {
       this[livre] = false;
-      return { ponto: this.ponto, gesto, disparou: gesto };
+      return { ponto: this.ponto, mira: this.mira, gesto, disparou: gesto };
     }
-    return { ponto: this.ponto, gesto, disparou: null };
+    return { ponto: this.ponto, mira: this.mira, gesto, disparou: null };
   }
 }
 

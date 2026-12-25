@@ -158,3 +158,16 @@ test('botão apontado aceita um pouco fora da borda', () => {
   assert.equal(botaoPerto(caixas, { x: 10, y: 100 }, 36), -1);
   assert.equal(botaoPerto(caixas, { x: 900, y: 900 }, Infinity), 1);
 });
+
+test('fechar os dedos não troca o que estava apontado', () => {
+  const g = new GestoFirme();
+  const t = { pinca: 90, palma: 600 };
+  const passo = (y, pinca, k) => g.passo({ x: 0.5, y, pinca, aberta: false }, k, t);
+  for (let k = 0; k <= 300; k += 50) passo(0.2, 1, k);
+  [[0.24, 0.8], [0.29, 0.6], [0.34, 0.4], [0.38, 0.2]].forEach(([y, p], i) => passo(y, p, 350 + i * 50));
+  const r = passo(0.38, 0.15, 600);
+  assert.equal(r.disparou, 'pinca');
+  assert.ok(Math.abs(r.mira.y - 0.2) < 0.02, `mira em ${r.mira.y}`);
+  assert.ok(r.ponto.y > 0.33, 'o círculo continua seguindo o dedo');
+  assert.ok(passo(0.6, 1, 700).mira.y > 0.4, 'soltou: a mira volta para o dedo');
+});
