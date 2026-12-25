@@ -7,7 +7,6 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -19,9 +18,11 @@ except ImportError:
 from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager
 from .core.jarvis import jarvis_brain
+from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
+from .tools.comandos import rodar_confirmado, rodar_ou_pedir
 from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
-from .tools.system_tool import get_system_telemetry, execute_os_command, get_environment_info, is_cloud_environment, get_active_window
+from .tools.system_tool import get_system_telemetry, get_environment_info, is_cloud_environment, get_active_window
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("atom.server")
@@ -66,13 +67,7 @@ def _block_in_cloud():
 
 app = FastAPI(title="Atom", version="2.0.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(SoAPropriaTela)
 app.include_router(vault_router)
 
 MAX_VAULT_CONTEXT = 16000
@@ -90,6 +85,7 @@ class ChatRequest(BaseModel):
     session_key: Optional[str] = None
     image_base64: Optional[str] = None
     vault_context: Optional[str] = None  # trechos das notas da própria pessoa, enviados pelo navegador
+    command_id: Optional[str] = None  # comando que a pessoa confirmou na tela
 
 class PullModelRequest(BaseModel):
     model_name: str
@@ -107,9 +103,8 @@ class TestApiModelRequest(BaseModel):
     api_key: str
     base_url: Optional[str] = None
 
-class ExecuteCmdRequest(BaseModel):
-    command: str
-    autonomous: Optional[bool] = False
+class ConfirmCmdRequest(BaseModel):
+    id: str
 
 class OpenResearchRequest(BaseModel):
     filename: Optional[str] = None
@@ -239,7 +234,7 @@ def live_tool(req: LiveToolRequest):
     from .core.atom import english_query
     from .tools.search_tool import search_web, search_arxiv, read_url_content
     from .tools.markdown_tool import save_research_markdown
-    from .tools.system_tool import open_application, get_system_telemetry, execute_os_command, is_cloud_environment
+    from .tools.system_tool import open_application
     a = req.args or {}
     name = (req.name or "").strip()
     local_only = {"abrir_aplicativo_no_pc", "telemetria_do_pc", "executar_comando_no_pc"}
@@ -279,7 +274,7 @@ def live_tool(req: LiveToolRequest):
         if name == "telemetria_do_pc":
             return get_system_telemetry()
         if name == "executar_comando_no_pc":
-            return execute_os_command(str(a.get("comando", "")), autonomous=req.autonomous)
+            return rodar_ou_pedir(str(a.get("comando", "")), autonomo=req.autonomous)
         return {"ok": False, "erro": f"Função desconhecida: {name}"}
     except Exception as e:
         logger.warning(f"[LIVE TOOL {name}]: {e}")
@@ -454,7 +449,8 @@ async def chat_stream(req: ChatRequest, request: Request):
                 autonomous=req.autonomous or False,
                 session_key=req.session_key,
                 image_base64=req.image_base64,
-                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT]
+                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT],
+                command_id=req.command_id
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as e:
@@ -512,9 +508,10 @@ def open_research(req: OpenResearchRequest):
     return open_research_file(req.filename)
 
 @app.post("/api/cmd/execute")
-def execute_command(req: ExecuteCmdRequest):
-    """Execução direta de comando via terminal HUD do operador."""
-    return execute_os_command(req.command, autonomous=req.autonomous or False)
+def execute_command(req: ConfirmCmdRequest):
+    """Roda o comando que a pessoa confirmou na tela. Só vale o código de um comando que o Atom propôs."""
+    _block_in_cloud()
+    return rodar_confirmado(req.id)
 
 @app.get("/api/focus/active-window")
 def focus_active_window():

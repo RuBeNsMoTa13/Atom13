@@ -19,8 +19,9 @@ from ..tools.search_tool import (
     format_arxiv_context,
     format_page_context
 )
-from ..tools.markdown_tool import save_research_markdown, list_researches, read_research, open_research_file
-from ..tools.system_tool import execute_os_command, open_application, get_system_telemetry, is_cloud_environment
+from ..tools.comandos import comando_pedido, relato, rodar_confirmado, rodar_ou_pedir
+from ..tools.markdown_tool import save_research_markdown
+from ..tools.system_tool import open_application, get_system_telemetry, is_cloud_environment
 
 logger = logging.getLogger("atom.core.brain")
 
@@ -48,6 +49,7 @@ Diretrizes de comunicação:
 - Sempre diga de qual site veio cada informação pesquisada (por exemplo "segundo o arXiv" ou "fonte: g1.globo.com"), com o link.
 - Se uma captura de tela for fornecida, analise diretamente os elementos visuais destacados pelo operador com precisão cirúrgica.
 - Sintetize informações complexas de forma analítica com títulos claros, tópicos objetivos, tabelas e conclusões práticas.
+- Só diga que abriu, rodou, salvou ou mudou alguma coisa quando isso aparecer em [DADOS DE SUPORTE]. Se não apareceu, diga que não foi feito.
 """
 
 def normalize_voice(lower: str) -> str:
@@ -112,12 +114,12 @@ class AtomBrain:
 
         # 1. Intenção: Abrir aplicativo conhecido ou URL
         app_patterns = [
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(calculadora|calc)", "calc"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(bloco de notas|notepad)", "notepad"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(vs\s*code|vscode|code)", "code"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(explorador|explorer|pastas?)", "explorer"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(gerenciador de tarefas|taskmgr)", "taskmgr"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(paint|mspaint)", "paint"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(calculadora|calc)\b", "calc"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(bloco de notas|notepad)\b", "notepad"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(vs\s*code|vscode|code)\b", "code"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(explorador|explorer|pastas?)\b", "explorer"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(gerenciador de tarefas|taskmgr)\b", "taskmgr"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(paint|mspaint)\b", "paint"),
             (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(site|página|link|url)?\s*(https?://\S+)", "url")
         ]
         for pattern, app in app_patterns:
@@ -150,12 +152,10 @@ class AtomBrain:
         if url_match:
             return {"tool": "read_url", "url": url_match.group(1).strip()}
 
-        # 5. Intenção: Execução explícita de comando no SO / PowerShell
-        cmd_match = re.search(r"(?:execute|rode|rodar|comando)\s+(?:no sistema|no windows|powershell|cmd|terminal)?\s*[:\-]?\s*[`'\"]?([^`'\"]+)[`'\"]?$", msg, re.IGNORECASE)
-        if cmd_match and len(cmd_match.group(1).split()) <= 8:
-            cmd = cmd_match.group(1).strip()
-            if not any(w in cmd.lower() for w in ["como", "qual", "quem", "porque", "pesquise"]):
-                return {"tool": "os_command", "command": cmd}
+        # 5. Intenção: Execução explícita de comando no PC
+        cmd = comando_pedido(msg)
+        if cmd:
+            return {"tool": "os_command", "command": cmd}
 
         # 6. Intenção: Criar resumo / dossiê / relatório em Markdown
         markdown_match = (
@@ -194,18 +194,20 @@ class AtomBrain:
         autonomous: bool = False,
         session_key: Optional[str] = None,
         image_base64: Optional[str] = None,
-        vault_context: str = ""
+        vault_context: str = "",
+        command_id: Optional[str] = None
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Processa a conversa em tempo real com coordenação de ferramentas,
         visão multimodal, eventos SSE estruturados e streaming token por token.
+        `command_id` é o comando que a pessoa acabou de confirmar na tela.
         """
         target_model = model or self.default_model
         user_message = messages[-1]["content"] if messages else ""
         has_image = bool(image_base64 and image_base64.strip())
         
         # 1. Analisar intenção
-        intent = self.detect_intent(user_message, has_image=has_image)
+        intent = {"tool": "os_command"} if command_id else self.detect_intent(user_message, has_image=has_image)
         # "Procura nas minhas notas" é busca no vault, não na internet
         if vault_context and intent.get("tool") == "web_search" and VAULT_MENTION.search(user_message):
             intent = {"tool": None}
@@ -253,7 +255,10 @@ class AtomBrain:
                     "url": res["url"]
                 }
 
-            context_injection = f"\n[SISTEMA A.T.O.M.]: O alvo '{target}' foi acionado. Resultado: {res.get('message', res.get('error'))}."
+            if res.get("success"):
+                context_injection = f"\n[FOI ABERTO]: {res['message']} Confirme em uma frase curta."
+            else:
+                context_injection = f"\n[NÃO FOI ABERTO]: {res['error']} Diga isso em uma frase curta. Não diga que abriu."
 
         elif tool_name == "system_telemetry":
             yield {
@@ -280,26 +285,21 @@ class AtomBrain:
             )
 
         elif tool_name == "os_command":
-            cmd = intent["command"]
-            yield {
-                "type": "tool_start",
-                "tool": "os_command",
-                "label": "Terminal do Sistema",
-                "details": f"Executando comando: `{cmd}`"
-            }
-            cmd_result = execute_os_command(cmd, autonomous=autonomous)
-            yield {
-                "type": "tool_end",
-                "tool": "os_command",
-                "success": cmd_result.get("success", False),
-                "data": cmd_result
-            }
-            context_injection = (
-                f"\n[COMANDO DO SISTEMA EXECUTADO]: `{cmd}`\n"
-                f"Código de Saída: {cmd_result.get('exit_code')}\n"
-                f"Saída (stdout):\n{cmd_result.get('stdout', '(sem saída)')}\n"
-                f"Erros (stderr):\n{cmd_result.get('stderr', '(nenhum)')}\n"
-            )
+            inicio = {"type": "tool_start", "tool": "os_command", "label": "Rodando o comando", "details": intent.get("command", "")}
+            if command_id:
+                yield inicio
+                cmd_result = rodar_confirmado(command_id)
+            else:
+                cmd_result = rodar_ou_pedir(intent["command"], autonomous)
+                if cmd_result.get("confirm_id"):
+                    # Sem o Modo autônomo quem decide é a pessoa: a tela mostra o comando e pergunta
+                    yield {"type": "confirm_command", "id": cmd_result["confirm_id"],
+                           "command": cmd_result["command"], "dangerous": cmd_result["dangerous"]}
+                    yield {"type": "stream_end", "full_content": ""}
+                    return
+                yield inicio
+            yield {"type": "tool_end", "tool": "os_command", "success": cmd_result.get("success", False), "data": cmd_result}
+            context_injection = relato(cmd_result)
 
         elif tool_name == "arxiv_search":
             q = intent["query"]
