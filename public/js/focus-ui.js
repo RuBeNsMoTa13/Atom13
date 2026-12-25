@@ -196,7 +196,6 @@ export class FocusController {
 
   bindDOM() {
     this.hudContainer = document.querySelector('.hud-container');
-    this.drawer = document.getElementById('focus-drawer');
     this.toggleBtn = document.getElementById('focus-toggle-btn');
     this.btnLabel = document.getElementById('focus-btn-label');
 
@@ -227,6 +226,10 @@ export class FocusController {
     this.reasonText = document.getElementById('focus-reason-text');
     this.startBtn = document.getElementById('focus-start-btn');
     this.pauseBtn = document.getElementById('focus-pause-btn');
+    this.focoTempo = document.getElementById('foco-tempo');
+    this.navTempo = document.getElementById('modos-foco-tempo');
+    this.resumoPomodoro = document.getElementById('foco-resumo-pomodoro');
+    this.resumoSessao = document.getElementById('foco-resumo-sessao');
     this.breakBtn = document.getElementById('focus-break-btn');
     this.stopBtn = document.getElementById('focus-stop-btn');
     this.visionErrorEl = document.getElementById('focus-vision-error');
@@ -317,8 +320,8 @@ export class FocusController {
   }
 
   bindEvents() {
-    this.toggleBtn?.addEventListener('click', () => this.app.toggleDrawer('focus-drawer'));
-    this.cardOpenBtn?.addEventListener('click', () => this.app.toggleDrawer('focus-drawer'));
+    this.toggleBtn?.addEventListener('click', () => this.app.modos.alternar('foco'));
+    this.cardOpenBtn?.addEventListener('click', () => this.app.modos.ir('foco'));
 
     this.startBtn?.addEventListener('click', () => this.startSession());
     this.pauseBtn?.addEventListener('click', () => this.togglePause());
@@ -652,8 +655,7 @@ export class FocusController {
 
   syncCameraPlacement() {
     if (!this.camWidget) return;
-    const drawerOpen = !!(this.drawer && this.drawer.classList.contains('open'));
-    const shouldShow = drawerOpen || this.engine.phase !== 'IDLE' || this.vision.isRunning() || !!this.calState;
+    const shouldShow = this.app.modos?.modo === 'foco' || this.engine.phase !== 'IDLE' || this.vision.isRunning() || !!this.calState;
     const isFloating = this.config.cameraPlacement === 'floating';
 
     if (isFloating && this.hudContainer) {
@@ -857,6 +859,22 @@ export class FocusController {
     this.refreshRadarFromLastSample();
     this.syncCameraPowerUi();
     this.syncCameraPlacement();
+  }
+
+  /** O modo Gestos usa a mesma webcam: solta a câmera e pausa a sessão, sem mexer nos ajustes. */
+  emprestarCamera() {
+    if (this.engine.phase === 'RUNNING' || this.engine.phase === 'BREAK') this.engine.pause();
+    this.cancelCalibration();
+    this.stopPreviewTicker();
+    this.vision.stop();
+    this.lastVisionSample = null;
+    this.clearLandmarksCanvas();
+    this.syncCameraPowerUi();
+  }
+
+  /** Sessão pausada volta a enxergar quando o modo Gestos termina. */
+  async retomarCamera() {
+    if (this.engine.phase !== 'IDLE' && this.config.useWebcam && !this.vision.isRunning()) await this.startWebcamSensor();
   }
 
   setShowLandmarks(enabled) {
@@ -1626,6 +1644,18 @@ export class FocusController {
     this.pauseBtn?.classList.toggle('hidden', isIdle);
     this.breakBtn?.classList.toggle('hidden', isIdle || isPaused);
     this.stopBtn?.classList.toggle('hidden', isIdle);
+
+    // Tempo grande no centro (quando não há relógio) e na lista de modos
+    const tempo = formatClock(this.config.pomodoroEnabled && !isIdle ? snap.phaseRemainingMs : snap.elapsedMs);
+    if (this.focoTempo) {
+      this.focoTempo.textContent = tempo;
+      this.focoTempo.classList.toggle('hidden', !!this.config.pomodoroEnabled);
+    }
+    if (this.navTempo) this.navTempo.textContent = isIdle ? '' : tempo;
+    if (this.resumoPomodoro) {
+      this.resumoPomodoro.textContent = this.config.pomodoroEnabled ? `${this.config.studyMinutes} / ${this.config.breakMinutes} min` : 'desligado';
+    }
+    if (this.resumoSessao) this.resumoSessao.textContent = isIdle ? '' : `${snap.focusPercent}% de foco`;
 
     if (this.pauseBtn) this.pauseBtn.textContent = isPaused ? 'Retomar' : 'Pausar';
     if (this.breakBtn) this.breakBtn.textContent = isBreak ? 'Voltar ao estudo' : 'Pausa agora';

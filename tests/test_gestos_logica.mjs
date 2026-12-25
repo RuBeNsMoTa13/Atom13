@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  nivelDoVault, pastaDeCima, paginaDaRoda, itemMaisPerto, naTela, lerMao, GestoFirme, comandoDeVoz, acharPeloNome
+} from '../public/js/gestos-logica.js';
+
+const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
+
+test('pasta única abre sozinha e voltar respeita isso', () => {
+  const n = nivelDoVault(VAULT);
+  assert.equal(n.pasta, 'Estudos');
+  assert.deepEqual(n.itens.map((i) => [i.tipo, i.nome, i.total]), [['pasta', 'Python', 2], ['nota', 'Redes', undefined], ['nota', 'Lógica', undefined]]);
+  assert.equal(pastaDeCima(VAULT, 'Estudos'), null);
+  assert.equal(pastaDeCima(VAULT, 'Estudos/Python'), 'Estudos');
+  assert.equal(pastaDeCima([...VAULT, 'Solta.md'], 'Estudos'), '');
+});
+
+test('MOC, modelos e regras de IA não entram na roda', () => {
+  const { itens } = nivelDoVault(['00 - MOC Estudos.md', 'CLAUDE.md', 'Templates/Nota.md', 'Redes.md', 'Mocha.md']);
+  assert.deepEqual(itens.map((i) => i.nome), ['Redes', 'Mocha']);
+});
+
+test('toda nota aparece em alguma página da roda', () => {
+  const itens = Array.from({ length: 20 }, (_, i) => ({ tipo: 'nota', nome: `n${i}` }));
+  const vistos = new Set();
+  for (let p = 0; p < 3; p++) {
+    const pag = paginaDaRoda(itens, p, 8);
+    assert.ok(pag.length <= 8);
+    assert.equal(pag.at(-1).tipo, 'mais');
+    pag.slice(0, -1).forEach((i) => vistos.add(i.nome));
+  }
+  assert.equal(vistos.size, 20);
+  assert.deepEqual(paginaDaRoda(itens, 3, 8), paginaDaRoda(itens, 0, 8));
+  assert.equal(paginaDaRoda(itens.slice(0, 8), 0, 8).length, 8);
+});
+
+test('escolha não fica pulando entre dois itens', () => {
+  const c = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+  assert.equal(itemMaisPerto(c, { x: 54, y: 0 }, 0, 100), 0);
+  assert.equal(itemMaisPerto(c, { x: 80, y: 0 }, 0, 100), 1);
+  assert.equal(itemMaisPerto(c, { x: 500, y: 0 }, 0, 100), -1);
+});
+
+test('posição da mão é espelhada e segue o corte da imagem', () => {
+  const v = { w: 1280, h: 720 };
+  assert.deepEqual(naTela({ x: 0.5, y: 0.5 }, v, { w: 390, h: 844 }), { x: 195, y: 422 });
+  assert.deepEqual(naTela({ x: 0, y: 0 }, v, v), { x: 1280, y: 0 });
+});
+
+function mao({ pinca = 1, aberta = false }) {
+  const p = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8 }));
+  [[5, 0.56], [9, 0.52], [13, 0.48], [17, 0.44]].forEach(([b, x]) => {
+    p[b] = { x, y: 0.6 }; p[b + 1] = { x, y: 0.5 }; p[b + 2] = { x, y: 0.45 }; p[b + 3] = { x, y: aberta ? 0.38 : 0.62 };
+  });
+  p[4] = { x: p[8].x + pinca * 0.2, y: p[8].y };
+  return p;
+}
+
+test('reconhece mão aberta e dedos juntos', () => {
+  assert.equal(lerMao(mao({ aberta: true })).aberta, true);
+  assert.equal(lerMao(mao({})).aberta, false);
+  assert.ok(lerMao(mao({ pinca: 0.1 })).pinca < 0.28);
+});
+
+test('gesto vale uma vez, exige segurar e ignora mão que já chega fechada', () => {
+  const g = new GestoFirme();
+  const t = { pinca: 90, palma: 600 };
+  const solta = lerMao(mao({}));
+  const junta = lerMao(mao({ pinca: 0.1 }));
+  const palma = lerMao(mao({ aberta: true }));
+  const roda = (m, de, ate) => { let n = 0; for (let k = de; k <= ate; k += 50) if (g.passo(m, k, t).disparou) n++; return n; };
+  assert.equal(roda(junta, 0, 1000), 0);
+  assert.equal(roda(solta, 1050, 1100), 0);
+  assert.equal(roda(junta, 1150, 3000), 1);
+  assert.equal(roda(solta, 3050, 3100), 0);
+  assert.equal(roda(palma, 3150, 3600), 0);
+  assert.equal(roda(palma, 3650, 5000), 1);
+  assert.equal(g.passo(null, 6000, t).ponto, null);
+  assert.equal(roda(solta, 6050, 6100), 0);
+  assert.equal(roda(junta, 6150, 6400), 1, 'mão que chega solta já pode juntar');
+});
+
+test('só atende quem chama pelo nome', () => {
+  const a = (f, o) => comandoDeVoz(f, o);
+  assert.equal(a('pausa'), null);
+  assert.equal(a('bora fazer mais uma série'), null);
+  assert.deepEqual(a('Atom, pausa.'), { acao: 'pausar' });
+  assert.deepEqual(a('Átomo próxima'), { acao: 'proxima' });
+  assert.deepEqual(a('Atom'), { acao: 'chamou' });
+  assert.deepEqual(a('pausa', { chamado: true }), { acao: 'pausar' });
+  assert.deepEqual(a('você viu o jogo Atom lê pra mim'), { acao: 'continuar' });
+  assert.deepEqual(a('Atom, abre redes e lê pra mim'), { acao: 'abrir', alvo: 'redes' });
+  assert.deepEqual(a('Atom, o que é função?'), { acao: 'perguntar', texto: 'o que é função?' });
+  assert.equal(a('átomo', { lendoAgora: 'O átomo tem um núcleo.' }), null, 'não obedece à própria voz');
+});
+
+test('acha pelo nome na roda e depois no vault todo', () => {
+  const { itens } = nivelDoVault(VAULT);
+  assert.equal(acharPeloNome(itens, VAULT, 'python').tipo, 'pasta');
+  assert.equal(acharPeloNome(itens, VAULT, 'funcoes').caminho, 'Estudos/Python/Funções.md');
+  assert.equal(acharPeloNome(itens, VAULT, 'culinária'), null);
+});

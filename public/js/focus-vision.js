@@ -8,6 +8,16 @@ const MEDIAPIPE_BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-visi
 const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
 const FACE_LANDMARKER_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
+/** Biblioteca de visão, baixada uma vez só e usada pelos modos Foco e Gestos. */
+let mediaPipe = null;
+export function carregarMediaPipe() {
+  mediaPipe = mediaPipe || (async () => {
+    const mod = await import(MEDIAPIPE_BUNDLE_URL);
+    return { mod, fileset: await mod.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL) };
+  })().catch((err) => { mediaPipe = null; throw err; });
+  return mediaPipe;
+}
+
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -650,12 +660,10 @@ export class FocusVision {
     if (this.loadingPromise) return this.loadingPromise;
 
     this.loadingPromise = (async () => {
-      const visionMod = await import(MEDIAPIPE_BUNDLE_URL);
-      const { FilesetResolver, FaceLandmarker, DrawingUtils } = visionMod;
+      const { mod, fileset } = await carregarMediaPipe();
+      const { FaceLandmarker, DrawingUtils } = mod;
       this.FaceLandmarkerClass = FaceLandmarker || null;
       this.DrawingUtilsClass = DrawingUtils || null;
-      const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
-
       const createWithDelegate = async (delegate) => FaceLandmarker.createFromOptions(fileset, {
         baseOptions: {
           modelAssetPath: FACE_LANDMARKER_MODEL_URL,

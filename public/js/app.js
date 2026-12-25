@@ -14,6 +14,7 @@ import { AtomLive } from './live.js';
 import { JarvisAPI } from './api.js';
 import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
+import { ModosController } from './modos.js';
 
 class JarvisApp {
   constructor() {
@@ -53,6 +54,7 @@ class JarvisApp {
     this.setupConversations();
     this.focus = new FocusController(this);
     this.vault = new VaultController(this);
+    this.modos = new ModosController(this);
 
     // Inicialização do Sistema
     this.bootSystem();
@@ -291,10 +293,10 @@ class JarvisApp {
         return;
       }
 
-      // F abre e fecha o Modo Foco
+      // F entra e sai do modo Foco
       if ((e.key === 'f' || e.key === 'F') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        this.toggleDrawer('focus-drawer');
+        this.modos.alternar('foco');
         return;
       }
 
@@ -821,50 +823,14 @@ class JarvisApp {
     }
   }
 
-  /** Celular: Atom fixo no topo; abas Chat/Foco dividem a parte de baixo. */
+  /** Celular: Atom fixo no topo. As abas e os modos ficam em modos.js. */
   initMobileTabs() {
-    const bar = document.getElementById('mobile-tabbar');
-    if (!bar) return;
-    document.body.dataset.mobileTab = 'chat';
-    // O painel da aba Foco fica entre o Atom (topo) e as abas: mede os dois
-    const stage = document.querySelector('.hud-centerstage');
-    const measure = () => {
-      const root = document.documentElement.style;
-      if (stage) root.setProperty('--m-stage-bottom', Math.round(stage.getBoundingClientRect().bottom) + 'px');
-      root.setProperty('--m-tabbar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
-    };
-    window.addEventListener('resize', measure);
-    if (stage && window.ResizeObserver) new ResizeObserver(measure).observe(stage);
-    measure();
-    // Fechou o painel do Foco pelo X ou Esc: volta para a aba Chat
-    if (this.focusDrawer && window.MutationObserver) {
-      new MutationObserver(() => {
-        if (document.body.dataset.mobileTab === 'foco' && !this.focusDrawer.classList.contains('open')) {
-          document.body.dataset.mobileTab = 'chat';
-          bar.querySelectorAll('.mobile-tab').forEach((b) =>
-            b.classList.toggle('is-active', b.getAttribute('data-mobile-tab') === 'chat'));
-        }
-      }).observe(this.focusDrawer, { attributes: true, attributeFilter: ['class'] });
-    }
-    // Câmera fixa: no celular fica no começo da aba Foco (a telemetria some atrás do painel)
-    const dock = document.getElementById('focus-cam-dock');
-    const dockHome = dock?.parentElement;
-    const focusContent = this.focusDrawer?.querySelector('.drawer-content');
-    const mq = window.matchMedia('(max-width: 760px)');
-    const placeDock = () => {
-      if (!dock || !dockHome || !focusContent) return;
-      const target = mq.matches ? focusContent : dockHome;
-      if (dock.parentElement !== target) target.prepend(dock);
-    };
-    placeDock();
-    mq.addEventListener?.('change', placeDock);
     // Atom grande no topo (opção do menu Mais), lembrada no aparelho
     const grandeBtn = document.getElementById('atom-grande-toggle');
     const grandeState = document.getElementById('atom-grande-state');
     const applyGrande = (on) => {
       document.documentElement.classList.toggle('atom-grande', on);
       if (grandeState) grandeState.textContent = on ? 'ativado' : 'desligado';
-      requestAnimationFrame(measure);
     };
     let grande = false;
     try { grande = localStorage.getItem('atom_mobile_grande') === '1'; } catch (e) {}
@@ -873,24 +839,6 @@ class JarvisApp {
       grande = !grande;
       applyGrande(grande);
       try { localStorage.setItem('atom_mobile_grande', grande ? '1' : '0'); } catch (e) {}
-    });
-    bar.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = btn.getAttribute('data-mobile-tab');
-        if (tab === 'mais') {
-          document.getElementById('mobile-menu-btn')?.click();
-          return;
-        }
-        document.body.dataset.mobileTab = tab;
-        bar.querySelectorAll('.mobile-tab').forEach((b) =>
-          b.classList.toggle('is-active', b === btn));
-        window.scrollTo(0, 0);
-        // Aba Foco = o painel inteiro do Modo Foco (iniciar, Pomodoro, câmera) como tela da aba
-        const focusOpen = this.focusDrawer?.classList.contains('open');
-        measure();
-        if (tab === 'foco' && !focusOpen) this.toggleDrawer('focus-drawer');
-        if (tab !== 'foco' && focusOpen) this.toggleDrawer('focus-drawer');
-      });
     });
   }
 
@@ -1607,12 +1555,7 @@ class JarvisApp {
     const drawer = document.getElementById(id);
     const isOpen = drawer.classList.contains('open');
 
-    // Fechar todos
-    this.toggleHistory(false);
-    this.researchesDrawer.classList.remove('open');
-    this.settingsDrawer.classList.remove('open');
-    this.focusDrawer?.classList.remove('open');
-    this.vaultDrawer?.classList.remove('open');
+    this.fecharGavetas();
 
     if (!isOpen) {
       drawer.classList.add('open');
@@ -1624,6 +1567,12 @@ class JarvisApp {
     this.syncFocusDrawerScrim();
     this.focus?.onDrawerVisibilityChange();
     this.audio.playToolBeep();
+  }
+
+  fecharGavetas() {
+    this.toggleHistory(false);
+    [this.researchesDrawer, this.settingsDrawer, this.focusDrawer, this.vaultDrawer].forEach((d) => d?.classList.remove('open'));
+    this.syncFocusDrawerScrim();
   }
 
   syncFocusDrawerScrim() {
@@ -1644,7 +1593,8 @@ class JarvisApp {
      SUBMISSÃO DO USUÁRIO & PROCESSAMENTO STREAMING
      ========================================================================== */
 
-  async handleUserSubmit() {
+  /** `ouvinte` = quem recebe a resposta no lugar do chat (modo Gestos): { nota, instrucao, aoReceber, aoResponder }. */
+  async handleUserSubmit(ouvinte = null) {
     if (this.isGenerating) return;
 
     const text = this.chatInput.value.trim();
@@ -1705,7 +1655,8 @@ class JarvisApp {
     const signal = this.currentAbortController.signal;
     let vaultContext = null;
     try {
-      vaultContext = await this.vault.contextFor(text);
+      vaultContext = await this.vault.contextFor(text, ouvinte?.nota);
+      if (ouvinte) vaultContext = { paths: [], ...vaultContext, text: `${vaultContext?.text || ''}\n${ouvinte.instrucao}` };
       if (vaultContext?.paths.length) this.logTerminal(`[VAULT]: Usando ${vaultContext.paths.join(', ')}`, 'cmd');
     } catch (e) {
       this.logTerminal(`[VAULT]: ${e.message}`, 'sys');
@@ -1732,6 +1683,7 @@ class JarvisApp {
         }
         fullResponse += token;
         assistantMsg.updateContent(fullResponse);
+        ouvinte?.aoReceber(fullResponse);
         this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
       },
 
@@ -1788,14 +1740,17 @@ class JarvisApp {
           this.saveConversation();
           this.reactor.flash('feliz', 1500);
           // Falar resposta se TTS estiver ativado; sem voz, a conversa contínua volta a ouvir já
-          if (!this.audio.speak(finalContent)) { this.reactor.setAudioLevel(null); this.resumeListeningSoon(); }
+          if (ouvinte) ouvinte.aoResponder(finalContent);
+          else if (!this.audio.speak(finalContent)) { this.reactor.setAudioLevel(null); this.resumeListeningSoon(); }
         } else {
           this.reactor.setAudioLevel(null);
-          this.resumeListeningSoon();
+          if (ouvinte) ouvinte.aoResponder('');
+          else this.resumeListeningSoon();
         }
       },
 
       onError: (errMsg) => {
+        ouvinte?.aoResponder('');
         this.isGenerating = false;
         this.reactor.setAudioLevel(null);
         this.conversaPaused = true;

@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/minimal.css">
   <link rel="stylesheet" href="css/vault.css">
   <link rel="stylesheet" href="css/mobile.css">
+  <link rel="stylesheet" href="css/modos.css">
   <script>try{var m=localStorage.getItem('atom_modo')==='claro'?'claro':'escuro',p=localStorage.getItem('atom_pal_'+m);document.documentElement.dataset.modo=m;document.documentElement.dataset.tema=p||(m==='claro'?'nevoa':'azul-noite');}catch(e){}</script>
   <script>
     // Web ou local: palpite pelo endereço até o servidor confirmar (evita piscar o que não existe na web)
@@ -34,8 +35,8 @@
     (function () { var h = location.hostname; document.documentElement.dataset.ambiente = (h === 'localhost' || h === '127.0.0.1' || h === '' || /^192\.168\./.test(h)) ? 'local' : 'web'; })();
   </script>
 </head>
-<body class="atom-theme" data-mobile-tab="chat">
-  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-editar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 3.5l3 3L6 15H3v-3z"/><path d="M10 5l3 3"/></symbol><symbol id="i-recarregar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></symbol><symbol id="i-fechar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></symbol><symbol id="i-pasta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5V14a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1H9L7.5 3.5h-4a1 1 0 0 0-1 1z"/></symbol><symbol id="i-ajustes" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M12 5h3M3 13h2M8 13h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="6.5" cy="13" r="1.5"/></symbol><symbol id="i-calculadora" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="10" height="13" rx="1"/><path d="M6.5 5.5h5"/><path d="M6.5 9h.01M9 9h.01M11.5 9h.01M6.5 12h.01M9 12h.01M11.5 12h.01" stroke-width="2"/></symbol><symbol id="i-nota" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h7l3 3v10H4z"/><path d="M11 2.5v3h3M6.5 9h5M6.5 12h3.5"/></symbol><symbol id="i-grafico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h12"/><path d="M5 12V9M9 12V5M13 12V7.5"/></symbol><symbol id="i-artigo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5h11v11h-11z"/><path d="M6 6.5h6M6 9h6M6 11.5h3.5"/></symbol><symbol id="i-globo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c-2.2 2.4-2.2 10.6 0 13M9 2.5c2.2 2.4 2.2 10.6 0 13"/></symbol><symbol id="i-olho" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 9S4.5 4 9 4s7.2 5 7.2 5-2.7 5-7.2 5S1.8 9 1.8 9z"/><circle cx="9" cy="9" r="2.2"/></symbol><symbol id="i-olho-fechado" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7c1.5 2 3.7 3.2 6.5 3.2S14 9 15.5 7"/><path d="M5 9.6L4 11.5M9 10.2v2M13 9.6l1 1.9"/></symbol><symbol id="i-microfone" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2" width="5" height="8.5" rx="2.5"/><path d="M4 8.5a5 5 0 0 0 10 0M9 13.5V16M6.5 16h5"/></symbol><symbol id="i-som" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h2.5L9 4v10l-3.5-3H3z"/><path d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/></symbol><symbol id="i-raio" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L4.5 10H9l-1 6 5.5-8H9z"/></symbol><symbol id="i-lixeira" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h12M7 5V3h4v2M4.5 5l.8 10h7.4l.8-10"/><path d="M7.5 8v4.5M10.5 8v4.5"/></symbol><symbol id="i-copiar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="9" height="9" rx="1"/><path d="M12 6V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/></symbol><symbol id="i-enviar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h11M10 5l4 4-4 4"/></symbol><symbol id="i-escudo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.5c0 3.4-2.3 5.9-5.5 7.5-3.2-1.6-5.5-4.1-5.5-7.5V4z"/></symbol><symbol id="i-baixar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5.5 8L9 11.5 12.5 8M3 14.5h12"/></symbol><symbol id="i-salvar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h9.5L15 5.5V15H3z"/><path d="M6 3v4h5V3M6 15v-4.5h6V15"/></symbol><symbol id="i-arquivo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5h6l3 3v10h-9z"/><path d="M10.5 2.5v3h3"/></symbol><symbol id="i-livro" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4c2-1 4.5-1 6.5.5 2-1.5 4.5-1.5 6.5-.5v10.5c-2-1-4.5-1-6.5.5-2-1.5-4.5-1.5-6.5-.5z"/><path d="M9 4.5V15"/></symbol><symbol id="i-cadeado" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8" width="11" height="7.5" rx="1"/><path d="M6 8V6a3 3 0 0 1 6 0v2"/></symbol><symbol id="i-ok" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5l3.5 3.5 7.5-8"/></symbol><symbol id="i-alerta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5l7 12.5H2z"/><path d="M9 7.5v3.5M9 13h.01" stroke-width="1.8"/></symbol><symbol id="i-pessoa" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="3"/><path d="M3 15.5c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/></symbol><symbol id="i-paleta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2a7 7 0 1 0 0 14c1 0 1.4-.7 1.1-1.5-.4-1 .2-2 1.3-2H13a3 3 0 0 0 3-3C16 5.2 12.9 2 9 2Z"/><circle cx="5.6" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="8.2" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="11.8" cy="6.2" r="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-sol" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3.2"/><path d="M9 1.8v1.7M9 14.5v1.7M1.8 9h1.7M14.5 9h1.7M3.9 3.9l1.2 1.2M12.9 12.9l1.2 1.2M3.9 14.1l1.2-1.2M12.9 5.1l1.2-1.2"/></symbol><symbol id="i-lua" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10.6A6 6 0 0 1 7.4 3.5a6 6 0 1 0 7.1 7.1Z"/></symbol><symbol id="i-cabide" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.5V6a1.6 1.6 0 1 0-1.6-1.6"/><path d="M9 6.5L2.5 11.5c-.6.5-.3 1.5.5 1.5h12c.8 0 1.1-1 .5-1.5z"/></symbol><symbol id="i-parar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="9" height="9" rx="1"/></symbol><symbol id="i-estrela" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5l2 4.2 4.5.6-3.3 3.1.8 4.5L9 12.7l-4 2.2.8-4.5-3.3-3.1 4.5-.6z"/></symbol><symbol id="i-tela" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="13" height="9.5" rx="1"/><path d="M6.5 15.5h5M9 12.5v3"/></symbol><symbol id="i-nuvem" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 14h8a3 3 0 0 0 .4-6A4.5 4.5 0 0 0 4.7 7.2 3.4 3.4 0 0 0 5 14z"/></symbol><symbol id="i-tocar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5v11l9-5.5z"/></symbol><symbol id="i-foco" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2.2"/><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2"/></symbol><symbol id="i-camera" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="10" height="8" rx="1.2"/><path d="M12 7.5l4-2v7l-4-2z"/></symbol><symbol id="i-caderno" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="2.5" width="11" height="13" rx="1"/><path d="M6.5 2.5v13M9 6.5h3.5M9 9.5h3.5"/></symbol><symbol id="i-monitores" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="7" height="7" rx="1"/><rect x="9.5" y="3.5" width="7" height="7" rx="1"/><path d="M4 13.5h2M12 13.5h2M5 10.5v3M13 10.5v3"/></symbol><symbol id="i-chat" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h12v8H8l-3.5 3v-3H3z"/></symbol><symbol id="i-mais" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="9" r="1.2"/><circle cx="9" cy="9" r="1.2"/><circle cx="14" cy="9" r="1.2"/></symbol></svg>
+<body class="atom-theme" data-mobile-tab="chat" data-modo-atom="conversa">
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-mao" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.200 10V4.800a1 1 0 0 1 2 0V8.500M7.200 8V3a1 1 0 0 1 2 0v5M9.200 8V3.600a1 1 0 0 1 2 0V8.500M11.200 8.500V5.500a1 1 0 0 1 2 0V11c0 3-1.800 5-4.400 5-2 0-3.100-1-4-2.700L3 10.200c-.6-1.100.8-2 1.600-1.100l.6.900"/></symbol><symbol id="i-dedos" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.700 9.500L5 4a1 1 0 0 1 1.900-.6L8.600 8M8.900 8l1.600-4.700a1 1 0 0 1 1.900.7L10.900 9M10.900 9c1.800-.4 2.600.7 2.300 2.200-.5 3-1.900 4.800-4.200 4.800-2.500 0-4.500-1.800-4.500-4.300 0-1.600 1.200-2.400 3-2.200.9.100 1.600.7 1.500 1.700"/></symbol><symbol id="i-editar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 3.5l3 3L6 15H3v-3z"/><path d="M10 5l3 3"/></symbol><symbol id="i-recarregar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></symbol><symbol id="i-fechar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></symbol><symbol id="i-pasta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5V14a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1H9L7.5 3.5h-4a1 1 0 0 0-1 1z"/></symbol><symbol id="i-ajustes" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M12 5h3M3 13h2M8 13h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="6.5" cy="13" r="1.5"/></symbol><symbol id="i-calculadora" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="10" height="13" rx="1"/><path d="M6.5 5.5h5"/><path d="M6.5 9h.01M9 9h.01M11.5 9h.01M6.5 12h.01M9 12h.01M11.5 12h.01" stroke-width="2"/></symbol><symbol id="i-nota" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h7l3 3v10H4z"/><path d="M11 2.5v3h3M6.5 9h5M6.5 12h3.5"/></symbol><symbol id="i-grafico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h12"/><path d="M5 12V9M9 12V5M13 12V7.5"/></symbol><symbol id="i-artigo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5h11v11h-11z"/><path d="M6 6.5h6M6 9h6M6 11.5h3.5"/></symbol><symbol id="i-globo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6.5"/><path d="M2.5 9h13M9 2.5c-2.2 2.4-2.2 10.6 0 13M9 2.5c2.2 2.4 2.2 10.6 0 13"/></symbol><symbol id="i-olho" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 9S4.5 4 9 4s7.2 5 7.2 5-2.7 5-7.2 5S1.8 9 1.8 9z"/><circle cx="9" cy="9" r="2.2"/></symbol><symbol id="i-olho-fechado" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7c1.5 2 3.7 3.2 6.5 3.2S14 9 15.5 7"/><path d="M5 9.6L4 11.5M9 10.2v2M13 9.6l1 1.9"/></symbol><symbol id="i-microfone" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2" width="5" height="8.5" rx="2.5"/><path d="M4 8.5a5 5 0 0 0 10 0M9 13.5V16M6.5 16h5"/></symbol><symbol id="i-som" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h2.5L9 4v10l-3.5-3H3z"/><path d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/></symbol><symbol id="i-raio" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L4.5 10H9l-1 6 5.5-8H9z"/></symbol><symbol id="i-lixeira" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h12M7 5V3h4v2M4.5 5l.8 10h7.4l.8-10"/><path d="M7.5 8v4.5M10.5 8v4.5"/></symbol><symbol id="i-copiar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="9" height="9" rx="1"/><path d="M12 6V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/></symbol><symbol id="i-enviar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h11M10 5l4 4-4 4"/></symbol><symbol id="i-escudo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2l5.5 2v4.5c0 3.4-2.3 5.9-5.5 7.5-3.2-1.6-5.5-4.1-5.5-7.5V4z"/></symbol><symbol id="i-baixar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5.5 8L9 11.5 12.5 8M3 14.5h12"/></symbol><symbol id="i-salvar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h9.5L15 5.5V15H3z"/><path d="M6 3v4h5V3M6 15v-4.5h6V15"/></symbol><symbol id="i-arquivo" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5h6l3 3v10h-9z"/><path d="M10.5 2.5v3h3"/></symbol><symbol id="i-livro" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4c2-1 4.5-1 6.5.5 2-1.5 4.5-1.5 6.5-.5v10.5c-2-1-4.5-1-6.5.5-2-1.5-4.5-1.5-6.5-.5z"/><path d="M9 4.5V15"/></symbol><symbol id="i-cadeado" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8" width="11" height="7.5" rx="1"/><path d="M6 8V6a3 3 0 0 1 6 0v2"/></symbol><symbol id="i-ok" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5l3.5 3.5 7.5-8"/></symbol><symbol id="i-alerta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5l7 12.5H2z"/><path d="M9 7.5v3.5M9 13h.01" stroke-width="1.8"/></symbol><symbol id="i-pessoa" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6" r="3"/><path d="M3 15.5c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/></symbol><symbol id="i-paleta" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2a7 7 0 1 0 0 14c1 0 1.4-.7 1.1-1.5-.4-1 .2-2 1.3-2H13a3 3 0 0 0 3-3C16 5.2 12.9 2 9 2Z"/><circle cx="5.6" cy="8.4" r="1" fill="currentColor" stroke="none"/><circle cx="8.2" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="11.8" cy="6.2" r="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-sol" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3.2"/><path d="M9 1.8v1.7M9 14.5v1.7M1.8 9h1.7M14.5 9h1.7M3.9 3.9l1.2 1.2M12.9 12.9l1.2 1.2M3.9 14.1l1.2-1.2M12.9 5.1l1.2-1.2"/></symbol><symbol id="i-lua" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10.6A6 6 0 0 1 7.4 3.5a6 6 0 1 0 7.1 7.1Z"/></symbol><symbol id="i-cabide" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.5V6a1.6 1.6 0 1 0-1.6-1.6"/><path d="M9 6.5L2.5 11.5c-.6.5-.3 1.5.5 1.5h12c.8 0 1.1-1 .5-1.5z"/></symbol><symbol id="i-parar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="9" height="9" rx="1"/></symbol><symbol id="i-estrela" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5l2 4.2 4.5.6-3.3 3.1.8 4.5L9 12.7l-4 2.2.8-4.5-3.3-3.1 4.5-.6z"/></symbol><symbol id="i-tela" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="13" height="9.5" rx="1"/><path d="M6.5 15.5h5M9 12.5v3"/></symbol><symbol id="i-nuvem" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 14h8a3 3 0 0 0 .4-6A4.5 4.5 0 0 0 4.7 7.2 3.4 3.4 0 0 0 5 14z"/></symbol><symbol id="i-tocar" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5v11l9-5.5z"/></symbol><symbol id="i-foco" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2.2"/><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2"/></symbol><symbol id="i-camera" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="10" height="8" rx="1.2"/><path d="M12 7.5l4-2v7l-4-2z"/></symbol><symbol id="i-caderno" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="2.5" width="11" height="13" rx="1"/><path d="M6.5 2.5v13M9 6.5h3.5M9 9.5h3.5"/></symbol><symbol id="i-monitores" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3.5" width="7" height="7" rx="1"/><rect x="9.5" y="3.5" width="7" height="7" rx="1"/><path d="M4 13.5h2M12 13.5h2M5 10.5v3M13 10.5v3"/></symbol><symbol id="i-chat" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h12v8H8l-3.5 3v-3H3z"/></symbol><symbol id="i-mais" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="9" r="1.2"/><circle cx="9" cy="9" r="1.2"/><circle cx="14" cy="9" r="1.2"/></symbol></svg>
   <!-- Scanlines & Background HUD Grids -->
   <div class="hud-background-grid"></div>
 
@@ -127,6 +128,12 @@
       
       <!-- LEFT PANEL: TELEMETRY & HARDWARE -->
       <aside class="hud-sidebar hud-telemetry-panel">
+        <!-- MODOS DO ATOM (PC). No celular a lista é a aba Modos. Só entram modos prontos. -->
+        <nav class="modos-lista" aria-label="Modos do Atom">
+          <button type="button" data-ir-modo="conversa"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Conversa</span></button>
+          <button type="button" data-ir-modo="foco" title="Modo Foco (tecla F)"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><span>Foco</span><small id="modos-foco-tempo"></small></button>
+          <button type="button" data-ir-modo="gestos"><svg class="ic" aria-hidden="true"><use href="#i-mao"/></svg><span>Gestos</span></button>
+        </nav>
         <!-- CÂMERA DO MODO FOCO (fixa em cima da Telemetria ou flutuante) -->
         <div id="focus-cam-dock" class="focus-cam-dock hidden">
           <aside id="focus-cam-widget" class="focus-cam-widget size-md" aria-label="Câmera do Modo Foco">
@@ -160,13 +167,6 @@
               <span id="focus-pose-readout" class="focus-pose-readout">Câmera em espera</span>
             </div>
           </aside>
-        </div>
-
-        <div class="focus-empty-cta">
-          <svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg>
-          <strong>Modo Foco</strong>
-          <span>Pomodoro, câmera local e alertas do Atom.</span>
-          <button type="button" class="hud-action-btn" data-proxy-click="focus-toggle-btn">Abrir Modo Foco</button>
         </div>
 
         <div class="panel-header">
@@ -361,6 +361,22 @@
           </div>
         </div>
 
+        <!-- MODO FOCO: tempo, situação e os botões da sessão -->
+        <div class="foco-centro" id="foco-centro">
+          <strong id="foco-tempo" class="foco-tempo">00:00</strong>
+          <div class="foco-situacao" role="status">
+            <span id="focus-status-pill" class="focus-status-pill">INATIVO</span>
+            <span id="focus-reason-text">Pronto para iniciar</span>
+          </div>
+          <div id="focus-vision-error" class="focus-alert-banner hidden"></div>
+          <div class="foco-botoes">
+            <button type="button" id="focus-start-btn" class="modo-btn is-main">Começar</button>
+            <button type="button" id="focus-pause-btn" class="modo-btn is-main hidden">Pausar</button>
+            <button type="button" id="focus-stop-btn" class="modo-btn hidden">Encerrar</button>
+          </div>
+          <button type="button" id="foco-ajustes-btn" class="foco-ajustes-btn" aria-controls="focus-drawer"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg> Ajustes</button>
+        </div>
+
         <!-- VOICE & MULTIMODAL CONTROLS -->
         <div class="voice-controls-bar">
           <button id="screen-share-btn" class="hud-control-toggle screen-btn" data-short="Tela" title="Compartilhar tela com o Atom (Visão Multimodal)">
@@ -530,6 +546,316 @@
         </div>
       </section>
 
+    <!-- DRAWER: MODO FOCO & ATENÇÃO -->
+    <div class="hud-drawer" id="focus-drawer">
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <h3>Ajustes do Foco</h3>
+        </div>
+        <button class="close-drawer-btn" data-drawer="focus-drawer" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+      </div>
+
+      <div class="drawer-content focus-drawer-layout">
+        <!-- CONTEXTO DE ESTUDO -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Como você estuda</summary>
+          <div class="focus-field">
+                        <div class="atom-seg" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
+              <button type="button" class="atom-seg-btn active" data-study-mode="caderno" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg> PC + Caderno</button>
+              <button type="button" class="atom-seg-btn" data-study-mode="pc" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg> Somente PC</button>
+            </div>
+            <span class="settings-desc">Em <strong>PC + Caderno</strong>, olhar para baixo para ler ou escrever não conta como distração.</span>
+          </div>
+
+          <div class="focus-field">
+            <span class="hud-label">MONITORES NA MESA:</span>
+            <div class="atom-seg" id="focus-monitors-seg" role="radiogroup" aria-label="Quantidade de monitores">
+              <button type="button" class="atom-seg-btn active" data-dual-monitor="1" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-monitores"/></svg> 2 Monitores</button>
+              <button type="button" class="atom-seg-btn" data-dual-monitor="0" role="radio">1 Monitor</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- WEBCAM LOCAL & CALIBRAÇÃO -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Webcam</summary>
+          <span class="settings-desc">A análise facial roda 100% no seu navegador via MediaPipe. Nenhuma imagem sai do seu computador.</span>
+
+          <label class="focus-check-row">
+            <span>Câmera ligada (atenção visual)</span>
+            <input type="checkbox" id="focus-use-webcam" checked>
+          </label>
+
+          <div class="focus-field">
+            <span class="hud-label">POSIÇÃO DA CÂMERA:</span>
+            <div class="atom-seg" id="focus-cam-placement-seg" role="radiogroup" aria-label="Posição da câmera">
+              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa no painel</button>
+              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Destacada</button>
+            </div>
+          </div>
+
+          <label class="focus-check-row">
+            <span>Mostrar landmarks oficiais (MediaPipe)</span>
+            <input type="checkbox" id="focus-show-landmarks">
+          </label>
+
+          <div class="focus-radar-wrap">
+            <span class="hud-label">MAPA DE ATENÇÃO 2D (CIMA / BAIXO / ESQ / DIR):</span>
+            <div class="focus-radar-2d" id="focus-radar-2d" title="Arraste os pinos para ajustar ou use os botões de calibração">
+              <div class="focus-radar-axis-h"></div>
+              <div class="focus-radar-axis-v"></div>
+              <span class="focus-radar-lbl top">CIMA</span>
+              <span class="focus-radar-lbl bottom">BAIXO</span>
+              <span class="focus-radar-lbl left">ESQUERDA</span>
+              <span class="focus-radar-lbl right">DIREITA</span>
+              <div id="focus-radar-screen-zone" class="focus-radar-screen-zone"></div>
+              <div id="focus-radar-notebook-zone" class="focus-radar-notebook-zone"><span>CADERNO</span></div>
+              <div id="focus-pin-m1" class="focus-radar-pin" data-drag-pin="mon1" title="Arraste para ajustar a Tela Principal">M1</div>
+              <div id="focus-pin-m2" class="focus-radar-pin" data-drag-pin="mon2" title="Arraste para ajustar o Outro Monitor">M2</div>
+              <div id="focus-pin-cad" class="focus-radar-pin is-cad" data-drag-pin="notebook" title="Arraste para ajustar o Caderno">CAD</div>
+              <div id="focus-pin-top" class="focus-radar-pin is-top" data-drag-pin="top" title="Arraste para ajustar o Limite de Cima">CIMA</div>
+              <div id="focus-radar-dot" class="focus-radar-dot"></div>
+            </div>
+            <div class="focus-radar-meta">
+              <span id="focus-direction-readout" class="focus-direction-readout">Olhando: Centro</span>
+              <span id="focus-cal-summary" class="focus-cal-summary">Padrão 2 monitores (Esq -38° ↔ Dir +38°)</span>
+            </div>
+          </div>
+
+          <div id="focus-cal-guide" class="focus-cal-guide hidden">
+            <span id="focus-cal-guide-text">Olhe para o alvo... 3s</span>
+            <button type="button" id="focus-cal-cancel-btn" class="hud-btn-subtle">Cancelar</button>
+          </div>
+
+          <span class="settings-desc">Arraste os pinos no mapa ou clique no alvo e olhe durante 3s. O Atom detecta se o 2º monitor está à esquerda ou à direita.</span>
+
+          <div class="focus-cal-grid">
+            <button type="button" id="focus-cal-mon1-btn" class="hud-btn-subtle focus-cal-btn">1. Tela Principal</button>
+            <button type="button" id="focus-cal-mon2-btn" class="hud-btn-subtle focus-cal-btn">2. Outro Monitor</button>
+            <button type="button" id="focus-cal-notebook-btn" class="hud-btn-subtle focus-cal-btn">3. Caderno (Baixo)</button>
+            <button type="button" id="focus-cal-top-btn" class="hud-btn-subtle focus-cal-btn">4. Limite Cima</button>
+          </div>
+
+          <div class="focus-cal-footer">
+            <button type="button" id="focus-cal-reset-btn" class="hud-btn-subtle">Resetar calibração</button>
+            <label class="focus-check-row focus-check-compact">
+              <span>Inverter esquerda/direita</span>
+              <input type="checkbox" id="focus-mirror-yaw">
+            </label>
+          </div>
+        </details>
+
+        <!-- MONITOR DE JANELA ATIVA (WINDOWS LOCAL) -->
+        <details class="settings-section focus-group so-local" name="foco-ajustes">
+          <summary>Janelas que distraem</summary>
+          <label class="focus-check-row">
+            <span>Detectar apps/sites distrativos</span>
+            <input type="checkbox" id="focus-use-window" checked>
+          </label>
+
+          <div class="focus-window-box">
+            <span class="hud-label">JANELA ATIVA AGORA:</span>
+            <span id="focus-active-window-text" class="focus-active-window-line">Aguardando sessão...</span>
+            <button type="button" id="focus-whitelist-btn" class="hud-btn-subtle hidden">Liberar esta janela nesta sessão</button>
+          </div>
+
+          <div class="focus-field">
+            <label class="hud-label" for="focus-distracting-keywords">APPS / SITES DISTRATIVOS (SEPARADOS POR VÍRGULA):</label>
+            <textarea id="focus-distracting-keywords" class="focus-textarea-small"></textarea>
+          </div>
+
+          <div class="focus-field">
+            <label class="hud-label" for="focus-allowed-keywords">PALAVRAS DE ESTUDO PERMITIDAS (SEMPRE LIBERADAS):</label>
+            <textarea id="focus-allowed-keywords" class="focus-textarea-small"></textarea>
+          </div>
+        </details>
+
+        <!-- POMODORO & ALERTAS FALADOS -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Pomodoro <small id="foco-resumo-pomodoro"></small></summary>
+                    <label class="focus-check-row">
+            <span>Ativar ciclos Pomodoro</span>
+            <input type="checkbox" id="focus-pomodoro-enabled">
+          </label>
+          <span class="settings-desc">Mostra o relógio ao lado do Atom. No fim de cada ciclo o despertador treme e toca; clique nele para silenciar.</span>
+
+
+          <div class="focus-inline-group">
+            <div class="focus-field">
+              <label class="hud-label" for="focus-study-minutes">ESTUDO (MIN):</label>
+              <input type="number" id="focus-study-minutes" class="hud-input" min="1" max="180" value="25">
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-break-minutes">PAUSA (MIN):</label>
+              <input type="number" id="focus-break-minutes" class="hud-input" min="1" max="60" value="5">
+            </div>
+          </div>
+
+        </details>
+
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Relógio</summary>
+          <div class="focus-field">
+            <label class="hud-label" for="focus-pomodoro-theme">MODELO DO RELÓGIO:</label>
+            <select id="focus-pomodoro-theme" class="hud-input">
+              <option value="atom">Despertador clássico (digital)</option>
+              <option value="atom-flip">Flip</option>
+              <option value="atom-nixie">Nixie</option>
+              <option value="atom-tomate">Tomate</option>
+              <option value="atom-ampulheta">Ampulheta</option>
+              <option value="atom-cronometro">Cronômetro</option>
+              <option value="creme">Despertador retrô · Creme</option>
+              <option value="noite">Despertador retrô · Azul Noite</option>
+              <option value="anel">Anel minimalista</option>
+            </select>
+          </div>
+
+          <div class="focus-field">
+            <span class="hud-label">SOM DO RELÓGIO AO TOCAR:</span>
+            <div id="focus-alarm-sounds" class="focus-alarm-sounds" role="radiogroup" aria-label="Som do relógio"></div>
+            <label class="hud-label" for="focus-alarm-volume">VOLUME DO RELÓGIO:</label>
+            <input type="range" id="focus-alarm-volume" class="hud-slider" min="0" max="100" step="5" value="80">
+          </div>
+        </details>
+
+        <!-- ALERTAS DO ATOM (VOZ) -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Avisos e frases</summary>
+          <span class="settings-desc">Passou da tolerância distraído, o Atom fala. Depois ele espera o intervalo antes de falar de novo.</span>
+
+          <div class="focus-inline-group">
+            <div class="focus-field">
+              <label class="hud-label" for="focus-grace-seconds">TOLERÂNCIA ANTES DE FALAR (SEG):</label>
+              <input type="number" id="focus-grace-seconds" class="hud-input" min="0" max="60" value="8">
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-voice-cooldown">ESPERA ENTRE AVISOS (SEG):</label>
+              <input type="number" id="focus-voice-cooldown" class="hud-input" min="10" max="300" value="30">
+            </div>
+          </div>
+
+          <label class="focus-check-row">
+            <span>Atom falar alertas por voz</span>
+            <input type="checkbox" id="focus-voice-alerts" checked>
+          </label>
+
+          <label class="focus-check-row">
+            <span>Efeito sonoro discreto (bip)</span>
+            <input type="checkbox" id="focus-sound-alerts" checked>
+          </label>
+
+          <label class="focus-check-row">
+            <span>Notificações do navegador</span>
+            <input type="checkbox" id="focus-browser-notif" checked>
+          </label>
+
+          <details class="focus-phrases-box">
+            <summary>Frases que o Atom fala (dá pra personalizar)</summary>
+            <span class="settings-desc">A frase escrita é a que ele fala, e ele sorteia entre as da mesma situação. Edite para personalizar, ouça no botão ao lado e volte ao padrão no reset de cada frase.</span>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_away">DESVIOU O OLHAR DOS MONITORES:</label>
+              <div class="focus-phrase-rows" data-phrase-box="looking_away"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_down">OLHANDO PARA BAIXO:</label>
+              <div class="focus-phrase-rows" data-phrase-box="looking_down"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-looking_up">OLHANDO PARA CIMA:</label>
+              <div class="focus-phrase-rows" data-phrase-box="looking_up"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-absent">AUSENTE DA MESA:</label>
+              <div class="focus-phrase-rows" data-phrase-box="absent"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-drowsy">SONOLENTO / OLHOS FECHADOS:</label>
+              <div class="focus-phrase-rows" data-phrase-box="drowsy"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-distracting_app">APP OU SITE DISTRATIVO (USE {APP} PARA O NOME):</label>
+              <div class="focus-phrase-rows" data-phrase-box="distracting_app"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-break_start">COMEÇO DA PAUSA DO POMODORO:</label>
+              <div class="focus-phrase-rows" data-phrase-box="break_start"></div>
+            </div>
+            <div class="focus-field">
+              <label class="hud-label" for="focus-phrases-break_end">FIM DA PAUSA DO POMODORO:</label>
+              <div class="focus-phrase-rows" data-phrase-box="break_end"></div>
+            </div>
+            <div>
+              <button type="button" id="focus-phrases-reset-btn" class="hud-btn-subtle">Voltar todas as frases ao padrão</button>
+            </div>
+          </details>
+
+          <div>
+            <button type="button" id="focus-test-voice-btn" class="hud-btn-subtle"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Testar voz de alerta</button>
+          </div>
+        </details>
+
+        <!-- NÚMEROS DA SESSÃO -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Números da sessão <small id="foco-resumo-sessao"></small></summary>
+          <div class="focus-stats-grid">
+            <div class="focus-stat-box"><span class="focus-stat-label" id="focus-stat-phase">Tempo</span><span class="focus-stat-val" id="focus-stat-timer">00:00</span></div>
+            <div class="focus-stat-box"><span class="focus-stat-label">Taxa de foco</span><span class="focus-stat-val" id="focus-stat-percent">100%</span></div>
+            <div class="focus-stat-box"><span class="focus-stat-label">Focado</span><span class="focus-stat-val" id="focus-stat-focused">00m 00s</span></div>
+            <div class="focus-stat-box"><span class="focus-stat-label">Distraído ou ausente</span><span class="focus-stat-val" id="focus-stat-distracted">00m 00s</span></div>
+          </div>
+          <span id="focus-stat-streak" class="settings-desc">Melhor sequência: 00m 00s</span>
+          <button type="button" id="focus-break-btn" class="hud-btn-subtle hidden">Pausa agora</button>
+          <button type="button" id="focus-save-report-btn" class="hud-btn-subtle hidden"><svg class="ic" aria-hidden="true"><use href="#i-salvar"/></svg> Salvar relatório (.md)</button>
+        </details>
+
+        <!-- HISTÓRICO DE SESSÕES -->
+        <details class="settings-section focus-group" name="foco-ajustes">
+          <summary>Histórico</summary>
+          <div class="focus-status-row">
+            <span class="settings-desc">Sessões salvas neste navegador.</span>
+            <button type="button" id="focus-clear-history-btn" class="hud-btn-subtle text-red">Limpar</button>
+          </div>
+          <div id="focus-history-list" class="focus-history-list">
+            <div class="focus-history-empty">Nenhuma sessão de foco concluída ainda.</div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+      <!-- MODO GESTOS: usar o Atom sem tocar na tela (mão pela webcam e voz) -->
+      <section id="gestos" class="gestos" aria-label="Modo Gestos">
+        <div class="gestos-palco" id="gestos-palco">
+          <video id="gestos-video" class="gestos-cam" autoplay muted playsinline></video>
+          <canvas id="gestos-mao" class="gestos-cam" aria-hidden="true"></canvas>
+          <div id="gestos-roda" class="gestos-roda"></div>
+          <article id="gestos-nota" class="gestos-nota vault-note msg-content"></article>
+          <div id="gestos-aviso" class="gestos-aviso"></div>
+          <div id="gestos-resposta" class="gestos-resposta" role="status"><small></small><p></p></div>
+          <span class="gestos-chip" id="gestos-chip" role="status"></span>
+        </div>
+        <div class="gestos-barra">
+          <div id="gestos-atom" class="gestos-atom"></div>
+          <div class="gestos-dica" role="status"><strong id="gestos-dica"></strong><span id="gestos-dica-voz"></span></div>
+          <div class="gestos-botoes">
+            <button type="button" id="gestos-ler-btn" class="modo-btn is-main">Pausar</button>
+            <button type="button" id="gestos-voz-btn" class="modo-btn" aria-pressed="false">Voz</button>
+            <button type="button" id="gestos-sair-btn" class="modo-btn">Sair</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA MODOS (celular) -->
+      <section id="modos-aba" class="modos-aba" aria-label="Modos do Atom">
+        <h2>O que vamos fazer?</h2>
+        <div class="modos-cartoes">
+          <button type="button" data-ir-modo="foco"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><strong>Foco</strong><span>Estudar sem se distrair</span></button>
+          <button type="button" data-ir-modo="gestos"><svg class="ic" aria-hidden="true"><use href="#i-mao"/></svg><strong>Gestos</strong><span>Ouvir suas notas sem tocar na tela</span></button>
+        </div>
+      </section>
+      <div class="modo-topo" id="modo-topo">
+        <button type="button" id="modo-voltar">‹ Modos</button>
+        <strong><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg> Foco</strong>
+      </div>
     </main>
 
     <!-- MENU ⋯ DO CELULAR: extras fora da tela principal -->
@@ -547,10 +873,10 @@
       <button type="button" data-proxy="toggle-settings-btn"><span><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg>Sistema e modelo</span><small>›</small></button>
     </div>
 
-    <!-- ABAS DO CELULAR: Chat / Foco / Mais, Atom fixo no topo (só aparece no mobile) -->
+    <!-- ABAS DO CELULAR: Chat / Modos / Mais, Atom fixo no topo (só aparece no mobile) -->
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Navegação do celular">
       <button type="button" data-mobile-tab="chat" class="mobile-tab is-active"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></button>
-      <button type="button" data-mobile-tab="foco" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><span>Foco</span></button>
+      <button type="button" data-mobile-tab="modos" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-raio"/></svg><span>Modos</span></button>
       <button type="button" data-mobile-tab="mais" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-mais"/></svg><span>Mais</span></button>
     </nav>
 
@@ -786,306 +1112,6 @@
 
     <!-- Véu do painel do Modo Foco: clicar fora NÃO fecha, só o X -->
     <div id="focus-drawer-scrim" class="focus-drawer-scrim hidden" aria-hidden="true"></div>
-
-    <!-- DRAWER: MODO FOCO & ATENÇÃO -->
-    <div class="hud-drawer" id="focus-drawer">
-      <div class="drawer-header">
-        <div class="drawer-title">
-          <span class="panel-tag">ATENÇÃO</span>
-          <h3>MODO FOCO &amp; ESTUDO</h3>
-        </div>
-        <button class="close-drawer-btn" data-drawer="focus-drawer"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-      </div>
-
-      <div class="drawer-content focus-drawer-layout">
-        <!-- STATUS & CONTROLES -->
-        <div class="settings-section">
-          <div class="focus-status-row">
-            <span id="focus-status-pill" class="focus-status-pill">INATIVO</span>
-            <span id="focus-reason-text" class="focus-reason-text">Pronto para iniciar</span>
-          </div>
-
-          <div class="focus-session-controls">
-            <button type="button" id="focus-start-btn" class="hud-action-btn"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Iniciar Sessão</button>
-            <button type="button" id="focus-pause-btn" class="hud-btn-subtle hidden">Pausar</button>
-            <button type="button" id="focus-break-btn" class="hud-btn-subtle hidden">Pausa agora</button>
-            <button type="button" id="focus-stop-btn" class="hud-btn-subtle text-red hidden"><svg class="ic" aria-hidden="true"><use href="#i-parar"/></svg> Encerrar</button>
-          </div>
-
-          <div id="focus-vision-error" class="focus-alert-banner hidden"></div>
-
-          <div class="focus-stats-grid">
-            <div class="focus-stat-box">
-              <span class="focus-stat-label" id="focus-stat-phase">Cronômetro</span>
-              <span class="focus-stat-val" id="focus-stat-timer">00:00</span>
-            </div>
-            <div class="focus-stat-box">
-              <span class="focus-stat-label">Taxa de Foco</span>
-              <span class="focus-stat-val" id="focus-stat-percent">100%</span>
-            </div>
-            <div class="focus-stat-box">
-              <span class="focus-stat-label">Tempo Focado</span>
-              <span class="focus-stat-val" id="focus-stat-focused">00m 00s</span>
-            </div>
-            <div class="focus-stat-box">
-              <span class="focus-stat-label">Distraído / Ausente</span>
-              <span class="focus-stat-val" id="focus-stat-distracted">00m 00s</span>
-            </div>
-          </div>
-          <div class="telemetry-subinfo">
-            <span id="focus-stat-streak">Melhor sequência: 00m 00s</span>
-            <button type="button" id="focus-save-report-btn" class="hud-btn-subtle hidden"><svg class="ic" aria-hidden="true"><use href="#i-salvar"/></svg> Salvar Relatório (.md)</button>
-          </div>
-        </div>
-
-        <!-- CONTEXTO DE ESTUDO -->
-        <div class="settings-section">
-          <h4>COMO VOCÊ ESTÁ ESTUDANDO</h4>
-          <div class="focus-field">
-                        <div class="atom-seg" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
-              <button type="button" class="atom-seg-btn active" data-study-mode="caderno" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg> PC + Caderno</button>
-              <button type="button" class="atom-seg-btn" data-study-mode="pc" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg> Somente PC</button>
-            </div>
-            <span class="settings-desc">Em <strong>PC + Caderno</strong>, olhar para baixo para ler ou escrever não conta como distração.</span>
-          </div>
-
-          <div class="focus-field">
-            <span class="hud-label">MONITORES NA MESA:</span>
-            <div class="atom-seg" id="focus-monitors-seg" role="radiogroup" aria-label="Quantidade de monitores">
-              <button type="button" class="atom-seg-btn active" data-dual-monitor="1" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-monitores"/></svg> 2 Monitores</button>
-              <button type="button" class="atom-seg-btn" data-dual-monitor="0" role="radio">1 Monitor</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- WEBCAM LOCAL & CALIBRAÇÃO -->
-        <details class="settings-section focus-group">
-          <summary>Câmera e calibração</summary>
-          <span class="settings-desc">A análise facial roda 100% no seu navegador via MediaPipe. Nenhuma imagem sai do seu computador.</span>
-
-          <label class="focus-check-row">
-            <span>Câmera ligada (atenção visual)</span>
-            <input type="checkbox" id="focus-use-webcam" checked>
-          </label>
-
-          <div class="focus-field">
-            <span class="hud-label">POSIÇÃO DA CÂMERA:</span>
-            <div class="atom-seg" id="focus-cam-placement-seg" role="radiogroup" aria-label="Posição da câmera">
-              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa no painel</button>
-              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Destacada</button>
-            </div>
-          </div>
-
-          <label class="focus-check-row">
-            <span>Mostrar landmarks oficiais (MediaPipe)</span>
-            <input type="checkbox" id="focus-show-landmarks">
-          </label>
-
-          <div class="focus-radar-wrap">
-            <span class="hud-label">MAPA DE ATENÇÃO 2D (CIMA / BAIXO / ESQ / DIR):</span>
-            <div class="focus-radar-2d" id="focus-radar-2d" title="Arraste os pinos para ajustar ou use os botões de calibração">
-              <div class="focus-radar-axis-h"></div>
-              <div class="focus-radar-axis-v"></div>
-              <span class="focus-radar-lbl top">CIMA</span>
-              <span class="focus-radar-lbl bottom">BAIXO</span>
-              <span class="focus-radar-lbl left">ESQUERDA</span>
-              <span class="focus-radar-lbl right">DIREITA</span>
-              <div id="focus-radar-screen-zone" class="focus-radar-screen-zone"></div>
-              <div id="focus-radar-notebook-zone" class="focus-radar-notebook-zone"><span>CADERNO</span></div>
-              <div id="focus-pin-m1" class="focus-radar-pin" data-drag-pin="mon1" title="Arraste para ajustar a Tela Principal">M1</div>
-              <div id="focus-pin-m2" class="focus-radar-pin" data-drag-pin="mon2" title="Arraste para ajustar o Outro Monitor">M2</div>
-              <div id="focus-pin-cad" class="focus-radar-pin is-cad" data-drag-pin="notebook" title="Arraste para ajustar o Caderno">CAD</div>
-              <div id="focus-pin-top" class="focus-radar-pin is-top" data-drag-pin="top" title="Arraste para ajustar o Limite de Cima">CIMA</div>
-              <div id="focus-radar-dot" class="focus-radar-dot"></div>
-            </div>
-            <div class="focus-radar-meta">
-              <span id="focus-direction-readout" class="focus-direction-readout">Olhando: Centro</span>
-              <span id="focus-cal-summary" class="focus-cal-summary">Padrão 2 monitores (Esq -38° ↔ Dir +38°)</span>
-            </div>
-          </div>
-
-          <div id="focus-cal-guide" class="focus-cal-guide hidden">
-            <span id="focus-cal-guide-text">Olhe para o alvo... 3s</span>
-            <button type="button" id="focus-cal-cancel-btn" class="hud-btn-subtle">Cancelar</button>
-          </div>
-
-          <span class="settings-desc">Arraste os pinos no mapa ou clique no alvo e olhe durante 3s. O Atom detecta se o 2º monitor está à esquerda ou à direita.</span>
-
-          <div class="focus-cal-grid">
-            <button type="button" id="focus-cal-mon1-btn" class="hud-btn-subtle focus-cal-btn">1. Tela Principal</button>
-            <button type="button" id="focus-cal-mon2-btn" class="hud-btn-subtle focus-cal-btn">2. Outro Monitor</button>
-            <button type="button" id="focus-cal-notebook-btn" class="hud-btn-subtle focus-cal-btn">3. Caderno (Baixo)</button>
-            <button type="button" id="focus-cal-top-btn" class="hud-btn-subtle focus-cal-btn">4. Limite Cima</button>
-          </div>
-
-          <div class="focus-cal-footer">
-            <button type="button" id="focus-cal-reset-btn" class="hud-btn-subtle">Resetar calibração</button>
-            <label class="focus-check-row focus-check-compact">
-              <span>Inverter esquerda/direita</span>
-              <input type="checkbox" id="focus-mirror-yaw">
-            </label>
-          </div>
-        </details>
-
-        <!-- MONITOR DE JANELA ATIVA (WINDOWS LOCAL) -->
-        <details class="settings-section focus-group so-local">
-          <summary>Monitor de janelas (Windows)</summary>
-          <label class="focus-check-row">
-            <span>Detectar apps/sites distrativos</span>
-            <input type="checkbox" id="focus-use-window" checked>
-          </label>
-
-          <div class="focus-window-box">
-            <span class="hud-label">JANELA ATIVA AGORA:</span>
-            <span id="focus-active-window-text" class="focus-active-window-line">Aguardando sessão...</span>
-            <button type="button" id="focus-whitelist-btn" class="hud-btn-subtle hidden">Liberar esta janela nesta sessão</button>
-          </div>
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-distracting-keywords">APPS / SITES DISTRATIVOS (SEPARADOS POR VÍRGULA):</label>
-            <textarea id="focus-distracting-keywords" class="focus-textarea-small"></textarea>
-          </div>
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-allowed-keywords">PALAVRAS DE ESTUDO PERMITIDAS (SEMPRE LIBERADAS):</label>
-            <textarea id="focus-allowed-keywords" class="focus-textarea-small"></textarea>
-          </div>
-        </details>
-
-        <!-- POMODORO & ALERTAS FALADOS -->
-        <details class="settings-section focus-group" open>
-          <summary>Pomodoro</summary>
-                    <label class="focus-check-row">
-            <span>Ativar ciclos Pomodoro</span>
-            <input type="checkbox" id="focus-pomodoro-enabled">
-          </label>
-          <span class="settings-desc">Mostra o relógio ao lado do Atom. No fim de cada ciclo o despertador treme e toca; clique nele para silenciar.</span>
-
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-pomodoro-theme">MODELO DO RELÓGIO:</label>
-            <select id="focus-pomodoro-theme" class="hud-input">
-              <option value="atom">Despertador clássico (digital)</option>
-              <option value="atom-flip">Flip</option>
-              <option value="atom-nixie">Nixie</option>
-              <option value="atom-tomate">Tomate</option>
-              <option value="atom-ampulheta">Ampulheta</option>
-              <option value="atom-cronometro">Cronômetro</option>
-              <option value="creme">Despertador retrô · Creme</option>
-              <option value="noite">Despertador retrô · Azul Noite</option>
-              <option value="anel">Anel minimalista</option>
-            </select>
-          </div>
-
-          <div class="focus-field">
-            <span class="hud-label">SOM DO RELÓGIO AO TOCAR:</span>
-            <div id="focus-alarm-sounds" class="focus-alarm-sounds" role="radiogroup" aria-label="Som do relógio"></div>
-            <label class="hud-label" for="focus-alarm-volume">VOLUME DO RELÓGIO:</label>
-            <input type="range" id="focus-alarm-volume" class="hud-slider" min="0" max="100" step="5" value="80">
-          </div>
-
-          <div class="focus-inline-group">
-            <div class="focus-field">
-              <label class="hud-label" for="focus-study-minutes">ESTUDO (MIN):</label>
-              <input type="number" id="focus-study-minutes" class="hud-input" min="1" max="180" value="25">
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-break-minutes">PAUSA (MIN):</label>
-              <input type="number" id="focus-break-minutes" class="hud-input" min="1" max="60" value="5">
-            </div>
-          </div>
-
-        </details>
-
-        <!-- ALERTAS DO ATOM (VOZ) -->
-        <details class="settings-section focus-group">
-          <summary>Alertas do Atom</summary>
-          <span class="settings-desc">Passou da tolerância distraído, o Atom fala. Depois ele espera o intervalo antes de falar de novo.</span>
-
-          <div class="focus-inline-group">
-            <div class="focus-field">
-              <label class="hud-label" for="focus-grace-seconds">TOLERÂNCIA ANTES DE FALAR (SEG):</label>
-              <input type="number" id="focus-grace-seconds" class="hud-input" min="0" max="60" value="8">
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-voice-cooldown">ESPERA ENTRE AVISOS (SEG):</label>
-              <input type="number" id="focus-voice-cooldown" class="hud-input" min="10" max="300" value="30">
-            </div>
-          </div>
-
-          <label class="focus-check-row">
-            <span>Atom falar alertas por voz</span>
-            <input type="checkbox" id="focus-voice-alerts" checked>
-          </label>
-
-          <label class="focus-check-row">
-            <span>Efeito sonoro discreto (bip)</span>
-            <input type="checkbox" id="focus-sound-alerts" checked>
-          </label>
-
-          <label class="focus-check-row">
-            <span>Notificações do navegador</span>
-            <input type="checkbox" id="focus-browser-notif" checked>
-          </label>
-
-          <details class="focus-phrases-box">
-            <summary>Frases que o Atom fala (dá pra personalizar)</summary>
-            <span class="settings-desc">A frase escrita é a que ele fala, e ele sorteia entre as da mesma situação. Edite para personalizar, ouça no botão ao lado e volte ao padrão no reset de cada frase.</span>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_away">DESVIOU O OLHAR DOS MONITORES:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_away"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_down">OLHANDO PARA BAIXO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_down"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_up">OLHANDO PARA CIMA:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_up"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-absent">AUSENTE DA MESA:</label>
-              <div class="focus-phrase-rows" data-phrase-box="absent"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-drowsy">SONOLENTO / OLHOS FECHADOS:</label>
-              <div class="focus-phrase-rows" data-phrase-box="drowsy"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-distracting_app">APP OU SITE DISTRATIVO (USE {APP} PARA O NOME):</label>
-              <div class="focus-phrase-rows" data-phrase-box="distracting_app"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-break_start">COMEÇO DA PAUSA DO POMODORO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="break_start"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-break_end">FIM DA PAUSA DO POMODORO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="break_end"></div>
-            </div>
-            <div>
-              <button type="button" id="focus-phrases-reset-btn" class="hud-btn-subtle">Voltar todas as frases ao padrão</button>
-            </div>
-          </details>
-
-          <div>
-            <button type="button" id="focus-test-voice-btn" class="hud-btn-subtle"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Testar voz de alerta</button>
-          </div>
-        </details>
-
-        <!-- HISTÓRICO DE SESSÕES -->
-        <details class="settings-section focus-group">
-          <summary>Histórico de sessões</summary>
-          <div class="focus-status-row">
-            <span class="settings-desc">Sessões salvas neste navegador.</span>
-            <button type="button" id="focus-clear-history-btn" class="hud-btn-subtle text-red">Limpar</button>
-          </div>
-          <div id="focus-history-list" class="focus-history-list">
-            <div class="focus-history-empty">Nenhuma sessão de foco concluída ainda.</div>
-          </div>
-        </details>
-      </div>
-    </div>
 
     <!-- MODAL DE LEITURA DE DOSSIÊ MARKDOWN -->
     <div class="hud-modal-overlay hidden" id="dossier-modal">

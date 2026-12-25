@@ -44,3 +44,24 @@ test('divide falas longas sem perder texto', () => {
   assert.ok(partes.every((p) => p.length <= 221));
   assert.equal(partes.join(' ').replace(/\s+/g, ' '), texto.replace(/\s+/g, ' '));
 });
+
+test('leitura pula ligações e assinaturas, mas fala o conteúdo', async () => {
+  const { secaoMuda, tituloDeQuadro, limparFala } = await import('../public/js/vault-texto.js');
+  ['Ligações', '🔗 Relacionados', 'Peças usadas', 'O que eu errei • Hermes • 2026-10-28', 'Ver também:'].forEach((t) => assert.ok(secaoMuda(t), t));
+  ['Como funciona', 'Fontes de energia renovável'].forEach((t) => assert.equal(secaoMuda(t), false, t));
+  assert.equal(tituloDeQuadro('Explicação da IA • Hermes • 2026-10-28'), '');
+  assert.equal(tituloDeQuadro('Analogia • Claude • 2026-10-28'), 'Analogia');
+  assert.equal(tituloDeQuadro('Claude • 2026-10-28'), '');
+  assert.equal(tituloDeQuadro('O que é?'), 'O que é?');
+  assert.equal(limparFala('🤖 Abra o `.env` → veja https://x.com/a !'), 'Abra o `.env`, veja link!');
+});
+
+test('trecho encaixado de outra nota', async () => {
+  const { encaixes, pedacoDaNota } = await import('../public/js/vault-texto.js');
+  assert.deepEqual(encaixes('a ![[React#^o-que-e]] b ![[foto.png]] ![[DOM]]').map((e) => [e.nota, e.parte]), [['React', '^o-que-e'], ['DOM', '']]);
+  const nota = '---\na: 1\n---\nOi\n\n> [!ia] X\n> É uma biblioteca.\n\n^o-que-e\n\n## Uso\nTelas.\n### Mais\nx\n## Fim\ny';
+  assert.equal(pedacoDaNota(nota, '^o-que-e'), '> [!ia] X\n> É uma biblioteca.');
+  assert.equal(pedacoDaNota(nota, 'Uso'), 'Telas.\n### Mais\nx');
+  assert.equal(pedacoDaNota('Frase boa. ^id1\n\nz', '^id1'), 'Frase boa.');
+  assert.equal(pedacoDaNota(nota, '^nada'), '');
+});

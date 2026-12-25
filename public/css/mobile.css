@@ -221,15 +221,6 @@ html.sem-live [data-proxy="live-toggle-btn"] { display: none !important; }
   html.atom-grande .voice-controls-bar > #live-toggle-btn:not(#x) { width: 40px !important; min-width: 40px !important; height: 40px !important; padding: 0 !important; justify-content: center !important; }
   html.atom-grande .hud-centerstage .atom-pomodoro-clock .pomo-retro { zoom: 0.68 !important; }
 
-  /* ---------- Aba Foco: o painel do Modo Foco vira a tela da aba ---------- */
-  body[data-mobile-tab="foco"] #focus-drawer.open {
-    top: var(--m-stage-bottom, 140px) !important; right: 0 !important;
-    height: calc(100dvh - var(--m-stage-bottom, 140px) - var(--m-tabbar-h, 60px)) !important;
-    transition: none !important; box-shadow: none !important; border-left: none !important; z-index: 90 !important;
-  }
-  body[data-mobile-tab="foco"] #focus-drawer .close-drawer-btn,
-  body[data-mobile-tab="foco"] #focus-drawer-scrim { display: none !important; }
-
   /* ícones do menu Mais: os mesmos SVG do computador */
   .mobile-menu-sheet button > span { display: inline-flex; align-items: center; gap: 12px; }
   .mobile-menu-sheet button > span .ic { width: 18px; height: 18px; flex: 0 0 auto; color: var(--text-secondary, currentColor); }

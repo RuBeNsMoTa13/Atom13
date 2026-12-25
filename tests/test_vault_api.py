@@ -75,6 +75,11 @@ def test_fluxo_completo_e_so_leitura(github):
     assert client.get("/api/vault/notes").status_code == 409
     assert client.get("/api/vault/repos").json()["repos"] == [{"name": "ana/notas", "private": True}]
     assert client.post("/api/vault/repo", json={"repo": "ana/notas"}).json() == {"repo": "ana/notas"}
+    assert client.get("/api/vault/notes").json()["notes"] == []  # vault novo começa todo fechado
+    folders = client.get("/api/vault/folders").json()
+    assert folders["folders"] == [{"path": "Estudos", "notes": 1}] and folders["looks_like_vault"] is True
+    assert client.post("/api/vault/folders", json={"folders": ["Estudos"]}).json() == {"folders": ["Estudos"]}
+    assert client.get("/api/vault/status").json()["folders"] == ["Estudos"]
     assert client.get("/api/vault/notes").json()["notes"] == ["Estudos/Python.md"]
     note = client.get("/api/vault/note", params={"path": "Estudos/Python.md"})
     assert note.json()["content"] == "# Olá, ação"
@@ -84,6 +89,24 @@ def test_fluxo_completo_e_so_leitura(github):
     assert all(c.method == "GET" for c in calls if c.url.host == "api.github.com")
     client.post("/api/vault/logout")
     assert client.get("/api/vault/status").json()["connected"] is False
+
+
+def test_pasta_fechada_nao_abre_nem_aparece_na_busca(github):
+    calls, _ = github
+    client = TestClient(app)
+    connect(client)
+    client.post("/api/vault/repo", json={"repo": "ana/notas"})
+    for folders in ([], ["Outra"], ["Estud"], [""]):
+        client.post("/api/vault/folders", json={"folders": folders})
+        calls.clear()
+        assert client.get("/api/vault/note", params={"path": "Estudos/Python.md"}).status_code == 403
+        assert calls == []  # nem chega a pedir ao GitHub
+        assert client.get("/api/vault/search", params={"q": "python"}).json()["notes"] == []
+        assert client.get("/api/vault/notes").json()["notes"] == []
+    client.post("/api/vault/folders", json={"folders": ["Estudos"]})
+    assert client.get("/api/vault/note", params={"path": "Estudos/../Cofre/x.md"}).status_code in (400, 403)
+    assert client.post("/api/vault/folders", json={"folders": ["Estudos", "Estudos/Python", "Ideias"]}).json() == {"folders": ["Estudos", "Ideias"]}
+    assert client.post("/api/vault/folders", json={"folders": ["x" * 2000]}).status_code == 400
 
 
 def test_cookie_de_uma_pessoa_nao_vale_para_outra(github):

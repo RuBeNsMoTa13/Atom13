@@ -4,7 +4,8 @@ Obsidian do repositório que ela escolheu.
 
 Não há banco de dados. O acesso fica criptografado num cookie HttpOnly no aparelho
 da pessoa; o servidor não guarda token nem nota. O GitHub App só tem permissão de
-leitura e só enxerga os repositórios que a pessoa marcou ao instalar.
+leitura e só enxerga os repositórios que a pessoa marcou ao instalar. Dentro do vault,
+o servidor só entrega notas das pastas que ela liberou.
 """
 import base64
 import hashlib
@@ -14,7 +15,7 @@ import os
 import re
 import secrets
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
@@ -35,6 +36,7 @@ STATE_COOKIE = "atom_vault_state"
 COOKIE_DAYS = 180
 STATE_TTL = 600
 MAX_NOTE_BYTES = 1_000_000
+MAX_FOLDERS_CHARS = 1500  # a lista mora no cookie, que cabe em 4 KB
 REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 NO_STORE = {"Cache-Control": "no-store, private", "Vary": "Cookie"}
 
@@ -201,7 +203,7 @@ def vault_callback(request: Request, code: str = "", state: str = ""):
     # Entrou de novo com a mesma conta: mantém o vault escolhido
     old = _unseal(request.cookies.get(COOKIE)) or {}
     if old.get("login") == session["login"]:
-        session.update({k: old[k] for k in ("repo", "branch") if old.get(k)})
+        session.update({k: old[k] for k in ("repo", "branch", "folders") if old.get(k)})
     response = finish("ok")
     _set_cookie(response, request, COOKIE, session, COOKIE_DAYS * 86400)
     return response
@@ -228,7 +230,7 @@ def vault_status(request: Request):
         return response
     response = JSONResponse({
         "configured": True, "connected": True, "login": session["login"],
-        "repo": session.get("repo"), "install_url": _install_url(),
+        "repo": session.get("repo"), "folders": session.get("folders") or [], "install_url": _install_url(),
     }, headers=NO_STORE)
     if renewed:
         _set_cookie(response, request, COOKIE, session, COOKIE_DAYS * 86400)
@@ -270,6 +272,8 @@ def vault_choose_repo(req: VaultRepoRequest, request: Request):
     if not REPO_RE.match(req.repo):
         raise HTTPException(400, "Repositório inválido.")
     info = _get(session, f"/repos/{req.repo}").json()
+    if info["full_name"] != session.get("repo"):
+        session["folders"] = []  # vault novo começa com tudo fechado
     session.update({"repo": info["full_name"], "branch": info["default_branch"]})
     response = JSONResponse({"repo": session["repo"]}, headers=NO_STORE)
     _set_cookie(response, request, COOKIE, session, COOKIE_DAYS * 86400)
@@ -295,19 +299,62 @@ def _looks_like_vault(files: list, notes: list) -> bool:
     return bool(notes) and len(notes) >= len(others)
 
 
-@router.get("/notes")
-def vault_notes(request: Request):
-    session = _session(request, need_repo=True)
+def _allowed(session: Dict[str, Any], path: str) -> bool:
+    """A nota está numa pasta liberada? "" libera só as notas soltas, fora de qualquer pasta."""
+    return any(path.startswith(f + "/") if f else "/" not in path for f in session.get("folders") or [])
+
+
+def _tree(session: Dict[str, Any]) -> Dict[str, Any]:
     try:
-        tree = _get(session, f"/repos/{session['repo']}/git/trees/{quote(session['branch'], safe='')}",
+        return _get(session, f"/repos/{session['repo']}/git/trees/{quote(session['branch'], safe='')}",
                     {"recursive": "1"}).json()
     except HTTPException as e:
         if e.status_code == 404:
             raise HTTPException(404, "Não consegui abrir esse repositório. Ele está vazio ou o Atom perdeu o acesso.")
         raise
-    files = [i["path"] for i in tree.get("tree", []) if i.get("type") == "blob"]
+
+
+@router.get("/folders")
+def vault_folders(request: Request):
+    """Pastas e subpastas com quantas notas cada uma tem, para a pessoa escolher o que liberar."""
+    session = _session(request, need_repo=True)
+    files = [i["path"] for i in _tree(session).get("tree", []) if i.get("type") == "blob"]
     notes = [f for f in files if _is_note(f)]
-    return JSONResponse({"notes": notes, "looks_like_vault": _looks_like_vault(files, notes), "truncated": bool(tree.get("truncated"))}, headers=NO_STORE)
+    counts: Dict[str, int] = {}
+    for note in notes:
+        parts = note.split("/")[:-1]
+        for key in {"/".join(parts[:1]), "/".join(parts[:2])}:
+            counts[key] = counts.get(key, 0) + 1
+    return JSONResponse({
+        "folders": [{"path": k, "notes": counts[k]} for k in sorted(counts, key=lambda k: (k == "", k.lower()))],
+        "allowed": session.get("folders") or [], "looks_like_vault": _looks_like_vault(files, notes),
+    }, headers=NO_STORE)
+
+
+class VaultFoldersRequest(BaseModel):
+    folders: List[str]
+
+
+@router.post("/folders")
+def vault_choose_folders(req: VaultFoldersRequest, request: Request):
+    session = _session(request, need_repo=True)
+    folders = sorted({f.strip("/") for f in req.folders})
+    # Pasta liberada já inclui as de dentro
+    folders = [f for f in folders if not any(p and f.startswith(p + "/") for p in folders)]
+    if sum(len(f) for f in folders) > MAX_FOLDERS_CHARS:
+        raise HTTPException(400, "São pastas demais. Libere a pasta de cima em vez de cada uma de dentro.")
+    session["folders"] = folders
+    response = JSONResponse({"folders": folders}, headers=NO_STORE)
+    _set_cookie(response, request, COOKIE, session, COOKIE_DAYS * 86400)
+    return response
+
+
+@router.get("/notes")
+def vault_notes(request: Request):
+    session = _session(request, need_repo=True)
+    tree = _tree(session)
+    notes = [i["path"] for i in tree.get("tree", []) if i.get("type") == "blob" and _is_note(i["path"]) and _allowed(session, i["path"])]
+    return JSONResponse({"notes": notes, "truncated": bool(tree.get("truncated"))}, headers=NO_STORE)
 
 
 @router.get("/note")
@@ -315,6 +362,8 @@ def vault_note(path: str, request: Request):
     session = _session(request, need_repo=True)
     if not _is_note(path):
         raise HTTPException(400, "Só dá para abrir notas .md.")
+    if ".." in path.split("/") or not _allowed(session, path):
+        raise HTTPException(403, "Essa nota está numa pasta que você não liberou para o Atom.")
     res = _get(session, f"/repos/{session['repo']}/contents/{quote(path, safe='/')}",
                {"ref": session["branch"]}, accept="application/vnd.github.raw+json")
     if len(res.content) > MAX_NOTE_BYTES:
@@ -331,4 +380,4 @@ def vault_search(q: str, request: Request):
         return JSONResponse({"notes": []}, headers=NO_STORE)
     items = _get(session, "/search/code",
                  {"q": f"{words} repo:{session['repo']} extension:md", "per_page": 20}).json().get("items", [])
-    return JSONResponse({"notes": [i["path"] for i in items if _is_note(i["path"])]}, headers=NO_STORE)
+    return JSONResponse({"notes": [i["path"] for i in items if _is_note(i["path"]) and _allowed(session, i["path"])]}, headers=NO_STORE)

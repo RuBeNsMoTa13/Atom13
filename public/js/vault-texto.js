@@ -78,8 +78,72 @@ export function obsidianParaMarkdown(texto) {
       })
       .replace(/^(>\s*)\[!(\w+)\][+-]?[ \t]*(.*)$/gm, (_, seta, tipo, titulo) => `${seta}**${titulo || tipo}**\n>`)
       .replace(/==([^=\n]+)==/g, '**$1**')
-      .replace(/[ \t]\^[\w-]+[ \t]*$/gm, '')))
+      .replace(/(^|[ \t])\^[\w-]+[ \t]*$/gm, '')))
     .join('');
+}
+
+// ---------- O QUE VALE LER EM VOZ ALTA ----------
+/** Notas que organizam o vault (MOC, modelos, regras para IAs): existem para navegar, não para estudar. */
+export function notaDeApoio(path) {
+  const partes = String(path).split('/');
+  return /^(claude|agents|gemini|readme|copilot-instructions)\.md$/i.test(partes.at(-1))
+    || /(^|[^\p{L}])moc([^\p{L}]|$)/iu.test(nomeDaNota(path))
+    || partes.slice(0, -1).some((p) => /^(templates?|modelos|_.*)$/i.test(p));
+}
+
+/** Seções só de ligação ou controle: aparecem na tela, mas não são lidas. */
+export function secaoMuda(titulo) {
+  return /^(ligacoes|links|relacionad[oa]s|pecas usadas|v(eja|er) tambem|referencias|fontes?|historico|backlinks|onde aparece nos meus projetos|o que eu errei|correcoes( e relacionados)?)( *[:,(].*)?$/
+    .test(limparFala(semAcento(titulo)));
+}
+
+/** "Explicação da IA • Hermes • 2026-10-28" só diz quem escreveu; "Analogia • Claude • …" vira "Analogia". */
+export function tituloDeQuadro(titulo) {
+  const partes = String(titulo).split('•').map((p) => p.trim());
+  const assinado = partes.some((p) => /^\d{4}-\d{2}-\d{2}$/.test(p));
+  const nome = assinado ? partes.slice(0, -2).join(', ') : partes.join(', ');
+  return /^explica[cç][aã]o da ia/i.test(nome) ? '' : nome;
+}
+
+/** Tira do texto falado o que só faz sentido para os olhos. */
+export function limparFala(texto) {
+  return String(texto || '')
+    .replace(/https?:\/\/\S+/g, 'link')
+    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D]/gu, '')
+    .replace(/\s*(→|=>|->)\s*/g, ', ')
+    .replace(/\s*•\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .replace(/ ([,.;:!?])(?=\s|$)/g, '$1')
+    .trim();
+}
+
+/** Trechos encaixados de outras notas: ![[Nota#^id]], ![[Nota#Título]] ou ![[Nota]]. */
+export function encaixes(texto) {
+  return [...String(texto).matchAll(/!\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|[^\]]*)?\]\]/g)]
+    .filter((m) => !/\.(png|jpe?g|gif|webp|svg|bmp|mp3|mp4|wav|webm|pdf)$/i.test(m[1].trim()))
+    .map((m) => ({ marca: m[0], nota: m[1].trim(), parte: (m[2] || '').trim() }));
+}
+
+/** Pega de uma nota só o pedaço pedido por um encaixe; '' quando não existe. */
+export function pedacoDaNota(texto, parte) {
+  const corpo = semPropriedades(texto).trim();
+  if (!parte) return corpo;
+  const linhas = corpo.split(/\r?\n/);
+  if (parte.startsWith('^')) {
+    const fim = linhas.findIndex((l) => l.trim().endsWith(parte));
+    if (fim < 0) return '';
+    let ate = fim;
+    const sozinho = linhas[fim].trim() === parte;
+    if (sozinho) { ate = fim - 1; while (ate >= 0 && !linhas[ate].trim()) ate--; }
+    let de = ate;
+    while (de > 0 && linhas[de - 1].trim()) de--;
+    return linhas.slice(Math.max(de, 0), ate + 1).join('\n').replace(parte, '').trimEnd();
+  }
+  const de = linhas.findIndex((l) => /^#{1,6}\s/.test(l) && semAcento(l.replace(/^#+\s*/, '').trim()) === semAcento(parte));
+  if (de < 0) return '';
+  const nivel = linhas[de].match(/^#+/)[0].length;
+  const proximo = linhas.findIndex((l, i) => i > de && /^#{1,6}\s/.test(l) && l.match(/^#+/)[0].length <= nivel);
+  return linhas.slice(de + 1, proximo < 0 ? undefined : proximo).join('\n').trim();
 }
 
 /** Divide um trecho longo em frases curtas: a voz do navegador trava em falas compridas. */

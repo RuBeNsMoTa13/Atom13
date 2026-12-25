@@ -1,0 +1,165 @@
+/**
+ * MODO GESTOS: funções puras (sem tela nem câmera) para a roda de notas, a mão e a voz.
+ */
+import { nomeDaNota, notaDeApoio, procurarPorNome } from './vault-texto.js';
+
+const simples = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+
+// ---------- RODA ----------
+/** Pastas e notas de um nível do vault. Pasta única é aberta sozinha. */
+export function nivelDoVault(paths, pasta = '') {
+  const prefixo = pasta ? pasta + '/' : '';
+  const pastas = new Map();
+  const notas = [];
+  paths.forEach((p) => {
+    if (!p.startsWith(prefixo) || notaDeApoio(p)) return;
+    const resto = p.slice(prefixo.length);
+    const corte = resto.indexOf('/');
+    if (corte < 0) notas.push({ tipo: 'nota', nome: nomeDaNota(p), caminho: p });
+    else pastas.set(resto.slice(0, corte), (pastas.get(resto.slice(0, corte)) || 0) + 1);
+  });
+  const itens = [...[...pastas].map(([nome, total]) => ({ tipo: 'pasta', nome, caminho: prefixo + nome, total })), ...notas];
+  if (itens.length === 1 && itens[0].tipo === 'pasta') return nivelDoVault(paths, itens[0].caminho);
+  return { pasta, itens };
+}
+
+/** Pasta de cima que realmente mostra outra coisa; null quando já está no começo. */
+export function pastaDeCima(paths, pasta) {
+  if (pasta === nivelDoVault(paths).pasta) return null;
+  return nivelDoVault(paths, pasta.split('/').slice(0, -1).join('/')).pasta;
+}
+
+/** O que cabe na roda; com itens demais, o último lugar vira "Mais". */
+export function paginaDaRoda(itens, pagina, max) {
+  if (itens.length <= max) return itens;
+  const por = max - 1;
+  const paginas = Math.ceil(itens.length / por);
+  const inicio = (pagina % paginas) * por;
+  return [...itens.slice(inicio, inicio + por), { tipo: 'mais', nome: 'Mais' }];
+}
+
+/** Item mais perto da mão; só troca quando outro fica claramente mais perto. */
+export function itemMaisPerto(centros, ponto, atual, alcance) {
+  let melhor = -1;
+  let menor = alcance;
+  centros.forEach((c, i) => {
+    const d = Math.hypot(c.x - ponto.x, c.y - ponto.y) - (i === atual ? alcance * 0.2 : 0);
+    if (d < menor) { menor = d; melhor = i; }
+  });
+  return melhor;
+}
+
+// ---------- MÃO ----------
+/** Da posição na câmera para a tela: imagem espelhada e cortada para preencher (object-fit: cover). */
+export function naTela(ponto, video, tela) {
+  const escala = Math.max(tela.w / video.w, tela.h / video.h);
+  return {
+    x: tela.w / 2 + (0.5 - ponto.x) * video.w * escala,
+    y: tela.h / 2 + (ponto.y - 0.5) * video.h * escala
+  };
+}
+
+/** Lê os 21 pontos do MediaPipe. `proporcao` = largura / altura da câmera. */
+export function lerMao(pontos, proporcao = 1) {
+  const dist = (a, b) => Math.hypot((pontos[a].x - pontos[b].x) * proporcao, pontos[a].y - pontos[b].y);
+  const tamanho = Math.max(dist(0, 9), dist(5, 17) * 1.4) || 1;
+  const abertos = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([ponta, meio]) => dist(ponta, 0) > dist(meio, 0) * 1.12);
+  const pinca = dist(4, 8) / tamanho;
+  return {
+    x: (pontos[4].x + pontos[8].x) / 2,
+    y: (pontos[4].y + pontos[8].y) / 2,
+    pinca,
+    aberta: abertos && pinca > 0.5
+  };
+}
+
+/** Transforma leituras tremidas em gestos firmes: cada gesto vale uma vez até ser desfeito. */
+export class GestoFirme {
+  constructor() { this.zerar(); }
+
+  zerar() {
+    this.desde = null;
+    this.gesto = null;
+    // Mão que já entra na tela fazendo um gesto não dispara nada: precisa desfazer antes
+    this.pincaLivre = false;
+    this.palmaLivre = false;
+    this.ultimaMao = -Infinity;
+    this.ponto = null;
+  }
+
+  /** `tempos` = quanto segurar cada gesto, em ms. Devolve { ponto, gesto, disparou }. */
+  passo(mao, agora, tempos) {
+    if (!mao) {
+      if (agora - this.ultimaMao > 500) this.zerar(); // piscada curta não desfaz nada
+      return { ponto: this.ponto, gesto: null, disparou: null };
+    }
+    this.ultimaMao = agora;
+    const p = this.ponto;
+    this.ponto = p ? { x: p.x + (mao.x - p.x) * 0.45, y: p.y + (mao.y - p.y) * 0.45 } : { x: mao.x, y: mao.y };
+
+    const juntou = mao.pinca < (this.gesto === 'pinca' ? 0.42 : 0.28);
+    const gesto = juntou ? 'pinca' : mao.aberta ? 'palma' : null;
+    if (gesto !== this.gesto) {
+      this.gesto = gesto;
+      this.desde = agora;
+    }
+    if (gesto !== 'pinca') this.pincaLivre = true;
+    if (gesto !== 'palma') this.palmaLivre = true;
+    const livre = gesto === 'pinca' ? 'pincaLivre' : 'palmaLivre';
+    if (gesto && this[livre] && agora - this.desde >= tempos[gesto]) {
+      this[livre] = false;
+      return { ponto: this.ponto, gesto, disparou: gesto };
+    }
+    return { ponto: this.ponto, gesto, disparou: null };
+  }
+}
+
+// ---------- VOZ ----------
+const COMANDOS = [
+  ['pausar', /^(pausa|pausar|pause|para|pare|parar|espera|silencio)$/],
+  ['continuar', /^(continua|continuar|continue|ler|le|leia|le (pra|para) mim|leia (pra|para) mim|toca)$/],
+  ['pular', /^(pula|pular|pule|avanca|avancar)$/],
+  ['repetir', /^(repete|repetir|repita|de novo)$/],
+  ['proxima', /^(proxima|proxima nota)$/],
+  ['anterior', /^(anterior|nota anterior)$/],
+  ['mais', /^(mais|mais notas|outras)$/],
+  ['voltar', /^(volta|voltar|volte|notas|minhas notas)$/],
+  ['sair', /^(sair|sai|sair dos gestos)$/]
+];
+
+// Como o reconhecimento costuma escrever o nome dele
+const NOME = /(?:^|\s)(?:atom|atomo|aton|a tom)(?=\s|$)/g;
+
+/**
+ * Só responde a quem chama "Atom": num lugar cheio, o resto da conversa não é com ele.
+ * Devolve null (não é com ele), { acao: 'chamou' } (só o nome), um comando ou { acao: 'perguntar', texto }.
+ * `lendoAgora` = o que o Atom está falando, para não obedecer à própria voz. `chamado` = o nome já foi dito antes.
+ */
+export function comandoDeVoz(frase, { lendoAgora = '', chamado = false } = {}) {
+  const ouvida = simples(frase);
+  if (!ouvida || ` ${simples(lendoAgora)} `.includes(` ${ouvida} `)) return null;
+  const nomes = [...ouvida.matchAll(NOME)];
+  if (!nomes.length && !chamado) return null;
+  const ultimo = nomes.at(-1);
+  const dita = ultimo ? ouvida.slice(ultimo.index + ultimo[0].length).trim() : ouvida;
+  if (!dita) return { acao: 'chamou' };
+  const direto = COMANDOS.find(([, regra]) => regra.test(dita));
+  if (direto) return { acao: direto[0] };
+  const abrir = dita.match(/^(?:abre|abra|abrir|le|leia|ler)\s+(?:(?:a|o|as|os|minha|meu)\s+)?(?:(?:nota|pasta)\s+)?(?:(?:de|do|da|sobre)\s+)?(.+?)(?:\s+e\s+(?:le|leia|ler)\b.*)?$/);
+  if (abrir) return { acao: 'abrir', alvo: abrir[1] };
+  // Pergunta: devolve como foi dita, com acentos, sem o "Atom" da frente
+  const partes = String(frase).split(/(?:^|[\s,.!?])(?:atom|[áa]tomo|aton|a tom)(?=[\s,.!?]|$)/i);
+  return { acao: 'perguntar', texto: partes.at(-1).replace(/^[\s,.!?]+/, '').trim() || dita };
+}
+
+/** Primeiro o que está na roda, depois o vault inteiro. */
+export function acharPeloNome(itens, paths, alvo) {
+  const dito = simples(alvo);
+  const naRoda = itens.find((i) => i.tipo !== 'mais' && simples(i.nome) === dito)
+    || itens.find((i) => i.tipo !== 'mais' && simples(i.nome).includes(dito));
+  if (naRoda) return naRoda;
+  const palavras = dito.split(' ').filter((p) => p.length > 2);
+  const [caminho] = procurarPorNome(paths, palavras.length ? palavras : [dito]);
+  return caminho ? { tipo: 'nota', nome: nomeDaNota(caminho), caminho } : null;
+}

@@ -4,7 +4,8 @@
  */
 import {
   falaDoVault, palavrasChave, procurarPorNome, nomeDaNota, pastaDaNota,
-  acharNota, vaultsPrimeiro, obsidianParaMarkdown, semPropriedades, emFrases
+  acharNota, vaultsPrimeiro, obsidianParaMarkdown, semPropriedades, emFrases,
+  secaoMuda, tituloDeQuadro, limparFala, encaixes, pedacoDaNota
 } from './vault-texto.js';
 
 const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -13,9 +14,12 @@ const LETRAS_POR_NOTA = 5000;
 const LETRAS_NOTA_ANEXADA = 14000;
 const LISTA_MAX = 200;
 const REPOS_SEM_BUSCA = 8;
+const ENCAIXES_MAX = 12;
+const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+const DIAGRAMA = /^\s*(---[\s\S]*?---\s*)?(%%.*\n\s*)*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|timeline|journey|quadrantChart|xychart|gitGraph)\b/;
 
 const TAGS_OK = new Set(('A P BR HR H1 H2 H3 H4 H5 H6 UL OL LI BLOCKQUOTE PRE CODE STRONG EM B I DEL S SUP SUB ' +
-  'TABLE THEAD TBODY TR TH TD DIV SPAN').split(' '));
+  'TABLE THEAD TBODY TR TH TD DIV SPAN IMG').split(' '));
 const TAGS_FORA = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'SVG', 'MATH', 'NOSCRIPT']);
 
 /** Uma nota pode trazer HTML colado da internet: só passa formatação, nunca código. */
@@ -25,6 +29,15 @@ export function limparHtml(html) {
     const tag = el.tagName.toUpperCase();
     if (TAGS_FORA.has(tag)) { el.remove(); return; }
     if (!TAGS_OK.has(tag)) { el.replaceWith(...el.childNodes); return; }
+    if (tag === 'IMG') {
+      const src = el.getAttribute('src') || '';
+      if (!/^https:\/\//i.test(src)) { el.remove(); return; }
+      const [alt, largura] = (el.getAttribute('alt') || '').split(/\|(?=\d+(?:x\d+)?$)/); // Obsidian: ![texto|350](…)
+      [...el.attributes].forEach((a) => el.removeAttribute(a.name));
+      Object.entries({ src, alt, loading: 'lazy', referrerpolicy: 'no-referrer' }).forEach(([k, v]) => el.setAttribute(k, v));
+      if (largura) el.setAttribute('width', parseInt(largura, 10));
+      return;
+    }
     const href = tag === 'A' ? el.getAttribute('href') || '' : '';
     [...el.attributes].forEach((a) => el.removeAttribute(a.name));
     if (/^(https?:\/\/|mailto:|#nota:)/i.test(href)) {
@@ -49,6 +62,7 @@ export class VaultController {
     this.attached = null;    // nota presa à conversa
     this.reading = null;
     this.viewId = 0;
+    this.diagramId = 0;
 
     document.getElementById('toggle-vault-btn')?.addEventListener('click', () => app.toggleDrawer('vault-drawer'));
     this.chip?.querySelector('button')?.addEventListener('click', () => this.attach(null));
@@ -124,7 +138,6 @@ export class VaultController {
       const data = await this.api('notes');
       this.notes = data.notes;
       this.truncated = data.truncated;
-      this.looksLikeVault = data.looks_like_vault;
     }
     return this.notes;
   }
@@ -132,6 +145,39 @@ export class VaultController {
   async note(path) {
     if (!this.cache.has(path)) this.cache.set(path, (await this.api(`note?path=${encodeURIComponent(path)}`)).content);
     return this.cache.get(path);
+  }
+
+  /** Texto da nota com os encaixes (![[Outra nota#^trecho]]) já no lugar, como o Obsidian mostra. */
+  async noteToRead(path) {
+    let text = await this.note(path);
+    const pieces = encaixes(text).slice(0, ENCAIXES_MAX);
+    if (!pieces.length) return text;
+    const notes = await this.loadNotes();
+    const texts = await Promise.all(pieces.map(async ({ nota, parte }) => {
+      const target = acharNota(notes, nota);
+      return target && target !== path ? pedacoDaNota(await this.note(target).catch(() => ''), parte) : '';
+    }));
+    pieces.forEach(({ marca }, i) => { if (texts[i]) text = text.replace(marca, () => `\n${texts[i]}\n`); });
+    return text;
+  }
+
+  /** Desenha os diagramas Mermaid; sem internet ou com erro, fica o texto deles. */
+  async drawDiagrams(root) {
+    const boxes = [...root.querySelectorAll('pre')].filter((pre) => DIAGRAMA.test(pre.textContent));
+    if (!boxes.length) return;
+    boxes.forEach((pre) => { pre.dataset.diagrama = '1'; });
+    try {
+      const mermaid = (await import(MERMAID_URL)).default;
+      const claro = document.documentElement.dataset.modo === 'claro';
+      mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: claro ? 'neutral' : 'dark' });
+      for (const pre of boxes) {
+        try { // um diagrama com erro fica como texto e não atrapalha os outros
+          const { svg } = await mermaid.render(`diagrama-${++this.diagramId}`, pre.textContent);
+          pre.innerHTML = svg;
+          pre.classList.add('vault-diagrama');
+        } catch (e) { console.warn('[VAULT] diagrama', e); }
+      }
+    } catch (e) { console.warn('[VAULT] diagrama', e); }
   }
 
   async find(words, limit) {
@@ -143,7 +189,7 @@ export class VaultController {
     return [...new Set([...byName, ...byText.filter((p) => notes.includes(p))])];
   }
 
-  get ready() { return !!(this.status?.connected && this.status.repo); }
+  get ready() { return !!(this.status?.connected && this.status.repo && this.status.folders?.length); }
 
   // ---------- TELAS ----------
   esc(text) { return this.app.escapeHtml(String(text ?? '')); }
@@ -181,6 +227,7 @@ export class VaultController {
       if (!s.configured) this.showSoon();
       else if (!s.connected) this.showConnect();
       else if (!s.repo) await this.showRepos();
+      else if (!s.folders.length) await this.showFolders();
       else await this.showList();
     });
   }
@@ -243,6 +290,57 @@ export class VaultController {
         await this.api('repo', { repo: el.dataset.repo });
         this.forget();
         await this.loadStatus();
+        await this.showFolders();
+      }));
+    });
+  }
+
+  /** A pessoa libera pasta por pasta; o que fica desligado não aparece, não é pesquisado e não vai para a IA. */
+  async showFolders() {
+    this.message('Abrindo as pastas…');
+    await this.guard(async () => {
+      const { folders, allowed, looks_like_vault: looks } = await this.api('folders');
+      const total = folders.filter((f) => !f.path.includes('/')).reduce((n, f) => n + f.notes, 0);
+      const chosen = new Set(allowed);
+      const inside = (path) => folders.filter((f) => path && f.path.startsWith(path + '/'));
+      const row = (f, sub) => `
+        <label class="vault-folder${sub ? ' is-sub' : ''}">
+          <span>${this.esc(f.path ? f.path.split('/').pop() : 'Notas fora de pastas')}</span><small>${f.notes}</small>
+          <input type="checkbox" role="switch" data-folder="${this.esc(f.path)}">
+        </label>`;
+      this.paint(`
+        ${looks ? '' : `<div class="vault-warn">
+          <p>${total ? '' : 'Não achei nenhuma nota aqui. '}<strong>${this.esc(this.status.repo.split('/')[1])}</strong> não parece um vault do Obsidian.</p>
+          <button type="button" class="vault-btn is-main" data-act="change">Escolher outro</button>
+        </div>`}
+        <div class="vault-pick"><h4>O que o Atom pode ler?</h4><p>O que ficar desligado não aparece, não é pesquisado e não vai para a IA.</p></div>
+        <div class="vault-folders">${folders.filter((f) => !f.path.includes('/')).map((f) => {
+          const subs = inside(f.path);
+          return row(f) + (subs.length ? `<details><summary>${subs.length} ${subs.length === 1 ? 'subpasta' : 'subpastas'}</summary>${subs.map((s) => row(s, true)).join('')}</details>` : '');
+        }).join('')}</div>
+        <div class="vault-save"><button type="button" class="vault-btn is-main" data-act="save"></button></div>`);
+      const boxes = [...this.view.querySelectorAll('[data-folder]')];
+      const save = this.view.querySelector('[data-act="save"]');
+      const refresh = () => {
+        boxes.forEach((b) => {
+          const parent = b.dataset.folder.includes('/') ? b.dataset.folder.split('/')[0] : null;
+          b.disabled = parent !== null && chosen.has(parent); // já liberada pela pasta de cima
+          b.checked = chosen.has(b.dataset.folder) || b.disabled;
+        });
+        save.disabled = !chosen.size;
+        save.textContent = chosen.size ? 'Salvar' : 'Ligue pelo menos uma pasta';
+      };
+      boxes.forEach((b) => b.addEventListener('change', () => {
+        const path = b.dataset.folder;
+        if (b.checked) { chosen.add(path); inside(path).forEach((s) => chosen.delete(s.path)); } else chosen.delete(path);
+        refresh();
+      }));
+      refresh();
+      this.on('change', () => this.showRepos());
+      this.on('save', () => this.guard(async () => {
+        await this.api('folders', { folders: [...chosen] });
+        this.forget();
+        await this.loadStatus();
         await this.showList();
       }));
     });
@@ -252,14 +350,11 @@ export class VaultController {
     this.open = null;
     await this.loadNotes();
     this.paint(`
-      ${this.looksLikeVault ? '' : `<div class="vault-warn">
-        <p>${this.notes.length ? '' : 'Não achei nenhuma nota aqui. '}<strong>${this.esc(this.status.repo.split('/')[1])}</strong> não parece um vault do Obsidian.</p>
-        <button type="button" class="vault-btn is-main" data-act="change">Escolher outro</button>
-      </div>`}
       <input type="search" id="vault-search" class="vault-search" placeholder="Procurar nas notas" aria-label="Procurar nas notas" autocomplete="off" value="${this.esc(this.query)}">
       <div class="vault-list" id="vault-results"></div>
       <div class="vault-foot">
         <span>${this.esc(this.status.repo.split('/')[1])}</span>
+        <button type="button" data-act="folders">Pastas liberadas</button>
         <button type="button" data-act="refresh">Atualizar</button>
         <button type="button" data-act="change">Trocar vault</button>
         <button type="button" data-act="logout">Desconectar</button>
@@ -273,6 +368,7 @@ export class VaultController {
       timer = setTimeout(() => this.runSearch(), 450);
     });
     this.on('refresh', () => { this.notes = null; this.cache.clear(); this.show(); });
+    this.on('folders', () => this.showFolders());
     this.on('change', () => this.showRepos());
     this.on('logout', () => this.logout());
     this.runSearch();
@@ -296,7 +392,7 @@ export class VaultController {
     const extra = paths.length > LISTA_MAX || (this.truncated && !this.query)
       ? '<p class="vault-hint">Vault grande: procure pelo nome para ver as outras.</p>' : '';
     const empty = searching ? 'Procurando no texto das notas…'
-      : this.notes.length ? 'Nenhuma nota encontrada.' : 'Este repositório não tem notas .md.';
+      : this.notes.length ? 'Nenhuma nota encontrada.' : 'As pastas liberadas não têm notas.';
     box.innerHTML = paths.length ? paths.slice(0, LISTA_MAX).map((p) => `
       <button type="button" class="vault-item" data-path="${this.esc(p)}">
         <span>${this.esc(nomeDaNota(p))}</span><small>${this.esc(pastaDaNota(p))}</small>
@@ -308,7 +404,7 @@ export class VaultController {
     this.stopReading();
     this.message('Abrindo a nota…');
     return this.guard(async () => {
-      const text = await this.note(path);
+      const text = await this.noteToRead(path);
       this.open = path;
       this.paint(`
         <div class="vault-note-bar">
@@ -317,9 +413,9 @@ export class VaultController {
           <button type="button" class="vault-btn" data-act="ask">${ic('chat')} Perguntar</button>
         </div>
         <article class="vault-note msg-content">
-          <h2 class="vault-note-title">${this.esc(nomeDaNota(path))}</h2>
-          <div class="vault-note-body">${limparHtml(this.app.renderMarkdown(this.markdownFor(path, text)))}</div>
+          ${this.noteHtml(path, text)}
         </article>`);
+      this.drawDiagrams(this.view);
       this.on('back', () => { this.stopReading(); this.guard(() => this.showList()); });
       this.on('read', () => (this.reading ? this.stopReading() : this.read()));
       this.on('ask', () => this.ask(path));
@@ -329,6 +425,11 @@ export class VaultController {
         a.addEventListener('click', (e) => { e.preventDefault(); this.showNote(target); });
       });
     });
+  }
+
+  noteHtml(path, text) {
+    return `<h2 class="vault-note-title">${this.esc(nomeDaNota(path))}</h2>
+      <div class="vault-note-body">${limparHtml(this.app.renderMarkdown(this.markdownFor(path, text)))}</div>`;
   }
 
   decode(text) { try { return decodeURIComponent(text); } catch (e) { return text; } }
@@ -351,17 +452,52 @@ export class VaultController {
   }
 
   // ---------- LER EM VOZ ALTA ----------
-  /** Trechos na ordem da tela; uma lista dentro da outra não é lida duas vezes. */
-  blocks() {
-    return [...this.view.querySelectorAll('.vault-note :is(h1,h2,h3,h4,h5,h6,p,li,tr)')]
-      .filter((el) => !el.parentElement.closest('p,tr') && !(el.tagName === 'P' && el.closest('li')))
-      .map((el) => {
-        const copy = el.cloneNode(true);
-        copy.querySelectorAll('ul,ol,pre').forEach((x) => x.remove());
-        copy.querySelectorAll('td,th').forEach((x) => x.append(', '));
-        return { el, text: copy.textContent.replace(/\s+/g, ' ').trim() };
-      })
-      .filter((b) => /[\p{L}\p{N}]/u.test(b.text));
+  /**
+   * O que ler em voz alta, na ordem da tela. A tela mostra a nota inteira; a voz pula o que é só para
+   * organizar o vault: ligações, assinaturas de IA, "O que eu errei". Código e diagrama viram um aviso curto.
+   */
+  blocks(note = this.view.querySelector('.vault-note')) {
+    const out = [];
+    let mutedLevel = 0; // nível do título que abriu uma seção muda
+    note.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,tr,pre,img').forEach((el) => {
+      const level = /^H\d$/.test(el.tagName) ? Number(el.tagName[1]) : 0;
+      const box = el.closest('blockquote');
+      if (level && !box) {
+        if (!mutedLevel || level <= mutedLevel) mutedLevel = secaoMuda(el.textContent) ? level : 0;
+      }
+      if (mutedLevel) return;
+      const boxTitle = box?.firstElementChild?.querySelector('strong')?.textContent || '';
+      if (box && secaoMuda(boxTitle)) return;
+      const parent = el.parentElement;
+      if (parent.closest('pre,p,tr') && el.tagName !== 'IMG') return;
+      if (el.tagName === 'P' && el.closest('li')) return;
+      const text = this.spokenText(el, box, boxTitle);
+      if (/[\p{L}\p{N}]/u.test(text)) out.push({ el, text });
+    });
+    return out;
+  }
+
+  spokenText(el, box, boxTitle) {
+    if (el.tagName === 'PRE') return el.dataset.diagrama || DIAGRAMA.test(el.textContent) ? 'Tem um diagrama na tela.' : 'Tem um código na tela.';
+    if (el.tagName === 'IMG') return el.alt && el.alt.length < 120 && !/^image?m?$/i.test(el.alt) ? `Imagem na tela: ${limparFala(el.alt)}.` : 'Tem uma imagem na tela.';
+    if (el.tagName === 'TR') {
+      const cells = [...el.children];
+      if (cells.every((c) => c.tagName === 'TH')) return '';
+      const heads = [...(el.closest('table')?.querySelectorAll('thead th') || [])];
+      return cells.map((c, i) => {
+        const head = limparFala(heads[i]?.textContent);
+        const cell = limparFala(c.textContent);
+        return /[\p{L}\p{N}]/u.test(cell) && (head && i ? `${head}: ${cell}` : cell);
+      }).filter(Boolean).join('. ');
+    }
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('ul,ol,pre,table').forEach((x) => x.remove());
+    // Primeira linha de um quadro: o título pode ser só a assinatura de quem escreveu
+    if (box && el === box.firstElementChild) {
+      const title = copy.querySelector('strong');
+      if (title && title.textContent === boxTitle) title.textContent = tituloDeQuadro(boxTitle);
+    }
+    return limparFala(copy.textContent);
   }
 
   async read() {
@@ -377,19 +513,23 @@ export class VaultController {
       run.index = i;
       blocks[i].el.classList.add('is-reading');
       blocks[i].el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      const { voiceEngine, naturalDown } = this.app.audio;
-      const parts = voiceEngine === 'natural' && !naturalDown ? [blocks[i].text] : emFrases(blocks[i].text);
-      let finished = true;
-      for (const part of parts) {
-        finished = await this.app.audio.speakAndWait(part);
-        if (!finished || this.reading !== run) break;
-      }
+      const finished = await this.speakBlock(blocks[i].text, () => this.reading === run);
       blocks[i].el.classList.remove('is-reading');
       if (this.reading !== run) return;
       if (!finished) { this.paused = { path: run.path, index: i }; break; } // Esc, PARAR ou outra fala
     }
     this.reading = null;
     this.setReadButton();
+  }
+
+  /** Fala um trecho inteiro; false = foi interrompido. */
+  async speakBlock(text, wanted) {
+    const { voiceEngine, naturalDown } = this.app.audio;
+    const parts = voiceEngine === 'natural' && !naturalDown ? [text] : emFrases(text);
+    for (const part of parts) {
+      if (!await this.app.audio.speakAndWait(part) || !wanted()) return false;
+    }
+    return true;
   }
 
   stopReading() {
@@ -410,6 +550,7 @@ export class VaultController {
   ask(path) {
     this.attach(path);
     this.app.toggleDrawer('vault-drawer');
+    this.app.modos.ir('conversa');
     this.app.chatInput.focus();
   }
 
@@ -421,14 +562,14 @@ export class VaultController {
   }
 
   /** Texto das notas que acompanha a mensagem, ou null se ela não tem a ver com o vault. */
-  async contextFor(text) {
+  async contextFor(text, note = this.attached) {
     if (!this.ready) {
       return this.status?.configured && /\b(vault|obsidian)\b/i.test(text)
-        ? { paths: [], text: '(O vault ainda não está conectado. Diga para a pessoa abrir "Meu vault" e conectar o GitHub dela.)' }
+        ? { paths: [], text: '(O vault ainda não está conectado. Diga para a pessoa abrir "Meu vault", conectar o GitHub dela e escolher as pastas.)' }
         : null;
     }
-    if (this.attached) {
-      const path = this.attached;
+    if (note) {
+      const path = note;
       const content = semPropriedades(await this.note(path)).trim();
       const cut = content.length > LETRAS_NOTA_ANEXADA ? '\n(nota cortada: só o começo coube)' : '';
       return { paths: [path], text: `### Nota: ${path}\n${content.slice(0, LETRAS_NOTA_ANEXADA)}${cut}` };

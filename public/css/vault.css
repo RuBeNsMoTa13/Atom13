@@ -75,3 +75,29 @@
 /* Aviso de repositório que não parece vault */
 .vault-warn { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--cyan-core); border-radius: 12px; }
 .vault-warn p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; }
+
+/* Escolher as pastas que o Atom pode ler */
+.vault-pick h4 { margin: 0 0 6px; font-size: 18px; color: var(--text-primary); }
+.vault-pick p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.vault-folders { display: flex; flex-direction: column; }
+.vault-folder { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px; border-top: 1px solid var(--border-color); color: var(--text-primary); font-size: 15px; cursor: pointer; }
+.vault-folder span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vault-folder small, .vault-folders summary { font-size: 13px; color: var(--text-secondary); }
+.vault-folder.is-sub { min-height: 46px; margin-left: 18px; font-size: 14px; }
+.vault-folders summary { min-height: 36px; padding: 0 4px; cursor: pointer; }
+.vault-folder input {
+  appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 13px;
+  border: 1px solid var(--border-color); background: var(--bg-space); cursor: pointer;
+}
+.vault-folder input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-secondary); transition: transform .15s; }
+.vault-folder input:checked { background: var(--accent-red); border-color: var(--accent-red); }
+.vault-folder input:checked::after { transform: translateX(18px); background: #fff; }
+.vault-folder input:disabled { opacity: .5; }
+.vault-save { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 12px 20px 20px; background: var(--bg-card); }
+.vault-save .vault-btn { width: 100%; }
+.vault-save .vault-btn:disabled { opacity: .6; cursor: default; }
+
+/* Imagens, tabelas e diagramas das notas */
+.vault-note img { display: block; max-width: 100%; height: auto; margin: 8px 0 14px; border-radius: 10px; background: #fff; }
+.vault-note .vault-diagrama { padding: 12px; background: var(--bg-space); text-align: center; }
+.vault-note .vault-diagrama svg { max-width: 100%; height: auto; }
