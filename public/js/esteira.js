@@ -7,8 +7,9 @@ import { Corrida, lerCorpo, relogio, numero } from './esteira-logica.js';
 
 const MODELO_CORPO = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const INTERVALO_MS = 100; // 10 leituras por segundo bastam para contar passos e sobra tempo para a mão
-const INTERVALO_LENTO_MS = 140;
 const CUSTO_ALTO_MS = 45;
+const ESPERA_MAXIMA_MS = 170; // aparelho lento: mais que isso entre duas leituras do corpo e a conta dos passos falha
+const CORPO_POR_MAO = 4; // e a mão fica com um quadro a cada tantos do corpo
 const OSSOS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]];
 const AVISOS = {
   'ombro-esquerdo': 'Ombro esquerdo caído',
@@ -126,9 +127,18 @@ export class Esteira {
   }
 
   // ---------- CÂMERA ----------
-  /** Está na hora de ler o corpo? Nesse quadro a mão espera, para o celular não fazer as duas contas juntas. */
+  /**
+   * Está na hora de ler o corpo? Nesse quadro a mão espera, para o celular não fazer as duas contas juntas.
+   * Em aparelho lento o corpo vai na frente, até a pessoa apontar: aí os dois se revezam.
+   */
   naHora(agora) {
-    return this.correndo && !!this.detector && agora - (this.lidoEm ?? -Infinity) >= (this.custo > CUSTO_ALTO_MS ? INTERVALO_LENTO_MS : INTERVALO_MS);
+    if (!this.correndo || !this.detector) return false;
+    const passou = agora - (this.lidoEm ?? -Infinity);
+    if (!(this.custo > CUSTO_ALTO_MS)) return passou >= INTERVALO_MS;
+    const vezDaMao = this.seguidas >= (this.gestos.contagem.apontando(agora) ? 1 : CORPO_POR_MAO);
+    const corpo = !vezDaMao && passou + this.custo > ESPERA_MAXIMA_MS;
+    this.seguidas = corpo ? (this.seguidas || 0) + 1 : 0;
+    return corpo;
   }
 
   ler(quadro, agora, apontando) {
@@ -160,6 +170,7 @@ export class Esteira {
     if (this.erro) return ['Não consegui preparar a leitura do corpo', true];
     if (!this.detector || gestos.webcam === 'ligando') return ['Preparando a câmera…'];
     if (!lerCorpo(this.corpo, 1)) return ['Deixe seus ombros aparecerem', true];
+    if (corrida.lenta) return ['Este aparelho está lento para contar os passos', true];
     if (!corrida.passos) return [corrida.movimento ? 'Parado' : 'Pode começar, eu conto sozinho'];
     const { aviso, aprendendo } = corrida.postura;
     if (aviso) return [AVISOS[aviso], true];

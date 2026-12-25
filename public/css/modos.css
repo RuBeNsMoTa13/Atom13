@@ -87,7 +87,9 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 
 /* ---------- Gestos ---------- */
 .gestos { flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
-.gestos-palco { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 18px; background: var(--bg-card); }
+/* As letras por cima da câmera são sempre claras, então o fundo é escuro em qualquer tema, mesmo sem câmera */
+.gestos-palco { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 18px; background: #0e1424; }
+.gestos-palco[data-tela="lendo"] { background: var(--bg-card); }
 .gestos-cam { position: absolute; inset: 0; width: 100%; height: 100%; }
 #gestos-video, #gestos-quadro { object-fit: cover; transform: scaleX(-1); filter: brightness(var(--luz, .7)); }
 #gestos-quadro { visibility: hidden; }
@@ -258,6 +260,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   body[data-modo-atom="gestos"] .gestos { display: flex; position: absolute; inset: 0; gap: 0; }
   .gestos-palco { border-radius: 0; }
   .gestos-topo { right: 16px; top: calc(18px + env(safe-area-inset-top)); }
+  .gestos-palco:has(.gestos-chip[data-estado="erro"]) .gestos-topo { top: calc(66px + env(safe-area-inset-top)); } /* o aviso é comprido */
   .gestos-topo strong { font-size: 20px; }
   .gestos-topo span { display: none; }
   .gestos-item { padding: 0 12px; }
@@ -266,8 +269,9 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .gestos-item.is-escolhido .gestos-nome { padding: 12px 24px; }
   .gestos-item.is-escolhido strong { font-size: 30px; }
   .gestos-chip { top: calc(12px + env(safe-area-inset-top)); }
-  [data-tela="lendo"] .gestos-controles { flex-direction: row; left: 12px; right: 12px; top: calc(64px + env(safe-area-inset-top)); width: auto; gap: 10px; }
-  .gestos-controles .modo-btn { flex: 1; min-height: 66px; font-size: 19px; }
+  [data-tela="lendo"] .gestos-controles { flex-direction: row; left: 12px; right: 112px; top: calc(64px + env(safe-area-inset-top)); width: auto; gap: 10px; }
+  .gestos-controles .modo-btn { flex: 1; min-height: 66px; padding: 0 6px; font-size: min(18px, 4.5vw); }
+  .gestos-palco:has(.gestos-chip[data-estado="erro"]) .gestos-controles { right: 12px; }
   .gestos-nota tr:has(img[src*="/img/gestos/"]) td { font-size: 21px; line-height: 1.35; padding: 8px 0; }
   .gestos-nota tr:has(img[src*="/img/gestos/"]) td:first-child { width: 88px; padding-right: 14px; }
   .gestos-nota td img[src*="/img/gestos/"] { width: 88px; }
@@ -275,7 +279,8 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .gestos-nota .vault-note-title { font-size: 32px !important; }
   .com-resposta .gestos-resposta { padding: 150px 20px; }
   .gestos-resposta p { font-size: 25px; }
-  [data-tela="lendo"] :is(#gestos-video, #gestos-quadro) { inset: auto 12px 12px auto; width: 96px; height: 128px; }
+  /* A câmera fica no alto, ao lado dos botões: embaixo ela cobria o fim das linhas */
+  [data-tela="lendo"] :is(#gestos-video, #gestos-quadro) { inset: calc(12px + env(safe-area-inset-top)) 12px auto auto; width: 88px; height: 118px; }
   .gestos-barra {
     flex-wrap: wrap; gap: 8px 12px; min-height: 0; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--bg-space);
   }
@@ -350,7 +355,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   [data-esteira="notas"] .esteira-faixa { left: 12px; right: 12px; top: calc(58px + env(safe-area-inset-top)); bottom: auto; width: auto; }
   /* Com a nota aberta, a faixa sobe e o aviso da mão dá lugar a ela */
   [data-esteira="notas"][data-tela="lendo"] .gestos-chip { display: none; }
-  [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { top: calc(10px + env(safe-area-inset-top)); }
+  [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { top: calc(10px + env(safe-area-inset-top)); right: 112px; }
   [data-esteira="notas"][data-tela="lendo"] .gestos-controles { top: calc(106px + env(safe-area-inset-top)); }
   [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: calc(182px + env(safe-area-inset-top)); }
 }

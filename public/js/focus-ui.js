@@ -113,6 +113,7 @@ export class FocusController {
     this.cameraAbrindo = ''; // o que está acontecendo entre o toque em Ligar e a câmera pronta
     this.guardadaEm = 0;
     this.temGuardada = false;
+    this.fechando = false; // a página está indo embora: outra aba pode continuar a sessão
 
     this.calState = null; // { target, timer, samples }
 
@@ -511,18 +512,19 @@ export class FocusController {
     });
 
     window.addEventListener('resize', () => this.clampPipPosition());
-    window.addEventListener('pagehide', () => this.guardarSessao(true));
+    window.addEventListener('pagehide', () => { this.fechando = true; this.guardarSessao(); });
+    window.addEventListener('pageshow', () => { this.fechando = false; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.guardarSessao(); });
   }
 
   // ---------- SESSÃO QUE NÃO SE PERDE ----------
   /** Guarda a sessão aberta neste aparelho. Sem sessão, apaga a que estava guardada. */
-  guardarSessao(fechando = false) {
-    const sessao = this.engine.saveState();
+  guardarSessao() {
+    const sessao = this.engine.saveState(this.contouAte || Date.now()); // o que passou depois disso entra na volta
     this.guardadaEm = Date.now();
     if (!sessao && !this.temGuardada) return; // a guardada pode ser de outra aba
     this.temGuardada = !!sessao;
-    if (sessao) Object.assign(sessao, { fechando, modo: this.app.modos?.modo });
+    if (sessao) Object.assign(sessao, { fechando: this.fechando, modo: this.app.modos?.modo });
     FocusStorage.saveOpen(sessao);
     try { sessionStorage.setItem('atom_foco_aba', sessao?.sessionId || ''); } catch (e) {}
   }
@@ -552,6 +554,7 @@ export class FocusController {
 
   ligarRelogio() {
     this.ticker?.stop();
+    this.contouAte = Date.now();
     this.ticker = createBackgroundTicker(250, (dt, now) => this.tick(dt, now));
   }
 
@@ -1474,6 +1477,7 @@ export class FocusController {
   }
 
   tick(dt, now) {
+    this.contouAte = now;
     if (now - this.guardadaEm >= GUARDAR_A_CADA_MS) this.guardarSessao();
     // Câmera e janela ativa também na pausa/pausado: o texto de contexto
     // continua exato, mesmo sem contar distração fora do estudo.
