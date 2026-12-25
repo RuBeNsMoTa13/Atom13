@@ -214,8 +214,6 @@ export class FocusController {
 
   bindDOM() {
     this.hudContainer = document.querySelector('.hud-container');
-    this.toggleBtn = document.getElementById('focus-toggle-btn');
-    this.btnLabel = document.getElementById('focus-btn-label');
 
     // Card lateral
     this.card = document.getElementById('focus-telemetry-card');
@@ -339,7 +337,6 @@ export class FocusController {
   }
 
   bindEvents() {
-    this.toggleBtn?.addEventListener('click', () => this.app.modos.alternar('foco'));
     this.cardOpenBtn?.addEventListener('click', () => this.app.modos.ir('foco'));
 
     this.startBtn?.addEventListener('click', () => this.startSession());
@@ -1663,19 +1660,6 @@ export class FocusController {
     const isAlert = snap.phase === 'RUNNING' && snap.attentionState !== 'focused';
 
     this.updatePomodoroClock(snap);
-
-    // Botão central
-    if (this.toggleBtn && this.btnLabel) {
-      this.toggleBtn.classList.toggle('active', !isIdle && !isAlert);
-      this.toggleBtn.classList.toggle('alerting', isAlert);
-      if (isIdle) {
-        this.btnLabel.textContent = 'MODO FOCO';
-      } else {
-        const timerMs = this.config.pomodoroEnabled ? snap.phaseRemainingMs : snap.elapsedMs;
-        const prefix = isBreak ? 'PAUSA' : isPaused ? 'PAUSADO' : 'FOCO';
-        this.btnLabel.textContent = `${prefix} · ${formatClock(timerMs)}`;
-      }
-    }
 
     // Card lateral
     if (this.card) {
