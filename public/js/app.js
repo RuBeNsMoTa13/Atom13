@@ -702,8 +702,8 @@ class JarvisApp {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
     this.pintarEstado();
-    await this.detectEnvironment();
-    await this.loadModels();
+    this.comeco = this.detectEnvironment().then(() => this.loadModels());
+    await this.comeco;
     await this.updateTelemetry();
     await this.loadResearches();
 
@@ -1110,8 +1110,13 @@ class JarvisApp {
       return;
     }
 
+    // Ainda preparando: a pergunta espera na caixa e vai sozinha assim que der
+    if (this.preparando && !this.currentModel) {
+      await this.comeco;
+      await this.carregando;
+      if (this.isGenerating || this.chatInput.value.trim() !== text) return; // apertou Enter de novo enquanto esperava
+    }
     // Sem chave, a pergunta fica na caixa e a tela mostra como conectar
-    if (this.preparando && !this.currentModel) await this.carregando;
     if (!this.currentModel) {
       const erro = this.precisaDeChave() ? { code: 'sem_chave', provider: 'google' }
         : Object.values(this.problemas)[0] || { code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' };
@@ -1120,7 +1125,10 @@ class JarvisApp {
       if (document.body.classList.contains('primeira-vez')) {
         this.modos.ir('conversa');
         el('boas-vindas').querySelector('input').focus();
-      } else this.avisar(erro);
+      } else {
+        this.mensagens.tirarAvisos(); // um só, mesmo que a pessoa insista
+        this.avisar(erro);
+      }
       return;
     }
 
@@ -1288,7 +1296,12 @@ class JarvisApp {
 
   /** Tentar de novo: a mesma pergunta, sem repetir o balão dela. O pedaço que tinha chegado sai. */
   repetir() {
-    if (this.isGenerating || !this.falhou) return;
+    if (this.isGenerating) return;
+    if (!this.falhou) { // nem saiu da caixa: não havia modelo pronto
+      this.mensagens.tirarAvisos();
+      this.loadModels().then(() => this.handleUserSubmit());
+      return;
+    }
     if (this.falhou.parcial) { this.falhou.parcial.remove(); this.messages.pop(); }
     this.falhou = null;
     this.refazer = false;
