@@ -181,6 +181,7 @@ body.primeira-vez :is(.conversa-msgs, .conversa-pe, #new-chat-btn), body.primeir
   .conversa-pe { padding-inline: max(12px, calc((100% - 724px) / 2)); }
   .historico { position: fixed; z-index: 220; padding-top: env(safe-area-inset-top); background: var(--bg-space); }
   .historico-lista { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .historico-abrir { row-gap: 12px; }
   .historico-botoes { padding-bottom: 2px; }
   .historico-botoes .botao { min-height: 38px; }
 
