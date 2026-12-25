@@ -400,6 +400,8 @@ class JarvisApp {
       b.setAttribute('aria-label', rotulo);
       b.disabled = aoVivo; // no Ao vivo o microfone já está aberto
     });
+    // Pedido de comando de antes: só dá para responder quando o Atom termina o que está fazendo
+    document.querySelectorAll('.is-permissao .msg-botoes button').forEach((b) => { b.disabled = this.isGenerating; });
 
     el('live-toggle-btn').setAttribute('aria-pressed', String(aoVivo));
     el('live-btn-label').textContent = aoVivo ? 'Encerrar' : 'Ao vivo';
