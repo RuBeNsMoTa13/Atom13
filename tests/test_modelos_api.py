@@ -121,8 +121,7 @@ def test_chave_do_google_nunca_vai_no_endereco(monkeypatch):
 
 
 # --- CADASTRAR E EXCLUIR ---
-def test_cadastrar_e_excluir_modelo_no_pc(monkeypatch, tmp_path):
-    monkeypatch.setattr(api_client, "MEUS_MODELOS", tmp_path / "meus.json")
+def test_cadastrar_e_excluir_modelo_no_pc(monkeypatch):
     monkeypatch.setattr(server, "is_cloud_environment", lambda: False)
     cliente = TestClient(app)
     novo = cliente.post("/api/models/api", json={"name": "", "provider": "groq", "model_id": "openai/gpt-oss-120b"}).json()
@@ -133,10 +132,8 @@ def test_cadastrar_e_excluir_modelo_no_pc(monkeypatch, tmp_path):
     assert cliente.delete(f"/api/models/api/{novo['model']['id']}").status_code == 404
 
 
-def test_servidor_da_pessoa_atende_no_endereco_cadastrado_e_sem_chave(monkeypatch, tmp_path):
-    monkeypatch.setattr(api_client, "MEUS_MODELOS", tmp_path / "meus.json")
+def test_servidor_da_pessoa_atende_no_endereco_cadastrado_e_sem_chave(monkeypatch):
     monkeypatch.setattr(api_client, "is_cloud_environment", lambda: False)
-    monkeypatch.delenv("CUSTOM_API_KEY", raising=False)
     pedidos = []
     monkeypatch.setattr(api_client, "_pedir_json", lambda url, cabecalhos: pedidos.append((url, cabecalhos)) or {"data": [{"id": "qwen3"}]})
     gerente.list_provider_models("custom")
@@ -149,14 +146,14 @@ def test_servidor_da_pessoa_atende_no_endereco_cadastrado_e_sem_chave(monkeypatc
 
 def test_no_site_o_servidor_da_pessoa_continua_fora(monkeypatch):
     monkeypatch.setattr(api_client, "is_cloud_environment", lambda: True)
-    monkeypatch.delenv("CUSTOM_API_KEY", raising=False)
     for chave, codigo in ((None, "sem_chave"), ("minha", "so_no_pc")):
         with pytest.raises(AtomErro) as e:
             gerente.list_provider_models("custom", chave)
         assert e.value.codigo == codigo
 
 
-def test_no_site_diz_por_que_nao_cadastra():
+def test_no_site_diz_por_que_nao_cadastra(monkeypatch):
+    monkeypatch.setattr(server, "is_cloud_environment", lambda: True)
     res = TestClient(app).post("/api/models/api", json={"name": "a", "provider": "groq", "model_id": "b"})
     assert res.status_code == 403 and "instalado no PC" in res.json()["detail"]
 
