@@ -25,9 +25,9 @@ if %errorlevel% neq 0 (
     call python -m pip install -r requirements.txt
 )
 
-echo [2/3] Abrindo o Atom no navegador...
-timeout /t 2 /nobreak >nul
-start http://localhost:8000
+echo [2/3] O navegador abre sozinho quando o Atom estiver pronto...
+rem Espera em segundo plano o servidor responder: aberto antes, o navegador mostraria "nao foi possivel conectar"
+start "" /b cmd /c "curl -s -o nul --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/ & start http://localhost:8000"
 
 echo [3/3] Iniciando servidor FastAPI Atom...
 echo.
