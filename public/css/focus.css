@@ -1,0 +1,1440 @@
+/* ==========================================================================
+   MODO FOCO & ATENÇÃO (HÍBRIDO: WEBCAM LOCAL + JANELAS WINDOWS + POMODORO)
+   Usa exclusivamente tokens de temas (--bg-card, --bg-space, --accent-red...).
+   ========================================================================== */
+
+/* Reações extras do AtomCharacter (sem alterar atom-char.css gerado) */
+.atom-char.s-focado .eyes2 { animation: none; }
+.atom-char.s-focado .ey2 {
+  height: 19em;
+  margin-top: 2.5em;
+}
+.atom-char.s-focado .mo2 {
+  width: 18em;
+  height: 4em;
+  margin-left: -9em;
+}
+.atom-char.s-focado .ring {
+  border-color: #10b981;
+  box-shadow: 0 0 4em rgba(16, 185, 129, 0.25);
+}
+
+.atom-char.s-alerta .eyes2 { animation: none; }
+.atom-char.s-alerta .ey2 {
+  height: 25em;
+  transform: scale(1.08);
+  animation: none;
+}
+.atom-char.s-alerta .mo2 {
+  width: 16em;
+  height: 9em;
+  margin-left: -8em;
+  border-radius: 50%;
+}
+.atom-char.s-alerta .ch {
+  animation: ac-wob 1.4s ease-in-out infinite;
+}
+
+/* Botão do Modo Foco na barra central */
+.hud-control-toggle.focus-btn.active {
+  background: color-mix(in srgb, #10b981 18%, var(--bg-card));
+  border-color: #10b981;
+  color: var(--text-primary);
+}
+.hud-control-toggle.focus-btn.active .toggle-icon {
+  color: #10b981;
+}
+.hud-control-toggle.focus-btn.alerting {
+  background: var(--red-bg-subtle);
+  border-color: var(--accent-red);
+  color: var(--text-primary);
+}
+.hud-control-toggle.focus-btn.alerting .toggle-icon {
+  color: var(--accent-red);
+}
+
+/* Card de Telemetria do Modo Foco na Sidebar */
+.focus-telemetry-card {
+  border-color: color-mix(in srgb, var(--accent-red) 28%, var(--border-color));
+}
+.focus-telemetry-card.hidden {
+  display: none;
+}
+.focus-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-card-timer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.focus-card-timer-row strong {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--text-primary);
+  letter-spacing: 0.5px;
+}
+.focus-card-phase {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.focus-bar-fill {
+  background: #10b981;
+  box-shadow: none;
+}
+.focus-telemetry-card.is-alert .focus-bar-fill {
+  background: var(--accent-red);
+}
+.focus-card-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.focus-mini-toggle {
+  padding: 4px 8px !important;
+  font-size: 10px !important;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.badge-status.focus-badge-focado {
+  color: #10b981;
+  border-color: color-mix(in srgb, #10b981 45%, transparent);
+  background: color-mix(in srgb, #10b981 12%, transparent);
+}
+.badge-status.focus-badge-alerta,
+.badge-status.focus-badge-distraido,
+.badge-status.focus-badge-ausente {
+  color: var(--accent-red);
+  border-color: var(--red-border-subtle);
+  background: var(--red-bg-subtle);
+}
+.badge-status.focus-badge-pausa,
+.badge-status.focus-badge-pausado {
+  color: var(--text-secondary);
+  border-color: var(--border-muted);
+  background: var(--bg-space);
+}
+
+/* Gaveta Modo Foco */
+.focus-drawer-layout {
+  gap: 14px;
+}
+.focus-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.focus-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--border-muted);
+  color: var(--text-secondary);
+  background: var(--bg-space);
+}
+.focus-status-pill.is-focado {
+  border-color: #10b981;
+  color: #10b981;
+  background: color-mix(in srgb, #10b981 12%, var(--bg-space));
+}
+.focus-status-pill.is-alerta {
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+  background: var(--red-bg-subtle);
+}
+.focus-status-pill.is-pausa {
+  border-color: var(--border-muted);
+  color: var(--text-primary);
+}
+.focus-reason-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.focus-session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#focus-start-btn {
+  background: var(--accent-red);
+  border-color: var(--accent-red);
+  color: #ffffff;
+}
+#focus-start-btn:hover {
+  background: var(--accent-red-hover);
+  border-color: var(--accent-red-hover);
+  color: #ffffff;
+  box-shadow: none;
+}
+.focus-session-controls .hidden,
+.focus-hidden {
+  display: none !important;
+}
+
+.focus-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.focus-stat-box {
+  background: var(--bg-space);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.focus-stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.focus-stat-val {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.focus-inline-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.focus-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.focus-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.focus-check-row input[type="checkbox"] {
+  accent-color: var(--accent-red);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.focus-phrases-box {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.focus-phrases-box summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+.focus-phrases-box .focus-field {
+  margin-top: 8px;
+}
+.focus-phrase-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: stretch;
+  margin-top: 8px;
+  min-width: 0;
+}
+.focus-phrase-input {
+  flex: 1 1 100%;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.45;
+}
+.focus-phrase-row .focus-phrase-btn {
+  flex: 1;
+  min-height: 38px;
+}
+.focus-phrase-btn {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+.focus-phrase-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.focus-phrase-add {
+  margin-top: 6px;
+  font-size: 11px;
+}
+.focus-alarm-row {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 5px 6px 5px 10px;
+}
+.focus-alarm-row.is-selected {
+  border-color: var(--accent-red);
+  background: rgba(225, 29, 29, 0.08);
+}
+.focus-alarm-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+}
+.focus-alarm-pick small {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+/* Véu atrás do painel do Modo Foco: clicar fora não fecha, só o X */
+.focus-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 12, 0.45);
+  z-index: 99;
+}
+.focus-drawer-scrim.hidden { display: none; }
+
+/* Dock fixo na Telemetria + Widget único da Câmera (fixa ou flutuante) */
+.focus-cam-dock.hidden {
+  display: none;
+}
+.focus-cam-widget {
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 10px;
+}
+.focus-cam-widget.hidden {
+  display: none;
+}
+.focus-cam-widget.is-floating {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  margin-bottom: 0;
+  z-index: 165;
+  border-color: var(--border-muted);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  max-width: calc(100vw - 24px);
+}
+.focus-cam-widget.is-floating.size-sm { width: 220px; }
+.focus-cam-widget.is-floating.size-md { width: 290px; }
+.focus-cam-widget.is-floating.size-lg { width: 380px; }
+.focus-cam-widget.is-floating.size-xl { width: 480px; }
+
+.focus-cam-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--bg-space);
+  border-bottom: 1px solid var(--border-color);
+}
+.focus-cam-widget.is-floating .focus-cam-head {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.focus-cam-widget.is-floating .focus-cam-head:active {
+  cursor: grabbing;
+}
+.focus-pip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.focus-pip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.focus-pip-dot.is-focused { background: #10b981; }
+.focus-pip-dot.is-alert { background: var(--accent-red); }
+.focus-pip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.focus-pip-size-group {
+  display: none;
+}
+.focus-cam-widget.is-floating .focus-pip-size-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.focus-pip-size-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  min-width: 16px;
+  text-align: center;
+}
+.focus-pip-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.focus-pip-btn:hover:not(:disabled) {
+  border-color: var(--accent-red);
+  color: var(--text-primary);
+}
+.focus-pip-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.focus-pip-btn.active {
+  background: var(--accent-red);
+  border-color: var(--accent-red);
+  color: #ffffff;
+}
+.focus-pip-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #090b10;
+  overflow: hidden;
+}
+.focus-video,
+.focus-landmarks-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+}
+.focus-video {
+  object-fit: cover;
+  background: #000;
+}
+.focus-landmarks-canvas {
+  pointer-events: none;
+}
+.focus-cam-off-overlay {
+  position: absolute;
+  inset: 0;
+  background: #090b10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  z-index: 3;
+}
+.focus-cam-off-overlay.hidden {
+  display: none;
+}
+.focus-cam-off-ic {
+  width: 24px;
+  height: 24px;
+  color: #98a2bd;
+}
+.focus-cam-off-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #c9cfe0;
+}
+.focus-cam-turnon-btn {
+  background: var(--accent-red);
+  border-color: var(--accent-red);
+  color: #ffffff;
+  font-size: 10.5px;
+  padding: 5px 10px;
+  box-shadow: none;
+}
+.focus-cam-turnon-btn:hover {
+  background: var(--accent-red-hover);
+  border-color: var(--accent-red-hover);
+  color: #ffffff;
+  box-shadow: none;
+  transform: none;
+}
+.focus-pip-status {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(10, 14, 26, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+  z-index: 2;
+}
+.focus-pip-status.hidden { display: none; }
+.focus-pip-status.is-focused { border-color: #10b981; }
+.focus-pip-status.is-notebook { border-color: #f59e0b; }
+.focus-pip-status.is-alert { border-color: #ef4444; }
+.focus-pip-foot {
+  padding: 5px 8px;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: center;
+}
+.focus-pose-readout {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Despertador retrô do Pomodoro ao lado do Atom: sem rosto, só nas cores
+   do Atom (vermelho #e11d1d, painel #d93838, azul noite #0a0e1a e
+   destaque tech #00f0ff). No fim do ciclo (.is-ringing) ele treme e toca. */
+.atom-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 28px);
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+@keyframes pomo-enter {
+  from { opacity: 0; transform: scale(0.92) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes pomo-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes pomo-shake {
+  0%, 100% { transform: rotate(-2.6deg) translateX(-1.5px); }
+  50% { transform: rotate(2.6deg) translateX(1.5px); }
+}
+@keyframes pomo-hammer-ring {
+  from { transform: rotate(-30deg); }
+  to { transform: rotate(30deg); }
+}
+@keyframes pomo-bell-left-ring {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(-14deg); }
+}
+@keyframes pomo-bell-right-ring {
+  from { transform: rotate(14deg); }
+  to { transform: rotate(38deg); }
+}
+@keyframes pomo-bell-warn {
+  0%, 100% { transform: rotate(var(--bell-rot)); }
+  50% { transform: rotate(calc(var(--bell-rot) + 4deg)); }
+}
+.atom-pomodoro-clock {
+  --pomo-body: #e11d1d;
+  --pomo-body-dark: #8f1212;
+  --pomo-panel: #d93838;
+  --pomo-night: #0a0e1a;
+  --pomo-tech: #00f0ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  animation: pomo-enter 0.25s ease-out;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.atom-pomodoro-clock.hidden { display: none; }
+.atom-pomodoro-clock.is-break {
+  --pomo-body: #0a0e1a;
+  --pomo-body-dark: #000000;
+  --pomo-panel: #00f0ff;
+}
+.pomo-retro {
+  position: relative;
+  width: 132px;
+  height: 146px;
+  transform-origin: 50% 88%;
+}
+.atom-pomodoro-clock.is-ringing .pomo-retro {
+  animation: pomo-shake 0.09s ease-in-out infinite alternate;
+}
+/* Sinos vermelhos */
+.pomo-bell {
+  position: absolute;
+  top: 2px;
+  width: 46px;
+  height: 30px;
+  border-radius: 46px 46px 8px 8px;
+  background: linear-gradient(160deg, #f05252 0%, var(--pomo-body) 45%, var(--pomo-body-dark) 100%);
+  box-shadow: inset 0 -5px 7px rgba(0,0,0,.35), 0 2px 5px rgba(0,0,0,.35);
+  z-index: 1;
+}
+.pomo-bell-left { --bell-rot: -26deg; left: 2px; transform: rotate(-26deg); transform-origin: 85% 100%; }
+.pomo-bell-right { --bell-rot: 26deg; right: 2px; transform: rotate(26deg); transform-origin: 15% 100%; }
+.atom-pomodoro-clock.is-ending:not(.is-ringing) .pomo-bell {
+  animation: pomo-bell-warn 0.5s ease-in-out infinite;
+}
+.atom-pomodoro-clock.is-ringing .pomo-bell-left { animation: pomo-bell-left-ring 0.09s ease-in-out infinite alternate; }
+.atom-pomodoro-clock.is-ringing .pomo-bell-right { animation: pomo-bell-right-ring 0.09s ease-in-out infinite alternate-reverse; }
+/* Martelo entre os sinos */
+.pomo-hammer {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 4px;
+  height: 26px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #475569;
+  transform-origin: 50% 100%;
+  z-index: 2;
+}
+.pomo-hammer-head {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #bffbff, var(--pomo-tech) 55%, #007a85);
+  box-shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+.atom-pomodoro-clock.is-ringing .pomo-hammer {
+  animation: pomo-hammer-ring 0.09s ease-in-out infinite alternate;
+}
+/* Corpo redondo vermelho + mostrador analógico (creme ou azul noite) */
+.pomo-ring-wrap {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  width: 118px;
+  height: 118px;
+  margin-left: -59px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #fff8e7 0 62%, #e8dcc0 63% 68%, transparent 69%),
+    linear-gradient(155deg, var(--pomo-panel) 0%, var(--pomo-body) 55%, var(--pomo-body-dark) 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(255,255,255,.35),
+    inset 0 -8px 14px rgba(0,0,0,.45),
+    0 6px 14px rgba(0,0,0,.4);
+  z-index: 3;
+  transition: background 0.3s ease;
+}
+/* Marcações das horas no mostrador */
+.pomo-ring-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -1.5deg, rgba(26,19,35,.8) 0deg 3deg, transparent 3deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 78%, #000 79% 88%, transparent 89%);
+          mask: radial-gradient(circle, transparent 0 78%, #000 79% 88%, transparent 89%);
+  pointer-events: none;
+}
+.pomo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.pomo-ring-track { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 5; }
+.pomo-ring-progress {
+  fill: none;
+  stroke: var(--pomo-tech);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.35s linear, stroke 0.25s ease;
+}
+.pomo-orbit { transform-origin: 60px 60px; display: none; }
+.pomo-orbit-dot { fill: var(--pomo-tech); }
+.atom-pomodoro-clock.is-running .pomo-orbit {
+  display: block;
+  animation: pomo-orbit 60s linear infinite;
+}
+.atom-pomodoro-clock.is-paused .pomo-orbit {
+  display: block;
+  animation: pomo-orbit 60s linear infinite;
+  animation-play-state: paused;
+  opacity: 0.5;
+}
+/* Números, ponteiros e digitalzinho do mostrador analógico */
+.pomo-num {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #1a1323;
+  z-index: 1;
+  pointer-events: none;
+}
+.pomo-num-t { top: 9px; left: 50%; transform: translateX(-50%); }
+.pomo-num-b { bottom: 9px; left: 50%; transform: translateX(-50%); }
+.pomo-num-l { left: 11px; top: 50%; transform: translateY(-50%); }
+.pomo-num-r { right: 11px; top: 50%; transform: translateY(-50%); }
+.pomo-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform-origin: 50% 100%;
+  border-radius: 3px;
+  z-index: 2;
+  pointer-events: none;
+}
+.pomo-hand-h {
+  width: 6px; height: 29px; margin-left: -3px;
+  background: #1a1323;
+  transition: transform 0.35s linear;
+}
+.pomo-hand-m {
+  width: 4px; height: 41px; margin-left: -2px;
+  background: var(--pomo-body);
+  transition: transform 0.35s linear;
+}
+.pomo-hand-s {
+  width: 2px; height: 45px; margin-left: -1px;
+  background: #00a8b5;
+}
+.atom-pomodoro-clock.is-running .pomo-hand-s {
+  animation: pomo-orbit 60s linear infinite;
+}
+.atom-pomodoro-clock.is-paused .pomo-hand-s {
+  animation: pomo-orbit 60s linear infinite;
+  animation-play-state: paused;
+  opacity: 0.5;
+}
+.pomo-pin {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 10px; height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: #1a1323;
+  z-index: 3;
+  pointer-events: none;
+}
+.pomo-digital {
+  position: absolute;
+  left: 50%;
+  bottom: 19px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--pomo-night);
+  border-radius: 5px;
+  padding: 1px 8px 2px;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.pomo-time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--pomo-tech);
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+}
+.pomo-phase {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #ffffff;
+}
+.pomo-cycle {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: #9aa3b8;
+}
+/* Variante Azul Noite: 100% nas cores do Atom */
+.atom-pomodoro-clock.theme-noite .pomo-ring-wrap {
+  background:
+    radial-gradient(circle at 50% 50%, #131a2c 0 62%, var(--pomo-night) 63% 68%, transparent 69%),
+    linear-gradient(155deg, var(--pomo-panel) 0%, var(--pomo-body) 55%, var(--pomo-body-dark) 100%);
+}
+.atom-pomodoro-clock.theme-noite .pomo-ring-wrap::before {
+  background: repeating-conic-gradient(from -1.5deg, rgba(0,240,255,.75) 0deg 3deg, transparent 3deg 30deg);
+}
+.atom-pomodoro-clock.theme-noite .pomo-num { color: #ffffff; }
+.atom-pomodoro-clock.theme-noite .pomo-hand-h { background: #ffffff; }
+.atom-pomodoro-clock.theme-noite .pomo-hand-s { background: var(--pomo-tech); }
+.atom-pomodoro-clock.theme-noite .pomo-pin { background: var(--pomo-tech); }
+
+/* Pezinhos inclinados */
+.pomo-leg {
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #64748b, #334155);
+  z-index: 0;
+}
+.pomo-leg-left { left: 26px; transform: rotate(18deg); }
+.pomo-leg-right { right: 26px; transform: rotate(-18deg); }
+.atom-pomo-btn {
+  font-size: 11px !important;
+  padding: 4px 12px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .atom-pomodoro-clock.is-ringing .pomo-retro,
+  .atom-pomodoro-clock.is-ringing .pomo-bell,
+  .atom-pomodoro-clock.is-ringing .pomo-hammer,
+  .atom-pomodoro-clock.is-ending .pomo-bell { animation-duration: 0.6s; }
+}
+
+
+/* Mapa de Atenção 2D (Cima, Baixo, Esquerda, Direita + Caderno) */
+.focus-radar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-radar-2d {
+  position: relative;
+  width: 100%;
+  height: 156px;
+  border-radius: 4px;
+  background: var(--bg-space);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+  user-select: none;
+}
+.focus-radar-axis-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 45.8%;
+  border-top: 1px dashed color-mix(in srgb, var(--border-muted) 55%, transparent);
+  pointer-events: none;
+}
+.focus-radar-axis-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed color-mix(in srgb, var(--border-muted) 55%, transparent);
+  pointer-events: none;
+}
+.focus-radar-lbl {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 2;
+}
+.focus-radar-lbl.top { top: 4px; left: 50%; transform: translateX(-50%); }
+.focus-radar-lbl.bottom { bottom: 4px; left: 50%; transform: translateX(-50%); }
+.focus-radar-lbl.left { left: 6px; top: 50%; transform: translateY(-50%); }
+.focus-radar-lbl.right { right: 6px; top: 50%; transform: translateY(-50%); }
+
+.focus-radar-screen-zone {
+  position: absolute;
+  background: color-mix(in srgb, #10b981 20%, transparent);
+  border: 1px solid #10b981;
+  border-radius: 3px;
+  pointer-events: none;
+  transition: left 0.15s ease, top 0.15s ease, width 0.15s ease, height 0.15s ease;
+}
+.focus-radar-notebook-zone {
+  position: absolute;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border: 1px dashed #f59e0b;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: #f59e0b;
+  pointer-events: none;
+  transition: left 0.15s ease, top 0.15s ease, width 0.15s ease, height 0.15s ease;
+}
+.focus-radar-notebook-zone.hidden {
+  display: none;
+}
+.focus-radar-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--bg-card);
+  border: 1px solid #10b981;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  z-index: 3;
+}
+.focus-radar-pin:hover {
+  border-color: var(--accent-red);
+}
+.focus-radar-pin.is-dragging {
+  cursor: grabbing;
+  transform: translate(-50%, -50%) scale(1.12);
+  z-index: 6;
+}
+.focus-radar-pin.is-cad { border-color: #f59e0b; }
+.focus-radar-pin.is-top { border-color: var(--border-muted); }
+.focus-radar-pin.hidden { display: none; }
+
+.focus-radar-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 2px solid var(--bg-card);
+  left: 50%;
+  top: 45.8%;
+  z-index: 4;
+  pointer-events: none;
+  transition: left 0.12s linear, top 0.12s linear, background-color 0.15s ease;
+}
+.focus-radar-dot.is-notebook { background: #f59e0b; }
+.focus-radar-dot.is-alert { background: var(--accent-red); }
+.focus-radar-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+.focus-direction-readout { color: var(--text-primary); }
+.focus-cal-summary { color: var(--text-muted); }
+
+/* Calibração guiada */
+.focus-cal-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--red-bg-subtle);
+  border: 1px solid var(--red-border-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.focus-cal-guide.hidden { display: none; }
+.focus-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.focus-cal-btn {
+  justify-content: center;
+  font-size: 11px;
+  padding: 7px 8px;
+}
+.focus-cal-btn.hidden { display: none; }
+.focus-cal-btn.is-calibrated {
+  border-color: #10b981;
+  color: var(--text-primary);
+}
+.focus-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.focus-check-compact {
+  font-size: 11px;
+  gap: 6px;
+}
+
+.focus-window-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-space);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 10px;
+}
+.focus-active-window-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+.focus-textarea-small {
+  width: 100%;
+  min-height: 54px;
+  resize: vertical;
+  background: var(--bg-space);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-primary);
+  padding: 7px 9px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.focus-textarea-small:focus {
+  outline: none;
+  border-color: var(--accent-red);
+}
+
+.focus-alert-banner {
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--red-border-subtle);
+  background: var(--red-bg-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.focus-alert-banner.hidden { display: none; }
+
+.focus-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.focus-history-item {
+  background: var(--bg-space);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.focus-history-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.focus-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.focus-history-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 12px 6px;
+}
+
+/* Restaura rótulos e descrições dentro das gavetas mesmo abaixo de 1040px */
+.hud-drawer .hud-label,
+.focus-cam-widget .hud-label {
+  display: block !important;
+  font-size: 10px;
+}
+.hud-drawer .settings-desc {
+  display: block !important;
+}
+
+@media (max-width: 760px) {
+  .hud-drawer {
+    top: 0 !important;
+    right: -100vw;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    z-index: 220 !important;
+  }
+  .hud-drawer.open {
+    right: 0 !important;
+  }
+  .hud-drawer .drawer-header {
+    padding: 0 14px;
+    min-height: 56px;
+    flex-shrink: 0;
+  }
+  .hud-drawer .close-drawer-btn {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .hud-drawer .drawer-content {
+    padding: 14px 14px 36px;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+  .hud-drawer .settings-section,
+  .hud-drawer .focus-field,
+  .hud-drawer .focus-phrases-box {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .hud-drawer .settings-section { padding: 12px; }
+  .focus-phrases-box summary {
+    font-size: 14px;
+    padding: 8px 0;
+  }
+  .focus-phrase-input {
+    font-size: 14px; /* evita zoom automático do iPhone ao tocar */
+    min-height: 52px;
+  }
+  .focus-alarm-row { flex-wrap: nowrap; }
+  .focus-alarm-pick { font-size: 13px; }
+  #focus-drawer .atom-seg {
+    display: flex;
+    width: 100%;
+  }
+  #focus-drawer .atom-seg-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .atom-stage-row {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .focus-stats-grid,
+  .focus-inline-group,
+  .focus-cal-grid {
+    grid-template-columns: 1fr;
+  }
+  .focus-cam-widget.is-floating {
+    right: 12px;
+    bottom: 12px;
+    max-width: calc(100vw - 24px);
+  }
+  .focus-drawer-scrim {
+    z-index: 219;
+  }
+  /* Webcam horizontal no mobile, igual no PC (não retângulo em pé) */
+  .focus-cam-widget {
+    width: 100%;
+  }
+  .focus-pip-stage {
+    aspect-ratio: 16 / 9;
+    max-height: 42dvh;
+  }
+  .focus-video {
+    object-fit: contain;
+  }
+  .focus-cam-head {
+    flex-wrap: nowrap;
+    padding: 5px 7px;
+  }
+  .focus-pip-actions {
+    flex-wrap: nowrap;
+  }
+  .focus-pose-readout {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+.focus-history-researched {
+  margin: 6px 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.focus-history-researched ul {
+  margin: 3px 0 0;
+  padding-left: 16px;
+}
+.focus-history-researched li {
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+.focus-history-researched small {
+  color: var(--text-muted);
+}
+
+
+/* ===== Celular: abas embaixo (Atom / Chat / Foco / Mais) ===== */
+.mobile-tabbar { display: none; }
+@media (max-width: 760px) {
+  html, body { overflow: hidden; height: 100dvh; }
+  .hud-container { height: 100dvh; min-height: 0; }
+  .hud-cockpit {
+    flex: 1; min-height: 0; height: auto !important;
+    display: block; padding: 10px 12px; overflow: hidden !important;
+  }
+  .hud-sidebar, .hud-centerstage, .hud-chat-panel {
+    display: none; height: 100%; max-height: 100%;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+  }
+  body[data-mobile-tab="atom"] .hud-centerstage,
+  body[data-mobile-tab="chat"] .hud-chat-panel { display: flex; flex-direction: column; }
+  .hud-chat-panel { overflow: hidden; }
+  .chat-messages-container { flex: 1; min-height: 0; overflow-y: auto; }
+
+  .mobile-tabbar {
+    display: flex; flex-shrink: 0; gap: 6px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--bg-card); border-top: 1px solid var(--border-color);
+    z-index: 180;
+  }
+  .mobile-tab {
+    flex: 1; min-height: 46px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border-color); background: var(--bg-space);
+    color: var(--text-primary); font-family: var(--font-mono); font-size: 13px;
+  }
+  .mobile-tab.is-active { background: var(--accent-red); border-color: var(--accent-red); color: #fff; font-weight: 700; }
+
+  /* Webcam sempre na largura da tela, horizontal 16:9 */
+  .focus-cam-widget, .focus-cam-widget.is-floating {
+    width: 100% !important; max-width: 100% !important; box-sizing: border-box;
+  }
+  .focus-pip-stage { width: 100%; aspect-ratio: 16 / 9; max-height: none; }
+  .focus-video { width: 100%; height: 100%; object-fit: contain; }
+  .focus-pip-actions { flex-wrap: wrap; }
+
+}
+
+/* Celular: webcam flutuante é mini de verdade (não pega a interface inteira)
+   e a aba Atom preenche a tela sem buraco no meio. */
+@media (max-width: 760px) {
+  .focus-cam-widget.is-floating {
+    position: fixed;
+    width: min(62vw, 260px) !important;
+    max-width: min(62vw, 260px) !important;
+    max-height: 46dvh;
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    z-index: 170;
+  }
+  .focus-cam-widget.is-floating .focus-pip-stage { aspect-ratio: 16 / 9; }
+
+  body[data-mobile-tab="atom"] .hud-centerstage { justify-content: flex-start; }
+  body[data-mobile-tab="atom"] .atom-stage {
+    flex: 1; width: 100%; justify-content: center; min-height: 0;
+  }
+  body[data-mobile-tab="atom"] #atom-char {
+    width: min(240px, 62vw, 34dvh); height: min(240px, 62vw, 34dvh);
+  }
+  body[data-mobile-tab="atom"] .voice-controls-bar {
+    width: 100%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  }
+  body[data-mobile-tab="atom"] .voice-controls-bar > button { flex: 1 1 42%; min-height: 46px; }
+}
+
+
+/* Celular: botões da câmera sempre visíveis e tocáveis; arrastar de qualquer lugar */
+@media (max-width: 760px) {
+  .focus-cam-widget.is-floating { touch-action: none; cursor: grab; }
+  .focus-cam-widget.is-floating:active { cursor: grabbing; }
+  .focus-cam-head { flex-wrap: wrap; row-gap: 4px; }
+  .focus-pip-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .focus-pip-btn { min-height: 34px; padding: 6px 9px; font-size: 11.5px; }
+  .focus-cam-widget.is-floating.size-sm { width: min(46vw, 190px) !important; max-width: min(46vw, 190px) !important; }
+  .focus-cam-widget.is-floating.size-md { width: min(62vw, 260px) !important; max-width: min(62vw, 260px) !important; }
+  .focus-cam-widget.is-floating.size-lg { width: min(80vw, 340px) !important; max-width: min(80vw, 340px) !important; }
+  .focus-cam-widget.is-floating.size-xl { width: min(92vw, 420px) !important; max-width: min(92vw, 420px) !important; }
+}
+
+
+/* Celular: sem aba do Atom — ele fica fixo no topo e a tela divide embaixo */
+@media (max-width: 760px) {
+  .hud-cockpit { display: flex !important; flex-direction: column; gap: 10px; }
+  .hud-centerstage {
+    display: flex !important; flex-direction: column;
+    flex: 0 0 auto; height: auto; max-height: 38dvh;
+    overflow: hidden; padding: 8px 10px; order: 1;
+  }
+  .hud-chat-panel, .hud-telemetry-panel {
+    flex: 1 1 auto; min-height: 0; height: auto; order: 2;
+  }
+  .hud-telemetry-panel { display: none !important; }
+  body[data-mobile-tab="chat"] .hud-chat-panel { display: flex !important; flex-direction: column; }
+
+  .atom-stage { flex: 0 1 auto; width: 100%; justify-content: center; min-height: 0; }
+  #atom-char { width: min(150px, 42vw, 19dvh); height: min(150px, 42vw, 19dvh); }
+  .atom-stage-row { flex-direction: row; align-items: center; justify-content: center; }
+  .voice-controls-bar {
+    width: 100%; display: flex; flex-wrap: nowrap; gap: 6px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px;
+  }
+  .voice-controls-bar > button { flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
+}
+
+/* Celular: tamanhos de botão pensados pro dedo (alvo mínimo ~44px) */
+@media (max-width: 760px) {
+  /* Abas: as mais usadas, maiores */
+  .mobile-tab { min-height: 54px; font-size: 15px; border-radius: 10px; }
+  /* Topo: ícones quadrados tocáveis, sem espremer */
+  .hud-header .hud-btn-nav, .hud-header .atom-square-btn,
+  .hud-header .hud-icon-btn { width: 44px; height: 44px; min-width: 44px; }
+  .hud-header .hud-select { min-height: 44px; font-size: 13px; }
+  /* Controles do Atom: altura de dedo, texto legível */
+  .voice-controls-bar > button { min-height: 48px; padding: 10px 16px; font-size: 13px; }
+  /* Chat */
+  .hud-mini-btn { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+  .chat-header .hud-icon-btn { width: 40px; height: 40px; }
+  .composer-toolbar button, .composer-toolbar label { min-height: 44px; }
+  .hud-send-btn { min-height: 52px; padding: 12px 20px; font-size: 14px; }
+  .chat-composer textarea, .chat-composer input[type="text"] { font-size: 16px; }
+  /* Gavetas/painéis */
+  .close-drawer-btn { width: 44px; height: 44px; }
+  .hud-action-btn, .hud-btn-subtle { min-height: 44px; padding: 10px 14px; font-size: 13px; }
+  .focus-check-row { min-height: 48px; }
+  .focus-check-row input[type="checkbox"] { width: 24px; height: 24px; }
+  .hud-input, select.hud-input { min-height: 46px; font-size: 14px; }
+  /* Câmera: compactos, mas ainda tocáveis (não são os principais) */
+  .focus-pip-btn { min-height: 40px; padding: 8px 11px; font-size: 12px; }
+}
+
+/* Celular: consolida a divisão (vence alturas antigas do layout empilhado) */
+@media (max-width: 760px) {
+  .hud-container { height: 100dvh !important; min-height: 0 !important; display: flex; flex-direction: column; }
+  .hud-header { flex: 0 0 auto; }
+  .hud-cockpit {
+    flex: 1 1 auto !important; min-height: 0 !important;
+    height: auto !important; overflow: hidden !important;
+    display: flex !important; flex-direction: column !important;
+  }
+  .hud-centerstage {
+    flex: 0 0 auto !important; height: auto !important;
+    max-height: 36dvh !important; min-height: 0 !important;
+  }
+  .hud-chat-panel, .hud-telemetry-panel {
+    flex: 1 1 auto !important; min-height: 0 !important;
+    height: auto !important; max-height: none !important;
+  }
+  .hud-telemetry-panel { overflow-y: auto !important; }
+  .hud-chat-panel { overflow: hidden !important; }
+  .mobile-tabbar { flex: 0 0 auto; }
+}
+
+/* ===== Celular limpo: Atom pequeno no topo, um botão principal, menu ⋯ ===== */
+.mobile-menu-btn, .mobile-menu-sheet { display: none; }
+@media (max-width: 760px) {
+  /* Topo enxuto: logo + ⋯ (modelo/vestiário/tema/arquivos/sistema vão pro menu) */
+  .hud-header { flex-wrap: nowrap !important; padding: 8px 12px; }
+  .header-center, .header-right > *:not(.mobile-menu-btn) { display: none !important; }
+  .mobile-menu-btn {
+    display: grid; place-items: center; width: 44px; height: 44px;
+    border-radius: 50%; border: 1px solid var(--border-color);
+    background: var(--bg-space); color: var(--text-primary);
+    font-size: 20px; cursor: pointer;
+  }
+  .mobile-menu-sheet {
+    display: block; position: fixed; left: 12px; right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 210;
+    background: var(--bg-card); border: 1px solid var(--border-color);
+    border-radius: 18px; padding: 6px; box-shadow: 0 18px 44px rgba(0,0,0,.5);
+  }
+  .mobile-menu-sheet.hidden { display: none; }
+  .mobile-menu-sheet button {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    min-height: 52px; padding: 12px; background: none; border: none;
+    border-bottom: 1px solid var(--border-color); cursor: pointer;
+    color: var(--text-primary); font-size: 15px; text-align: left;
+  }
+  .mobile-menu-sheet button:last-child { border-bottom: none; }
+  .mobile-menu-sheet small { color: var(--text-muted); font-size: 12px; }
+
+  /* Atom avatar no topo, sem grade nem buraco */
+  .hud-centerstage {
+    max-height: none !important; padding: 10px 12px !important;
+    background: none !important; border: none !important;
+  }
+  .atom-stage { flex-direction: row; align-items: center; gap: 12px; }
+  .atom-stage-row { flex: 0 0 auto; }
+  #atom-char { width: 58px !important; height: 58px !important; }
+  .atom-core-info { text-align: left; }
+  .atom-core-info .core-title { display: block !important; font-size: 17px; }
+  .atom-core-info .core-subtitle { font-size: 11px; }
+  .audio-wave-visualizer, .atom-shortcuts { display: none !important; }
+
+  /* Um botão principal só; extras no menu ⋯ */
+  .voice-controls-bar { overflow: visible; margin-top: 10px; }
+  .voice-controls-bar > button:not(#mic-toggle-btn) { display: none !important; }
+  #mic-toggle-btn {
+    flex: 1 1 100%; min-height: 54px; border-radius: 999px;
+    font-size: 15px; font-weight: 800;
+  }
+
+  /* Chat limpo */
+  .hud-chat-panel { border: none !important; background: none !important; }
+  .chat-header-title { display: none; }
+  .chat-header { justify-content: flex-end; }
+
+  /* Foco limpo: tempo + webcam + contexto + Pausar/Painel */
+  .hud-telemetry-panel { border: none !important; background: none !important; }
+  .hud-telemetry-panel .panel-header,
+  .hud-telemetry-panel .telemetry-card:not(.focus-telemetry-card),
+  .hud-telemetry-panel .terminal-preview-container { display: none !important; }
+  #focus-card-timer { font-size: 40px; font-variant-numeric: tabular-nums; }
+  .focus-card-quick > button { min-height: 48px; flex: 1; font-size: 13px; }
+}

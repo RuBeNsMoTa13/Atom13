@@ -70,12 +70,47 @@ PROVIDER_DEFAULTS = {
         "default_model": "mistral-large-latest",
         "base_url": "https://api.mistral.ai/v1"
     },
+    "nvidia": {
+        # build.nvidia.com (NIM): API compatível com OpenAI, chaves começam com "nvapi-"
+        "env_var": "NVIDIA_API_KEY",
+        "default_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "base_url": "https://integrate.api.nvidia.com/v1"
+    },
     "custom": {
         "env_var": "CUSTOM_API_KEY",
         "default_model": "custom-model",
         "base_url": "http://localhost:8080/v1"
     }
 }
+
+
+# Modelos baratos/rápidos preferidos para o botão "testar conexão", por provedor
+TEST_MODEL_PREFS = {
+    "openai": ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
+    "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+    "deepseek": ["deepseek-chat"],
+    "claude": ["haiku", "sonnet"],
+    "xai": ["mini", "grok"],
+    "mistral": ["mistral-small-latest", "mistral-large-latest"],
+    "nvidia": ["nvidia/nemotron-3.5-lightning-30b-a3b", "nemotron"],
+    "openrouter": [":free"],
+}
+
+
+def pick_test_model(provider: str, requested: Optional[str], available: List[str]) -> str:
+    """Modelo para testar a chave: o pedido se existir, senão um preferido da lista, senão o primeiro."""
+    default = PROVIDER_DEFAULTS.get(provider, {}).get("default_model")
+    if not available:
+        return requested or default or "gpt-4o-mini"
+    if requested and requested in available:
+        return requested
+    for pref in TEST_MODEL_PREFS.get(provider, []):
+        hit = next((m for m in available if m == pref), None) or next((m for m in available if pref in m), None)
+        if hit:
+            return hit
+    if default and default in available:
+        return default
+    return available[0]
 
 # Modelos do Gemini que o Atom consegue usar para conversar (texto + imagem da tela, com streaming).
 # A chave do Google libera muitos outros (imagem, vídeo, voz, agentes de IDE como o Antigravity,
@@ -348,9 +383,10 @@ class ApiModelManager:
         if not key:
             return []
         import urllib.request
-        headers = {"Authorization": f"Bearer {key}", "User-Agent": "atom"}
         if provider == "claude":
-            headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "User-Agent": "atom"}
+        else:
+            headers = {"Authorization": f"Bearer {key}", "User-Agent": "atom"}
         req = urllib.request.Request(cfg["base_url"].rstrip("/") + "/models" + ("?limit=100" if provider == "claude" else ""),
                                      headers=headers)
         try:
@@ -361,6 +397,10 @@ class ApiModelManager:
             return []
         skip = ("embedding", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe",
                 "realtime", "search", "guard", "davinci", "babbage")
+        if provider == "nvidia":
+            # O catálogo da NVIDIA mistura modelos que não conversam (embeddings, detectores, tradutor...)
+            skip = skip + ("embed", "retriever", "rerank", "nvclip", "detector", "translate", "safety",
+                           "gliner", "calibration", "reward", "parse", "starcoder", "cosmos", "decision")
         out = []
         for m in data.get("data", []):
             mid = str(m.get("id", ""))
@@ -373,7 +413,11 @@ class ApiModelManager:
                 "provider": provider,
                 "description": (m.get("description") or "")[:150],
             })
-        out.sort(key=lambda x: x["model_id"])
+        if provider == "nvidia":
+            # Nemotron primeiro
+            out.sort(key=lambda x: (not x["model_id"].startswith("nvidia/nemotron"), x["model_id"]))
+        else:
+            out.sort(key=lambda x: x["model_id"])
         return out
 
     def list_google_models(self, session_key: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -586,14 +630,30 @@ class ApiModelManager:
                 from openai import AsyncOpenAI
                 url = base_url or PROVIDER_DEFAULTS.get(provider, {}).get("base_url") or "https://api.openai.com/v1"
                 client = AsyncOpenAI(api_key=key, base_url=url)
-                
-                resp = await client.chat.completions.create(
-                    model=model_id,
-                    messages=[{"role": "user", "content": "Diga OK"}],
-                    max_tokens=10
-                )
+
+                # Escolhe um modelo que exista nesse provedor (antes ia "gpt-4o-mini" para todos,
+                # e o teste falhava em DeepSeek, Claude, xAI, Mistral, OpenRouter e NVIDIA)
+                if provider != "custom" and not base_url:
+                    import asyncio
+                    listed = await asyncio.to_thread(self.list_provider_models, provider, key)
+                    model_id = pick_test_model(provider, model_id, [m["model_id"] for m in listed])
+
+                try:
+                    resp = await client.chat.completions.create(
+                        model=model_id,
+                        messages=[{"role": "user", "content": "Diga OK"}],
+                        max_tokens=16
+                    )
+                except Exception as e:
+                    if "max_tokens" not in str(e):
+                        raise
+                    # modelos novos da OpenAI só aceitam max_completion_tokens
+                    resp = await client.chat.completions.create(
+                        model=model_id,
+                        messages=[{"role": "user", "content": "Diga OK"}],
+                    )
                 content = resp.choices[0].message.content or "OK"
-                return {"success": True, "message": f"Conexão com {provider.upper()} bem-sucedida! Resposta: {content.strip()}"}
+                return {"success": True, "message": f"Conexão com {provider.upper()} ({model_id}) bem-sucedida! Resposta: {content.strip()}"}
         except Exception as e:
             logger.error(f"Falha no teste de conexão com {provider}: {e}")
             return {"success": False, "error": str(e)}
@@ -785,6 +845,11 @@ class ApiModelManager:
                 formatted_messages: List[Dict[str, Any]] = []
                 if system_prompt:
                     formatted_messages.append({"role": "system", "content": system_prompt})
+
+                # Na NVIDIA só os modelos de visão (VL/omni) aceitam imagem; nos outros, manda só o texto
+                if provider == "nvidia" and parsed_image and not any(
+                        t in str(model_id).lower() for t in ("-vl", "omni", "vision", "vlm")):
+                    parsed_image = None
 
                 for idx, m in enumerate(messages):
                     is_last = (idx == len(messages) - 1)

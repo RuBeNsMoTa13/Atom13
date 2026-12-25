@@ -180,6 +180,205 @@ export class JarvisAudio {
     });
   }
 
+  playFocusWarningSFX() {
+    if (!this.audioCtx) return;
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+
+    [520, 440].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + i * 0.14;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      osc.stop(start + 0.13);
+    });
+  }
+
+  playFocusChimeSFX() {
+    if (!this.audioCtx) return;
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + i * 0.09;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.09, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      osc.stop(start + 0.29);
+    });
+  }
+
+  /**
+   * Despertador retrô de dois sinos: batidas metálicas rápidas e alternadas
+   * (martelo indo de um sino ao outro), sintetizadas sem arquivo de áudio.
+   * Retorna a duração em ms; stopRetroAlarmSFX() silencia na hora.
+   */
+  playRetroAlarmSFX(durationMs = 3600, style = 'classico', volume = 80) {
+    if (!this.audioCtx || style === 'silencioso') return 0;
+    this.stopRetroAlarmSFX();
+    this.ensureAudioContext();
+    const ctx = this.audioCtx;
+    const startAt = ctx.currentTime + 0.02;
+    // Cada modelo: frequências dos dois sinos, ritmo e timbre
+    const styles = {
+      classico:  { freqs: [1567.98, 2093.0], every: 0.078, type: 'sine',   partials: [[1, 0.16], [2.74, 0.07], [5.43, 0.03]], decay: 0.16 },
+      grave:     { freqs: [783.99, 1046.5],  every: 0.11,  type: 'sine',   partials: [[1, 0.2], [2.74, 0.08], [5.43, 0.03]],  decay: 0.22 },
+      agudo:     { freqs: [2093.0, 2637.02], every: 0.06,  type: 'sine',   partials: [[1, 0.13], [2.74, 0.06], [5.43, 0.025]], decay: 0.13 },
+      campainha: { freqs: [1760.0, 1760.0],  every: 0.05,  type: 'sine',   partials: [[1, 0.15], [3.01, 0.06]],               decay: 0.1 },
+      digital:   { freqs: [880.0, 880.0],    every: 0.25,  type: 'square', partials: [[1, 0.07]],                              decay: 0.14 },
+      suave:     { freqs: [1046.5, 1318.51], every: 0.3,   type: 'sine',   partials: [[1, 0.18], [2.0, 0.05]],                decay: 0.45 },
+    };
+    const special = { flip: 1, nixie: 1, ketchup: 1, cristal: 1, cronometro: 1 };
+    if (special[style]) {
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(Math.max(0, Math.min(100, Number(volume) || 0)) / 100, startAt);
+      master.connect(ctx.destination);
+      this.retroAlarmMaster = master;
+      const totalMs = this.scheduleClockSFX(style, ctx, master, startAt, durationMs / 1000);
+      this.retroAlarmTimer = setTimeout(() => this.stopRetroAlarmSFX(), totalMs + 250);
+      return totalMs;
+    }
+    const cfg = styles[style] || styles.classico;
+    const strikes = Math.max(1, Math.floor(durationMs / 1000 / cfg.every));
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(Math.max(0, Math.min(100, Number(volume) || 0)) / 100, startAt);
+    master.connect(ctx.destination);
+    this.retroAlarmMaster = master;
+
+    for (let i = 0; i < strikes; i++) {
+      const t = startAt + i * cfg.every;
+      const base = cfg.freqs[i % 2];
+      const wave = 0.75 + 0.25 * Math.sin((i / strikes) * Math.PI * 4);
+      cfg.partials.forEach(([ratio, vol]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = cfg.type;
+        osc.frequency.setValueAtTime(base * ratio, t);
+        gain.gain.setValueAtTime(vol * wave, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + cfg.decay);
+        osc.connect(gain);
+        gain.connect(master);
+        osc.start(t);
+        osc.stop(t + cfg.decay + 0.01);
+      });
+    }
+    const totalMs = Math.round(strikes * cfg.every * 1000);
+    this.retroAlarmTimer = setTimeout(() => this.stopRetroAlarmSFX(), totalMs + 250);
+    return totalMs;
+  }
+
+  /** Sons próprios de cada relógio do Pomodoro (sintetizados, sem arquivos). */
+  scheduleClockSFX(style, ctx, out, t0, dur) {
+    const noiseBuf = () => {
+      if (this._noiseBuf) return this._noiseBuf;
+      const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      return (this._noiseBuf = b);
+    };
+    const noise = (t, len, filterType, f1, f2, vol, q = 1) => {
+      const src = ctx.createBufferSource(); src.buffer = noiseBuf();
+      const fl = ctx.createBiquadFilter(); fl.type = filterType; fl.Q.value = q;
+      fl.frequency.setValueAtTime(f1, t); fl.frequency.exponentialRampToValueAtTime(f2, t + len);
+      const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      src.connect(fl); fl.connect(g); g.connect(out);
+      src.start(t, Math.random() * 0.5); src.stop(t + len + 0.02);
+    };
+    const tone = (t, type, f1, f2, len, vol, attack = 0.005) => {
+      const o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f1, t); if (f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + len);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.02);
+    };
+    let t = t0;
+    const end = t0 + dur;
+    if (style === 'flip') {
+      // Cartões caindo: cascata de "clac" secos
+      while (t < end) {
+        for (let i = 0; i < 6 && t < end; i++, t += 0.07) {
+          noise(t, 0.035, 'bandpass', 3200, 1800, 0.9, 2.5);
+          tone(t, 'square', 180, 90, 0.03, 0.08);
+        }
+        t += 0.3;
+      }
+    } else if (style === 'nixie') {
+      // Válvula sobrecarregando: zumbido elétrico que pulsa + estalos
+      for (; t < end; t += 0.6) {
+        tone(t, 'sawtooth', 110, 104, 0.42, 0.12, 0.02);
+        tone(t, 'square', 220, 210, 0.42, 0.04, 0.02);
+        noise(t + 0.05, 0.05, 'highpass', 5000, 3000, 0.35);
+        noise(t + 0.31, 0.04, 'highpass', 6000, 4000, 0.25);
+      }
+    } else if (style === 'ketchup') {
+      // Tomate esmagado: "splosh" molhado + respingos (mesmo ritmo da animação de 1,8 s)
+      for (; t < end; t += 1.8) {
+        const hit = t + 0.36;
+        tone(hit, 'sine', 140, 45, 0.22, 0.5);
+        noise(hit, 0.3, 'lowpass', 2400, 160, 0.8, 4);
+        [0.12, 0.2, 0.31, 0.45].forEach((d, i) => tone(hit + d, 'sine', 900 - i * 90, 320, 0.07, 0.18));
+        noise(hit + 1.1, 0.25, 'lowpass', 900, 200, 0.3, 3); // tomate voltando (sucção)
+      }
+    } else if (style === 'cristal') {
+      // Ampulheta: sininhos de vidro, calmos
+      const notes = [1318.5, 1568, 1760, 2093, 1760, 1568];
+      for (let i = 0; t < end; t += 0.42, i++) {
+        const f = notes[i % notes.length];
+        tone(t, 'sine', f, f, 1.2, 0.16);
+        tone(t, 'sine', f * 2.76, f * 2.76, 0.5, 0.04);
+        tone(t, 'sine', f * 5.4, f * 5.4, 0.25, 0.02);
+      }
+    } else if (style === 'cronometro') {
+      // Cronômetro: bip-bip-bip-bip digital
+      for (; t < end; t += 1) {
+        for (let i = 0; i < 4; i++) tone(t + i * 0.12, 'square', 2093, 2093, 0.07, 0.08, 0.002);
+      }
+    }
+    return Math.round(dur * 1000);
+  }
+
+  stopRetroAlarmSFX() {
+    if (this.retroAlarmTimer) {
+      clearTimeout(this.retroAlarmTimer);
+      this.retroAlarmTimer = null;
+    }
+    if (this.retroAlarmMaster) {
+      try {
+        const now = this.audioCtx ? this.audioCtx.currentTime : 0;
+        this.retroAlarmMaster.gain.cancelScheduledValues(now);
+        this.retroAlarmMaster.gain.setValueAtTime(this.retroAlarmMaster.gain.value, now);
+        this.retroAlarmMaster.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        const master = this.retroAlarmMaster;
+        setTimeout(() => { try { master.disconnect(); } catch (e) {} }, 90);
+      } catch (e) {}
+      this.retroAlarmMaster = null;
+    }
+  }
+
   /* ==========================================================================
      RECONHECIMENTO DE FALA (STT) - MOTOR HÍBRIDO NATIVO + HARDWARE BACKEND
      ========================================================================== */
@@ -695,12 +894,43 @@ export class JarvisAudio {
     if (!cleanText) return false;
     this.isSpeakingNow = true;
     this.isPreview = false;
-    if (this.voiceEngine === 'natural') {
-      this.speakNatural(cleanText, this.geminiVoice).catch(() => this.speakBrowser(cleanText));
-    } else {
-      this.speakBrowser(cleanText);
-    }
+    this.startSpeech(cleanText);
     return true;
+  }
+
+  startSpeech(cleanText) {
+    if (this.voiceEngine !== 'natural') { this.speakBrowser(cleanText); return; }
+    const speaking = this.speakNatural(cleanText, this.geminiVoice);
+    const token = this.speechToken;
+    speaking.then(() => { this.naturalDown = false; }, () => {
+      this.naturalDown = true;
+      // Se mandaram parar enquanto o áudio era buscado, não começa a falar depois
+      if (token === this.speechToken) this.speakBrowser(cleanText);
+    });
+  }
+
+  /** Fala alerta do Modo Foco sem acionar conversa contínua e mesmo com TTS do chat desligado. */
+  speakAlert(text) {
+    if (this.blocked) return false;
+    this.stopSpeaking(true);
+    const cleanText = this.cleanForSpeech(text);
+    if (!cleanText) return false;
+    this.isSpeakingNow = true;
+    this.isPreview = true;
+    this.startSpeech(cleanText);
+    return true;
+  }
+
+  /** Fala um trecho e espera acabar: true = chegou ao fim, false = foi interrompido ou não deu para falar. */
+  speakAndWait(text) {
+    if (!this.speakAlert(text)) return Promise.resolve(false);
+    return new Promise((resolve) => { this.onAlertDone = resolve; });
+  }
+
+  settleAlert(finished) {
+    const done = this.onAlertDone;
+    this.onAlertDone = null;
+    if (done) done(finished);
   }
 
   /** O Atom está falando (ou buscando o áudio para falar)? */
@@ -714,7 +944,8 @@ export class JarvisAudio {
     if (this.onStateChange) this.onStateChange('IDLE');
     const preview = this.isPreview;
     this.isPreview = false;
-    if (!preview && this.onSpeechDone) this.onSpeechDone();
+    if (preview) this.settleAlert(true);
+    else if (this.onSpeechDone) this.onSpeechDone();
   }
 
   cleanForSpeech(text) {
@@ -842,7 +1073,7 @@ export class JarvisAudio {
   }
 
   speakBrowser(cleanText) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) { this.isSpeakingNow = false; this.settleAlert(false); return; }
     window.speechSynthesis.cancel();
     if (!cleanText) return;
     const token = this.speechToken;
@@ -870,7 +1101,7 @@ export class JarvisAudio {
     utterance.onend = () => { if (token === this.speechToken) this.stopMouth(); this.finishSpeech(token); };
 
     utterance.onerror = () => {
-      if (token === this.speechToken) this.isSpeakingNow = false;
+      if (token === this.speechToken) { this.isSpeakingNow = false; this.settleAlert(false); }
       if (this.onStateChange) this.onStateChange('IDLE');
     };
 
@@ -880,6 +1111,7 @@ export class JarvisAudio {
   stopSpeaking(silent = false) {
     this.speechToken = (this.speechToken || 0) + 1;
     this.isSpeakingNow = false;
+    this.settleAlert(false);
     this.stopMouth();
     if (this.currentAudio) {
       try { this.currentAudio.pause(); } catch (e) {}

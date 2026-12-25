@@ -1,0 +1,103 @@
+/* MEU VAULT: conectar, procurar e ler as notas do Obsidian */
+#vault-view { display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
+.vault-start,
+.vault-msg { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 320px; }
+.vault-start > .ic { width: 40px; height: 40px; color: var(--cyan-core); }
+.vault-start h4 { margin: 0; font-size: 18px; color: var(--text-primary); }
+.vault-start p, .vault-msg p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.vault-start small { font-size: 12px; color: var(--text-dim); }
+
+.vault-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 16px; border-radius: 12px;
+  border: 1px solid var(--border-color); background: transparent; color: var(--text-primary);
+  font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.vault-btn:hover { border-color: var(--cyan-core); }
+.vault-btn.is-main { border-color: var(--cyan-core); color: var(--cyan-core); }
+.vault-start .vault-btn { width: 100%; }
+
+.vault-search {
+  width: 100%; min-height: 46px; padding: 0 14px; border-radius: 12px; box-sizing: border-box;
+  border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 16px;
+}
+.vault-search:focus { outline: none; border-color: var(--cyan-core); }
+.vault-list { display: flex; flex-direction: column; }
+.vault-item {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 48px; padding: 13px 4px;
+  border: 0; border-bottom: 1px solid var(--border-color); background: transparent; color: var(--text-primary);
+  font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+.vault-item[hidden] { display: none; }
+.vault-item:hover span { color: var(--cyan-core); }
+.vault-item span { min-width: 0; overflow-wrap: anywhere; }
+.vault-item small { flex: 0 1 auto; max-width: 45%; font-size: 12px; color: var(--text-dim); text-align: right; overflow-wrap: anywhere; }
+.vault-hint { margin: 0; padding: 6px 4px; font-size: 13px; color: var(--text-secondary); }
+.vault-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-top: 8px; font-size: 13px; color: var(--text-dim); }
+.vault-foot span { flex: 1 1 100%; }
+.vault-foot button, .vault-foot a {
+  min-height: 40px; display: inline-flex; align-items: center; padding: 0; border: 0; background: none;
+  color: var(--text-secondary); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+.vault-note-bar {
+  position: sticky; top: -20px; z-index: 2; display: flex; gap: 8px; margin: -20px -20px 0; padding: 12px 20px;
+  background: var(--bg-card); border-bottom: 1px solid var(--border-color);
+}
+.vault-note-bar .vault-btn { flex: 1 1 auto; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.vault-note { font-size: 16px; line-height: 1.7; color: var(--text-primary); overflow-wrap: anywhere; }
+.vault-note .vault-note-title { margin: 6px 0 14px; font-size: 24px; line-height: 1.25; }
+.vault-note :is(h1, h2, h3, h4) { margin: 22px 0 8px; font-size: 18px; line-height: 1.3; }
+.vault-note :is(p, ul, ol, pre, table, blockquote) { margin: 0 0 14px; }
+.vault-note :is(ul, ol) { padding-left: 22px; }
+.vault-note li { margin-bottom: 6px; }
+.vault-note a { color: var(--cyan-core); }
+.vault-note pre, .vault-note table { display: block; max-width: 100%; overflow-x: auto; }
+.vault-note .is-reading {
+  border-radius: 6px; background: color-mix(in srgb, var(--cyan-core) 16%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--cyan-core) 16%, transparent);
+}
+
+/* Nota presa à conversa */
+.vault-chip {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 2px 4px 2px 12px;
+  border: 1px solid var(--cyan-core); border-radius: 10px; font-size: 13px; color: var(--text-primary);
+}
+.vault-chip.hidden { display: none; }
+.vault-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-chip button { min-height: 36px; padding: 0 8px; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+
+@media (max-width: 760px) {
+  .vault-note-bar { top: -16px; margin: -16px -16px 0; padding: 10px 16px; }
+  .vault-note { font-size: 17px; }
+}
+
+/* Aviso de repositório que não parece vault */
+.vault-warn { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--cyan-core); border-radius: 12px; }
+.vault-warn p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; }
+
+/* Escolher as pastas que o Atom pode ler */
+.vault-pick h4 { margin: 0 0 6px; font-size: 18px; color: var(--text-primary); }
+.vault-pick p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.vault-folders { display: flex; flex-direction: column; }
+.vault-folder { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px; border-top: 1px solid var(--border-color); color: var(--text-primary); font-size: 15px; cursor: pointer; }
+.vault-folder span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vault-folder small, .vault-folders summary { font-size: 13px; color: var(--text-secondary); }
+.vault-folder.is-sub { min-height: 46px; margin-left: 18px; font-size: 14px; }
+.vault-folders summary { min-height: 36px; padding: 0 4px; cursor: pointer; }
+.vault-folder input {
+  appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 13px;
+  border: 1px solid var(--border-color); background: var(--bg-space); cursor: pointer;
+}
+.vault-folder input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-secondary); transition: transform .15s; }
+.vault-folder input:checked { background: var(--accent-red); border-color: var(--accent-red); }
+.vault-folder input:checked::after { transform: translateX(18px); background: #fff; }
+.vault-folder input:disabled { opacity: .5; }
+.vault-save { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 12px 20px 20px; background: var(--bg-card); }
+.vault-save .vault-btn { width: 100%; }
+.vault-save .vault-btn:disabled { opacity: .6; cursor: default; }
+
+/* Imagens, tabelas e diagramas das notas */
+.vault-note img { display: block; max-width: 100%; height: auto; margin: 8px 0 14px; border-radius: 10px; background: #fff; }
+.vault-note .vault-diagrama { padding: 12px; background: var(--bg-space); text-align: center; }
+.vault-note .vault-diagrama svg { max-width: 100%; height: auto; }

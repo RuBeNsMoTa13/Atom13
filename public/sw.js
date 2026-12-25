@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v10';
+const CACHE_NAME = 'atom-v64';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -11,15 +11,37 @@ const STATIC_ASSETS = [
   '/css/style.css',
   '/css/themes.css',
   '/css/atom-char.css',
+  '/css/atom-cubo.css',
   '/css/atom-ui.css',
+  '/css/focus.css',
+  '/css/minimal.css',
+  '/css/mobile.css',
   '/js/app.js',
   '/js/api.js',
   '/js/audio.js',
   '/js/live.js',
   '/js/atom-char.js',
-  '/js/atom-bodies.js',
+  '/js/atom-cubo.js',
+  '/js/atom-clock.js',
+  '/css/atom-clock.css',
+  '/img/atom/cubo.webp',
   '/js/themes.js',
   '/js/conversas.js',
+  '/css/vault.css',
+  '/js/vault.js',
+  '/js/vault-texto.js',
+  '/css/modos.css',
+  '/js/modos.js',
+  '/js/gestos.js',
+  '/js/gestos-logica.js',
+  '/js/gestos-exemplo.js',
+  '/img/gestos/apontar.svg',
+  '/img/gestos/segurar.svg',
+  '/img/gestos/arrastar.svg',
+  '/img/gestos/abrir.svg',
+  '/js/focus-vision.js',
+  '/js/focus-engine.js',
+  '/js/focus-ui.js',
   '/icons/atom-face.svg'
 ];
 

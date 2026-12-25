@@ -113,7 +113,7 @@ def _search_web_raw(query: str, max_results: int) -> Dict[str, Any]:
             from duckduckgo_search import DDGS
 
         with DDGS() as ddgs:
-            for item in list(ddgs.text(query, max_results=max_results)):
+            for item in list(ddgs.text(query, region="br-pt", max_results=max_results)):
                 results.append({
                     "title": item.get("title", ""),
                     "snippet": item.get("body", item.get("snippet", "")),
@@ -172,14 +172,17 @@ def deep_search(query: str, max_results: int = 5, read_top: int = 2, max_chars: 
     search_res = search_web(query, max_results=max_results)
     if not search_res.get("success"):
         return search_res
-    enriched = []
-    for idx, res in enumerate(search_res.get("results", [])):
-        item = dict(res)
-        if idx < read_top and item.get("url"):
-            page = read_url_content(item["url"], max_chars=max_chars)
+    results = [dict(r) for r in search_res.get("results", [])]
+    targets = [r for r in results[:read_top] if r.get("url")]
+    if targets:
+        # Lê as páginas em paralelo para não somar o tempo de cada uma
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(targets)) as pool:
+            pages = list(pool.map(lambda r: read_url_content(r["url"], max_chars=max_chars), targets))
+        for item, page in zip(targets, pages):
             if page.get("success"):
                 item["full_content"] = page["content"]
-        enriched.append(item)
+    enriched = results
     return {**search_res, "results": enriched, "deep": True}
 
 

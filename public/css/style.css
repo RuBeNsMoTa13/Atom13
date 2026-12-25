@@ -2868,3 +2868,7 @@ code,
   color: var(--accent-red);
   background: var(--red-bg-subtle);
 }
+
+/* Sem barras de rolagem visíveis (Rubens prefere assim); a rolagem continua funcionando */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }

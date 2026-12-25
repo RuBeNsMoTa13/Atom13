@@ -12,6 +12,9 @@ const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 import { JarvisAudio } from './audio.js';
 import { AtomLive } from './live.js';
 import { JarvisAPI } from './api.js';
+import { FocusController } from './focus-ui.js';
+import { VaultController } from './vault.js';
+import { ModosController } from './modos.js';
 
 class JarvisApp {
   constructor() {
@@ -49,6 +52,9 @@ class JarvisApp {
     this.setupKeyboardShortcuts();
     this.setupAppearance();
     this.setupConversations();
+    this.focus = new FocusController(this);
+    this.vault = new VaultController(this);
+    this.modos = new ModosController(this);
 
     // Inicialização do Sistema
     this.bootSystem();
@@ -110,7 +116,9 @@ class JarvisApp {
     this.toggleResearchesBtn = document.getElementById('toggle-researches-btn');
     this.toggleSettingsBtn = document.getElementById('toggle-settings-btn');
     this.researchesDrawer = document.getElementById('researches-drawer');
+    this.vaultDrawer = document.getElementById('vault-drawer');
     this.settingsDrawer = document.getElementById('settings-drawer');
+    this.focusDrawer = document.getElementById('focus-drawer');
     this.researchesList = document.getElementById('researches-list');
     this.openResearchFolderBtn = document.getElementById('open-research-folder-btn');
 
@@ -182,6 +190,28 @@ class JarvisApp {
     if (this.stopScreenShareBtn) {
       this.stopScreenShareBtn.addEventListener('click', () => this.stopScreenShare());
     }
+    document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
+    this.initMobileTabs();
+    this.initMobileMenu();
+    this.initSidePanel();
+    // iPhone/Android: sair do navegador suspende a página e a captura de tela
+    // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
+    // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
+    document.addEventListener('visibilitychange', () => {
+      if (!this.isScreenSharing) return;
+      if (document.hidden) {
+        this.screenHiddenAt = Date.now();
+        this.logTerminal('[VISÃO DE TELA]: Você saiu do navegador; no celular a captura pausa aqui e retoma ao voltar.', 'sys');
+      } else {
+        const track = this.screenStream?.getVideoTracks?.()[0];
+        if (track && track.readyState === 'live') {
+          this.screenVideo?.play().catch(() => {});
+          document.getElementById('screen-live-preview')?.play().catch(() => {});
+          this.requestScreenWakeLock();
+          this.logTerminal('[VISÃO DE TELA]: Voltou ao navegador; captura retomada.', 'sys');
+        }
+      }
+    });
 
     // Envio de Mensagem
     this.sendBtn.addEventListener('click', () => this.handleUserSubmit());
@@ -260,6 +290,13 @@ class JarvisApp {
       if ((e.key === 'l' || e.key === 'L') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         this.toggleLive();
+        return;
+      }
+
+      // F entra e sai do modo Foco
+      if ((e.key === 'f' || e.key === 'F') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.modos.alternar('foco');
         return;
       }
 
@@ -351,10 +388,18 @@ class JarvisApp {
         const id = btn.getAttribute('data-drawer');
         if (id) {
           document.getElementById(id).classList.remove('open');
+          this.syncFocusDrawerScrim();
+          this.focus?.onDrawerVisibilityChange();
         } else {
           this.dossierModal.classList.add('hidden');
         }
       });
+    });
+
+    // Clicar fora do painel do Modo Foco não fecha: o véu só bloqueia
+    // o clique. Quem fecha é o X (ou o botão que abriu o painel).
+    document.getElementById('focus-drawer-scrim')?.addEventListener('click', (e) => {
+      e.stopPropagation();
     });
 
     this.openResearchFolderBtn.addEventListener('click', () => {
@@ -446,11 +491,13 @@ class JarvisApp {
     if (this.saveSessionKeyBtn) {
       // Reconhece o tipo da chave pelo começo dela e escolhe o provedor certo
       const guessProvider = (key) => {
-        if (/^AIza/.test(key)) return 'google';
+        if (/^AIza/.test(key) || /^AQ\./.test(key)) return 'google'; // AIza = chave antiga, AQ. = chave nova do AI Studio
         if (/^gsk_/.test(key)) return 'groq';
         if (/^sk-or-/.test(key)) return 'openrouter';
         if (/^sk-ant-/.test(key)) return 'claude';
         if (/^xai-/.test(key)) return 'xai';
+        if (/^nvapi-/.test(key)) return 'nvidia';
+        if (/^sk-[0-9a-f]{32}$/.test(key)) return 'deepseek'; // DeepSeek: sk- + 32 hexadecimais
         if (/^sk-/.test(key)) return this.sessionKeyProvider.value === 'deepseek' ? 'deepseek' : 'openai';
         return null; // formato desconhecido: vale o provedor escolhido na lista
       };
@@ -499,7 +546,8 @@ class JarvisApp {
 
         this.showKeyFeedback('Testando conexão com a API...', 'info');
         // Achar um model_id padrão para o provedor
-        const defaultModel = prov === 'google' ? 'gemini-3.6-flash' : prov === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
+        const defaultModel = prov === 'google' ? 'gemini-3.6-flash' : prov === 'groq' ? 'llama-3.3-70b-versatile'
+          : prov === 'nvidia' ? 'nvidia/nemotron-3.5-lightning-30b-a3b' : 'gpt-4o-mini';
         const res = await JarvisAPI.testApiModel({
           provider: prov,
           model_id: defaultModel,
@@ -753,19 +801,129 @@ class JarvisApp {
       const track = this.screenStream.getVideoTracks()[0];
       if (track) {
         track.onended = () => {
+          const wasHidden = !!this.screenHiddenAt;
           this.stopScreenShare();
+          if (wasHidden && this.screenBtnLabel) {
+            this.screenBtnLabel.innerText = 'RECONECTAR TELA';
+            this.logTerminal('[VISÃO DE TELA]: O sistema encerrou a captura enquanto você estava fora do navegador. Toque em RECONECTAR TELA para ligar de novo.', 'sys');
+          }
+          this.screenHiddenAt = null;
         };
       }
 
+      this.requestScreenWakeLock();
       this.audio.playToolBeep();
       this.logTerminal('[VISÃO DE TELA]: Transmissão iniciada. o Atom agora enxerga a tela.', 'sys');
+      if (/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+        this.logTerminal('[VISÃO DE TELA]: No celular, sair do navegador pausa/encerra a captura (limite do iPhone/Android). Use FLUTUAR na prévia e mantenha esta página aberta; ao voltar, ela retoma ou pede reconectar.', 'sys');
+      }
     } catch (err) {
       console.warn("Compartilhamento de tela cancelado ou negado:", err);
       this.stopScreenShare();
     }
   }
 
+  /** Celular: Atom fixo no topo. As abas e os modos ficam em modos.js. */
+  initMobileTabs() {
+    // Atom grande no topo (opção do menu Mais), lembrada no aparelho
+    const grandeBtn = document.getElementById('atom-grande-toggle');
+    const grandeState = document.getElementById('atom-grande-state');
+    const applyGrande = (on) => {
+      document.documentElement.classList.toggle('atom-grande', on);
+      if (grandeState) grandeState.textContent = on ? 'ativado' : 'desligado';
+    };
+    let grande = false;
+    try { grande = localStorage.getItem('atom_mobile_grande') === '1'; } catch (e) {}
+    applyGrande(grande);
+    grandeBtn?.addEventListener('click', () => {
+      grande = !grande;
+      applyGrande(grande);
+      try { localStorage.setItem('atom_mobile_grande', grande ? '1' : '0'); } catch (e) {}
+    });
+  }
+
+  /** Painel lateral (telemetria, comandos, terminal): escondido por padrão
+   *  para deixar a tela limpa; o botão do topo mostra ou esconde. */
+  initSidePanel() {
+    const btn = document.getElementById('side-panel-btn');
+    const apply = (open) => {
+      document.body.classList.toggle('side-panel-open', open);
+      if (btn) {
+        btn.classList.toggle('active', open);
+        btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+        btn.title = open ? 'Esconder telemetria, comandos e terminal' : 'Mostrar telemetria, comandos e terminal';
+      }
+    };
+    let open = false;
+    try { open = localStorage.getItem('atom_side_panel') === '1'; } catch (e) {}
+    apply(open);
+    btn?.addEventListener('click', () => {
+      open = !open;
+      apply(open);
+      try { localStorage.setItem('atom_side_panel', open ? '1' : '0'); } catch (e) {}
+    });
+    document.querySelectorAll('[data-proxy-click]').forEach((el) => {
+      el.addEventListener('click', () => document.getElementById(el.getAttribute('data-proxy-click'))?.click());
+    });
+  }
+
+  /** Menu ⋯ do celular: extras fora da tela, sem perder função. */
+  initMobileMenu() {
+    const btn = document.getElementById('mobile-menu-btn');
+    const sheet = document.getElementById('mobile-menu-sheet');
+    if (!btn || !sheet) return;
+    const refreshStates = () => {
+      sheet.querySelectorAll('[data-state-for]').forEach((el) => {
+        const target = document.getElementById(el.getAttribute('data-state-for'));
+        const on = target && (target.checked === true || target.classList.contains('active') ||
+          /ATIVAD|CONECTADA|LIVE/i.test(target.textContent || ''));
+        el.textContent = on ? 'ativado' : 'desligado';
+      });
+    };
+    btn.addEventListener('click', () => {
+      refreshStates();
+      sheet.classList.toggle('hidden');
+    });
+    sheet.querySelectorAll('[data-proxy]').forEach((item) => {
+      item.addEventListener('click', () => {
+        sheet.classList.add('hidden');
+        // depois do clique atual terminar: senão o "clicar fora" fecha o Vestiário/Tema na hora
+        setTimeout(() => document.getElementById(item.getAttribute('data-proxy'))?.click(), 0);
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!sheet.classList.contains('hidden') &&
+          !sheet.contains(e.target) && e.target !== btn &&
+          !e.target.closest?.('[data-mobile-tab="mais"]')) {
+        sheet.classList.add('hidden');
+      }
+    });
+  }
+
+  async requestScreenWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !this.screenWakeLock) {
+        this.screenWakeLock = await navigator.wakeLock.request('screen');
+        this.screenWakeLock.addEventListener('release', () => { this.screenWakeLock = null; });
+      }
+    } catch (e) {}
+  }
+
+  async floatScreenPreview() {
+    const livePreview = document.getElementById('screen-live-preview');
+    if (!livePreview) return;
+    try {
+      if (livePreview.requestPictureInPicture) await livePreview.requestPictureInPicture();
+      else if (livePreview.webkitSetPresentationMode) livePreview.webkitSetPresentationMode('picture-in-picture');
+      else this.logTerminal('[VISÃO DE TELA]: Este navegador não tem janela flutuante para a prévia.', 'sys');
+    } catch (e) {
+      this.logTerminal('[VISÃO DE TELA]: Não deu para flutuar a prévia aqui; mantenha esta página aberta.', 'sys');
+    }
+  }
+
   stopScreenShare() {
+    try { this.screenWakeLock?.release(); } catch (e) {}
+    this.screenWakeLock = null;
     if (this.screenStream) {
       try {
         this.screenStream.getTracks().forEach(track => track.stop());
@@ -857,7 +1015,7 @@ class JarvisApp {
     this.renderApiModelsCatalog();
 
     // Provedores com chave (na sessão ou na Vercel/.env): mostra todos os modelos que a chave libera
-    const providers = new Set(['google', 'openai', 'groq', 'openrouter', 'deepseek', 'claude', 'xai', 'mistral'].filter((p) => {
+    const providers = new Set(['google', 'openai', 'groq', 'openrouter', 'deepseek', 'claude', 'xai', 'mistral', 'nvidia'].filter((p) => {
       try { if (sessionStorage.getItem('jarvis_key_' + p)) return true; } catch (e) {}
       return false;
     }));
@@ -904,10 +1062,12 @@ class JarvisApp {
   }
 
   renderModelSelect() {
+    // Modo Live só existe no Gemini: sem chave do Google, o botão some
+    document.documentElement.classList.toggle('sem-live', !this.hasKeyFor('google'));
     const sel = this.modelSelect;
     const previous = this.currentModel;
     sel.innerHTML = '';
-    const names = { google: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', deepseek: 'DeepSeek', claude: 'Claude (Anthropic)', xai: 'xAI (Grok)', mistral: 'Mistral', custom: 'Custom' };
+    const names = { google: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', deepseek: 'DeepSeek', claude: 'Claude (Anthropic)', xai: 'xAI (Grok)', mistral: 'Mistral', nvidia: 'NVIDIA (Nemotron)', custom: 'Custom' };
     const add = (group, value, text) => {
       const opt = document.createElement('option');
       opt.value = value;
@@ -1232,6 +1392,7 @@ class JarvisApp {
     }
 
     this.researchCountBadge.innerText = items.length;
+    this.researchCountBadge.closest('button')?.setAttribute('data-count', String(items.length));
     this.researchesList.innerHTML = '';
 
     if (items.length === 0) {
@@ -1394,18 +1555,30 @@ class JarvisApp {
     const drawer = document.getElementById(id);
     const isOpen = drawer.classList.contains('open');
 
-    // Fechar todos
-    this.toggleHistory(false);
-    this.researchesDrawer.classList.remove('open');
-    this.settingsDrawer.classList.remove('open');
+    this.fecharGavetas();
 
     if (!isOpen) {
       drawer.classList.add('open');
       if (id === 'researches-drawer') {
         this.loadResearches();
       }
+      if (id === 'vault-drawer') this.vault.show();
     }
+    this.syncFocusDrawerScrim();
+    this.focus?.onDrawerVisibilityChange();
     this.audio.playToolBeep();
+  }
+
+  fecharGavetas() {
+    this.toggleHistory(false);
+    [this.researchesDrawer, this.settingsDrawer, this.focusDrawer, this.vaultDrawer].forEach((d) => d?.classList.remove('open'));
+    this.syncFocusDrawerScrim();
+  }
+
+  syncFocusDrawerScrim() {
+    const scrim = document.getElementById('focus-drawer-scrim');
+    if (!scrim) return;
+    scrim.classList.toggle('hidden', !this.focusDrawer?.classList.contains('open'));
   }
 
   logTerminal(text, type = 'out') {
@@ -1420,7 +1593,8 @@ class JarvisApp {
      SUBMISSÃO DO USUÁRIO & PROCESSAMENTO STREAMING
      ========================================================================== */
 
-  async handleUserSubmit() {
+  /** `ouvinte` = quem recebe a resposta no lugar do chat (modo Gestos): { nota, instrucao, aoReceber, aoResponder }. */
+  async handleUserSubmit(ouvinte = null) {
     if (this.isGenerating) return;
 
     const text = this.chatInput.value.trim();
@@ -1477,6 +1651,19 @@ class JarvisApp {
     // Criar controlador de aborto para permitir interrupção imediata via [-]
     this.currentAbortController = new AbortController();
 
+    // Notas do vault que têm a ver com a pergunta (ou a nota presa à conversa)
+    const signal = this.currentAbortController.signal;
+    let vaultContext = null;
+    try {
+      vaultContext = await this.vault.contextFor(text, ouvinte?.nota);
+      if (ouvinte) vaultContext = { paths: [], ...vaultContext, text: `${vaultContext?.text || ''}\n${ouvinte.instrucao}` };
+      if (vaultContext?.paths.length) this.logTerminal(`[VAULT]: Usando ${vaultContext.paths.join(', ')}`, 'cmd');
+    } catch (e) {
+      this.logTerminal(`[VAULT]: ${e.message}`, 'sys');
+      vaultContext = { paths: [], text: `(Não foi possível abrir as notas agora: ${e.message} Avise a pessoa.)` };
+    }
+    if (signal.aborted) return; // apertou parar enquanto procurava
+
     await JarvisAPI.chatStream({
       messages: this.messages,
       model: this.currentModel,
@@ -1484,7 +1671,8 @@ class JarvisApp {
       autonomous: autonomous,
       session_key: sessionKey,
       image_base64: imageBase64,
-      signal: this.currentAbortController.signal,
+      vault_context: vaultContext?.text || null,
+      signal,
 
       onToken: (token) => {
         if (!fullResponse) {
@@ -1495,6 +1683,7 @@ class JarvisApp {
         }
         fullResponse += token;
         assistantMsg.updateContent(fullResponse);
+        ouvinte?.aoReceber(fullResponse);
         this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
       },
 
@@ -1551,14 +1740,17 @@ class JarvisApp {
           this.saveConversation();
           this.reactor.flash('feliz', 1500);
           // Falar resposta se TTS estiver ativado; sem voz, a conversa contínua volta a ouvir já
-          if (!this.audio.speak(finalContent)) { this.reactor.setAudioLevel(null); this.resumeListeningSoon(); }
+          if (ouvinte) ouvinte.aoResponder(finalContent);
+          else if (!this.audio.speak(finalContent)) { this.reactor.setAudioLevel(null); this.resumeListeningSoon(); }
         } else {
           this.reactor.setAudioLevel(null);
-          this.resumeListeningSoon();
+          if (ouvinte) ouvinte.aoResponder('');
+          else this.resumeListeningSoon();
         }
       },
 
       onError: (errMsg) => {
+        ouvinte?.aoResponder('');
         this.isGenerating = false;
         this.reactor.setAudioLevel(null);
         this.conversaPaused = true;
@@ -1768,6 +1960,10 @@ class JarvisApp {
         { titulo: S('Título do arquivo'), conteudo: S('Conteúdo completo em Markdown') }, ['titulo', 'conteudo']),
       f('abrir_site', 'Abre um site numa nova aba do navegador da pessoa.', { url: S('Endereço do site') }, ['url']),
     ];
+    if (this.vault.ready) {
+      list.push(f('procurar_nas_notas', 'Procura nas notas do Obsidian (vault) da própria pessoa e devolve o texto delas. Use quando ela falar das notas, anotações ou vault.',
+        { assunto: S('Palavras principais do assunto, sem frases') }, ['assunto']));
+    }
     if (!this.isWeb) {
       list.push(
         f('abrir_aplicativo_no_pc', 'Abre um aplicativo do Windows (calculadora, bloco de notas, vscode, explorer, paint...).', { nome: S('Nome do aplicativo') }, ['nome']),
@@ -1781,7 +1977,7 @@ class JarvisApp {
   /** Roda as funções pedidas pelo Live no servidor e devolve o resultado. */
   async runLiveTools(calls) {
     const labels = {
-      buscar_artigos: 'Buscando artigos no arXiv', pesquisar_web: 'Pesquisando na web', ler_pagina: 'Lendo a página',
+      procurar_nas_notas: 'Procurando nas suas notas', buscar_artigos: 'Buscando artigos no arXiv', pesquisar_web: 'Pesquisando na web', ler_pagina: 'Lendo a página',
       salvar_arquivo_markdown: 'Salvando arquivo Markdown', abrir_site: 'Abrindo site', abrir_aplicativo_no_pc: 'Abrindo aplicativo',
       telemetria_do_pc: 'Lendo a telemetria do PC', executar_comando_no_pc: 'Executando comando'
     };
@@ -1792,6 +1988,9 @@ class JarvisApp {
       this.logTerminal(`[LIVE · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
       try { this.showToolBanner(label, 'modo Live'); } catch (e) {}
       let result;
+      if (c.name === 'procurar_nas_notas') {
+        return { id: c.id, name: c.name, response: { result: await this.vault.liveTool(c.args) } };
+      }
       try {
         const res = await fetch('/api/live/tool', {
           method: 'POST',
@@ -1898,7 +2097,7 @@ class JarvisApp {
     if (!this.liveBtn) return;
     this.liveBtn.classList.toggle('active', this.liveOn);
     const lbl = document.getElementById('live-btn-label');
-    if (lbl) lbl.textContent = this.liveOn ? 'LIVE LIGADO' : 'MODO LIVE';
+    if (lbl) lbl.textContent = this.liveOn ? 'Live ligado' : 'Modo Live';
   }
 
   /** Lista de atalhos no canto inferior esquerdo (aberta ou fechada fica salva no navegador). */
@@ -2029,6 +2228,7 @@ class JarvisApp {
         toggle(willOpen);
       });
       pop.addEventListener('click', (e) => e.stopPropagation());
+      pop.querySelector('.atom-pop-close')?.addEventListener('click', () => toggle(false));
     };
     document.addEventListener('click', () => menus.forEach((t) => t(false)));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menus.forEach((t) => t(false)); });
@@ -2036,19 +2236,29 @@ class JarvisApp {
     // ---- Vestiário: corpo do Atom (separado do tema do site)
     const grid = document.getElementById('body-grid');
     bindMenu(document.getElementById('wardrobe-btn'), document.getElementById('wardrobe-pop'));
+    const reactor = this.reactor;
     const markBody = () => grid.querySelectorAll('.atom-body-card').forEach((c) => {
-      c.classList.toggle('active', c.dataset.body === this.reactor.bodyId);
+      c.classList.toggle('active', c.dataset.body === reactor.bodyId);
     });
-    AtomCharacter.bodies.forEach((b) => {
+    AtomCharacter.bodyCategories.forEach(([cat, label]) => {
+      const list = AtomCharacter.bodies.filter((b) => b.cat === cat);
+      if (!list.length) return;
+      const head = document.createElement('div');
+      head.className = 'atom-body-cat';
+      head.textContent = `${label} · ${list.length}`;
+      grid.appendChild(head);
+      list.forEach((b) => addCard(b));
+    });
+    markBody();
+    function addCard(b) {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'atom-body-card';
       card.dataset.body = b.id;
       card.innerHTML = `<span class="atom-body-mini"><span class="atom-char s-parado"><span class="ch">${b.html}</span></span></span><span class="atom-body-name">${b.name}</span>`;
-      card.addEventListener('click', () => { this.reactor.setBody(b.id); markBody(); });
+      card.addEventListener('click', () => { reactor.setBody(b.id); markBody(); });
       grid.appendChild(card);
-    });
-    markBody();
+    }
 
     // ---- Tema do site: igual à navbar do portfólio (sol/lua + menu de temas)
     const html = document.documentElement;
@@ -2275,7 +2485,10 @@ class JarvisApp {
       // uma gaveta por vez
       this.researchesDrawer?.classList.remove('open');
       this.settingsDrawer?.classList.remove('open');
+      this.focusDrawer?.classList.remove('open');
+      this.syncFocusDrawerScrim();
       this.renderHistory();
+      this.focus?.onDrawerVisibilityChange();
     }
   }
 

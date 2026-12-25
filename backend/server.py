@@ -19,8 +19,9 @@ except ImportError:
 from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager
 from .core.jarvis import jarvis_brain
-from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path
-from .tools.system_tool import get_system_telemetry, execute_os_command, get_environment_info, is_cloud_environment
+from .vault import router as vault_router
+from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
+from .tools.system_tool import get_system_telemetry, execute_os_command, get_environment_info, is_cloud_environment, get_active_window
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("atom.server")
@@ -72,6 +73,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(vault_router)
+
+MAX_VAULT_CONTEXT = 16000
 
 # --- MODELOS PYDANTIC ---
 class ChatMessage(BaseModel):
@@ -85,6 +89,7 @@ class ChatRequest(BaseModel):
     autonomous: Optional[bool] = False
     session_key: Optional[str] = None
     image_base64: Optional[str] = None
+    vault_context: Optional[str] = None  # trechos das notas da própria pessoa, enviados pelo navegador
 
 class PullModelRequest(BaseModel):
     model_name: str
@@ -108,6 +113,10 @@ class ExecuteCmdRequest(BaseModel):
 
 class OpenResearchRequest(BaseModel):
     filename: Optional[str] = None
+
+class FocusReportRequest(BaseModel):
+    title: str
+    content: str
 
 # --- ROTAS DA API ---
 
@@ -444,7 +453,8 @@ async def chat_stream(req: ChatRequest, request: Request):
                 temperature=req.temperature or 0.7,
                 autonomous=req.autonomous or False,
                 session_key=req.session_key,
-                image_base64=req.image_base64
+                image_base64=req.image_base64,
+                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT]
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as e:
@@ -505,6 +515,29 @@ def open_research(req: OpenResearchRequest):
 def execute_command(req: ExecuteCmdRequest):
     """Execução direta de comando via terminal HUD do operador."""
     return execute_os_command(req.command, autonomous=req.autonomous or False)
+
+@app.get("/api/focus/active-window")
+def focus_active_window():
+    """Retorna a janela ativa no Windows local (ou supported=False na nuvem)."""
+    return get_active_window()
+
+@app.post("/api/focus/report")
+def focus_save_report(req: FocusReportRequest):
+    """Salva o relatório Markdown de uma sessão de foco."""
+    title = (req.title or "Sessão de Foco").strip()[:120] or "Sessão de Foco"
+    res = save_research_markdown(
+        title,
+        req.content or "",
+        query="Sessão de Foco",
+        tags=["Foco", "Estudo", "Atom"]
+    )
+    return {
+        "success": bool(res.get("success", True)),
+        "filename": res.get("filename"),
+        "title": res.get("title"),
+        "download_url": res.get("download_url"),
+        "content": res.get("content"),
+    }
 
 # --- ARQUIVOS ESTÁTICOS DO FRONTEND ---
 # Na Vercel a pasta public/ já é servida pela CDN; o mount fica só para o uso local/Render.
