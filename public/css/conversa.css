@@ -96,8 +96,8 @@
 /* A tela que o Atom está vendo, e a nota presa à conversa */
 .tela-viva, .vault-chip { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text-secondary); font: 500 14px/1.3 var(--font-hud); }
 .tela-viva { flex-wrap: wrap; }
-.tela-viva > span, .vault-chip > span { flex: 1; min-width: 120px; }
-.tela-viva-video { flex: none; width: 96px; height: 54px; border-radius: 10px; background: #000; object-fit: contain; cursor: zoom-in; }
+.tela-viva > span, .vault-chip > span { flex: 1; min-width: 110px; }
+.tela-viva-video { flex: none; width: 80px; height: 45px; border-radius: 10px; background: #000; object-fit: contain; cursor: zoom-in; }
 .tela-viva-video.expanded { width: 100%; height: auto; aspect-ratio: 16 / 9; cursor: zoom-out; }
 .tela-viva .botao { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 

@@ -385,6 +385,7 @@ class JarvisApp {
   /** Falar vira Enviar enquanto ouve e Parar enquanto o Atom responde ou fala. */
   pintarBotoes() {
     if (!this.mensagens) return;
+    const aoVivo = !!this.liveOn;
     const ouvindo = this.audio.isListening;
     const ocupado = !ouvindo && this.atomBusy();
     const [rotulo, icone, dica] = ouvindo ? ['Enviar', 'enviar', 'Enviar o que você falou']
@@ -397,9 +398,9 @@ class JarvisApp {
       b.classList.toggle('is-ouvindo', ouvindo);
       b.title = dica;
       b.setAttribute('aria-label', rotulo);
+      b.disabled = aoVivo; // no Ao vivo o microfone já está aberto
     });
 
-    const aoVivo = !!this.liveOn;
     el('live-toggle-btn').setAttribute('aria-pressed', String(aoVivo));
     el('live-btn-label').textContent = aoVivo ? 'Encerrar' : 'Ao vivo';
     document.querySelectorAll('.palco-atalhos [data-acao="live"] span').forEach((s) => { s.textContent = aoVivo ? 'Encerrar' : 'Ao vivo'; });
