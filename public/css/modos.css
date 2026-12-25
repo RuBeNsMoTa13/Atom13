@@ -303,4 +303,71 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .gestos-ajustes-fim { bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 14px; }
   .gestos-botoes .modo-btn { flex: 1; padding: 0 8px; font-size: 15px; }
 }
+
+/* ---------- Esteira: dentro do Gestos ---------- */
+.esteira-tela, .esteira-faixa { display: none; }
+[data-esteira="corrida"] #esteira-corrida, [data-esteira="resumo"] #esteira-resumo {
+  display: flex; flex-direction: column; align-items: center; position: absolute; inset: 0; z-index: 3; overflow-y: auto; box-sizing: border-box;
+  padding: calc(62px + env(safe-area-inset-top)) 16px 16px; color: #fff; text-align: center;
+}
+#esteira-corrida { background: linear-gradient(rgba(6, 9, 17, .5), rgba(6, 9, 17, .05) 40%, rgba(6, 9, 17, .1) 60%, rgba(6, 9, 17, .7)); }
+[data-esteira="corrida"] :is(.gestos-roda, .gestos-nota, .gestos-aviso, .gestos-controles, .gestos-resposta),
+[data-esteira="resumo"] :is(.gestos-roda, .gestos-nota, .gestos-aviso, .gestos-controles, .gestos-resposta, .gestos-chip),
+.com-ajustes :is(.esteira-tela, .esteira-faixa) { visibility: hidden; }
+/* A nota continua aberta por trás: a câmera volta a ocupar a tela */
+[data-esteira]:not([data-esteira="notas"])[data-tela="lendo"] :is(#gestos-video, #gestos-quadro) { inset: 0; width: 100%; height: 100%; border-radius: 0; z-index: 0; }
+
+.esteira-kmh { font: 700 100px/1 var(--font-hud); letter-spacing: -3px; font-variant-numeric: tabular-nums; }
+.esteira-unidade { font-size: 18px; color: #e2e8f0; }
+.esteira-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: auto; }
+.esteira-numeros div { padding: 14px 4px; border-radius: 14px; background: rgba(8, 12, 22, .84); }
+.esteira-numeros strong { display: block; font: 700 26px/1 var(--font-hud); font-variant-numeric: tabular-nums; }
+.esteira-numeros span { display: block; margin-top: 6px; font-size: 14px; color: #cbd5e1; }
+.esteira-postura { width: 100%; box-sizing: border-box; margin: 8px 0 0; padding: 13px; border-radius: 14px; background: rgba(8, 12, 22, .84); color: #5eead4; font: 600 18px/1.3 var(--font-hud); }
+.esteira-postura.is-alerta { color: #fcd34d; }
+.esteira-botoes { display: flex; gap: 14px; width: 100%; margin-top: 12px; }
+.esteira-botoes .modo-btn { flex: 1; min-height: 72px; padding: 0 8px; font-size: 19px; }
+
+[data-esteira="notas"] .esteira-faixa {
+  display: flex; flex-wrap: wrap; position: absolute; left: 16px; bottom: 16px; z-index: 3; width: 400px;
+  padding: 10px 4px; border: 0; border-radius: 14px; background: rgba(8, 12, 22, .88); color: #cbd5e1; font: 400 13px/1.3 var(--font-hud); cursor: pointer;
+}
+.esteira-faixa.is-escolhido { box-shadow: 0 0 0 3px #fff; }
+.esteira-faixa span { flex: 1; }
+.esteira-faixa strong { display: block; color: #fff; font: 700 24px/1.1 var(--font-hud); font-variant-numeric: tabular-nums; }
+.esteira-faixa em { flex: 1 0 100%; padding-top: 6px; color: #fcd34d; font: 600 15px/1.2 var(--font-hud); }
+.esteira-faixa em:empty { display: none; }
+.com-resposta .esteira-faixa { visibility: hidden; }
+
+#esteira-resumo { gap: 0; background: rgba(6, 9, 17, .86); }
+[data-esteira="resumo"] #esteira-resumo { padding-top: calc(24px + env(safe-area-inset-top)); }
+#esteira-resumo h3 { margin: auto 0 8px; font: 700 25px/1.25 var(--font-hud); }
+#esteira-resumo dl { width: 100%; margin: 0; }
+#esteira-resumo dl div { display: flex; justify-content: space-between; align-items: center; padding: 13px 2px; border-bottom: 1px solid #2a3350; }
+#esteira-resumo dt { font-size: 17px; color: #cbd5e1; }
+#esteira-resumo dd { margin: 0; font: 700 19px/1.2 var(--font-hud); }
+#esteira-resumo p { margin: 18px 0 10px; font-size: 16px; line-height: 1.4; color: #cbd5e1; }
+.esteira-corrigir { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.esteira-corrigir strong { font: 700 30px/1 var(--font-hud); }
+.esteira-corrigir .modo-btn { width: 76px; min-height: 64px; padding: 0; font-size: 30px; }
+.is-curta :is(p, .esteira-corrigir) { display: none; }
+.gestos:has([data-esteira="corrida"]) .esteira-btn { display: none; } /* o Terminar já está nos números */
+#esteira-pronto-btn { width: 100%; min-height: 64px; margin: 16px 0 auto; font-size: 19px; }
+@media (min-width: 761px) {
+  .esteira-tela > * { max-width: 560px; }
+  .esteira-tela { padding-top: 24px !important; }
+  /* Nota aberta: na coluna da direita, entre os botões e a câmera, sem cobrir o texto */
+  [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { left: auto; right: 16px; bottom: 182px; width: 230px; background: var(--bg-space); font-size: 12px; }
+  [data-tela="lendo"] .esteira-faixa strong { font-size: 20px; }
+}
+@media (max-width: 760px) {
+  .gestos-botoes { gap: 8px; }
+  .gestos-botoes .modo-btn { padding: 0 4px; font-size: 14px; }
+  [data-esteira="notas"] .esteira-faixa { left: 12px; right: 12px; top: calc(58px + env(safe-area-inset-top)); bottom: auto; width: auto; }
+  /* Com a nota aberta, a faixa sobe e o aviso da mão dá lugar a ela */
+  [data-esteira="notas"][data-tela="lendo"] .gestos-chip { display: none; }
+  [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { top: calc(10px + env(safe-area-inset-top)); }
+  [data-esteira="notas"][data-tela="lendo"] .gestos-controles { top: calc(106px + env(safe-area-inset-top)); }
+  [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: calc(182px + env(safe-area-inset-top)); }
+}
 @media (prefers-reduced-motion: reduce) { .gestos-nome, .gestos-nome strong, #focus-drawer.hud-drawer { transition: none !important; } }
