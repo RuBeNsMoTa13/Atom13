@@ -42,7 +42,7 @@ test('mudar a velocidade no meio aparece sozinho em poucos segundos', () => {
   assert.ok(Math.abs(c.kmh - 4.5) < 0.3, String(c.kmh));
 });
 
-test('parado não conta tempo nem distância', () => {
+test('parado não soma distância nem estraga a média', () => {
   const r = { t: 0 };
   const c = new Corrida();
   andar(c, r, 15, 100, { balanco: 0 });
@@ -51,19 +51,19 @@ test('parado não conta tempo nem distância', () => {
   andar(c, r, 15, 107);
   andar(c, r, 8, 107, { balanco: 0 });
   assert.equal(c.passos, 0);
-  const { km, tempo } = c;
+  const { km, media } = c;
   andar(c, r, 10, 107, { balanco: 0 });
   assert.equal(c.km, km);
-  assert.equal(c.tempo, tempo);
+  assert.equal(c.media, media);
 });
 
 test('sair da câmera por pouco tempo mantém o ritmo; por muito tempo, pausa', () => {
   const r = { t: 0 };
   const c = new Corrida();
   andar(c, r, 12, 107);
-  andar(c, r, 5, 107, { sumiu: true });
+  andar(c, r, 20, 107, { sumiu: true });
   assert.ok(c.passos > 100);
-  andar(c, r, 8, 107, { sumiu: true });
+  andar(c, r, 15, 107, { sumiu: true });
   assert.equal(c.passos, 0);
 });
 

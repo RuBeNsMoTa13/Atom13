@@ -8,7 +8,7 @@ const PASSOS_MIN = 66;
 const PASSOS_MAX = 210;
 const FORCA_MIN = 0.35; // parte do movimento que precisa estar no mesmo ritmo
 const BALANCO_MIN = 0.012; // em larguras de ombro: menos que isso é a pessoa parada
-const SEM_VER_MS = 10000; // a câmera perdeu o corpo: mantém o ritmo por este tempo
+const SEM_VER_MS = 30000; // a câmera perdeu o corpo: mantém o ritmo por este tempo
 export const CORRENDO = 138; // passos por minuto que separam andar de correr
 
 const NARIZ = 0;
@@ -89,7 +89,7 @@ export class Corrida {
     this.amostras = [];
     this.ultimas = [];
     this.passos = 0;
-    this.tempo = 0; // só o tempo em movimento
+    this.movimento = 0; // ms andando ou correndo, para as médias; o relógio da tela é o da Esteira
     this.andando = 0; // km
     this.correndo = 0; // km
     this.totalPassos = 0;
@@ -101,8 +101,8 @@ export class Corrida {
 
   get km() { return this.andando + this.correndo; }
   get kmh() { return velocidade(this.passos, this.ajuste); }
-  get media() { return this.tempo ? this.km / (this.tempo / 3600000) : 0; }
-  get passosMedios() { return this.tempo ? Math.round(this.totalPassos / (this.tempo / 60000)) : 0; }
+  get media() { return this.movimento ? this.km / (this.movimento / 3600000) : 0; }
+  get passosMedios() { return this.movimento ? Math.round(this.totalPassos / (this.movimento / 60000)) : 0; }
 
   /** `corpo` = lerCorpo(...) ou null; `apontando` = a mão está em uso, então o ombro sobe sem ser postura. */
   passo(corpo, agora, apontando = false) {
@@ -118,7 +118,7 @@ export class Corrida {
 
     if (this.passos) {
       const km = this.kmh * dt / 3600000;
-      this.tempo += dt;
+      this.movimento += dt;
       this.totalPassos += this.passos * dt / 60000;
       if (this.passos >= CORRENDO) this.correndo += km; else this.andando += km;
     }

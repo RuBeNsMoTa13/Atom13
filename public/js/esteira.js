@@ -15,6 +15,7 @@ const AVISOS = {
   'ombro-direito': 'Ombro direito caído',
   cabeca: 'Levante a cabeça e solte os ombros'
 };
+const TOQUE_SEM_QUERER_MS = 5000;
 const KM_PARA_CORRIGIR = 0.5; // antes disso, um passo de 0,1 km ensinaria errado
 const GUARDADO = 'atom_esteira_ajuste';
 const el = (id) => document.getElementById(id);
@@ -37,6 +38,7 @@ export class Esteira {
     el('esteira-mais-btn').addEventListener('click', () => this.corrigir(0.1));
   }
 
+  get tempo() { return (this.fim ?? performance.now()) - this.inicio; }
   get correndo() { return this.vista === 'corrida' || this.vista === 'notas'; }
   /** Os números grandes ou o resumo estão por cima das notas. */
   get cobrindo() { return this.vista === 'corrida' || this.vista === 'resumo'; }
@@ -50,6 +52,10 @@ export class Esteira {
     this.corrida = new Corrida(this.ajusteGuardado());
     this.corpo = null;
     this.erro = false;
+    // Como o relógio da esteira: corre do começo ao fim, mesmo quando a câmera não vê a pessoa
+    this.inicio = performance.now();
+    this.fim = null;
+    this.relogio = setInterval(() => this.pintar(), 500);
     this.mostrar('corrida');
     this.prepararDetector();
   }
@@ -90,12 +96,15 @@ export class Esteira {
   terminar() {
     if (!this.correndo) return;
     this.gestos.pausar();
-    if (this.corrida.tempo < 1000) { this.fechar(); return; } // não chegou a correr
+    clearInterval(this.relogio);
+    this.fim = performance.now();
+    if (!this.corrida.km && this.tempo < TOQUE_SEM_QUERER_MS) { this.fechar(); return; }
     this.kmFinal = this.corrida.km;
     this.mostrar('resumo');
   }
 
   fechar() {
+    clearInterval(this.relogio);
     if (this.vista) this.mostrar(null);
     this.corrida = null;
     this.corpo = null;
@@ -128,7 +137,6 @@ export class Esteira {
     try { this.corpo = this.detector.detectForVideo(quadro, agora).landmarks?.[0] || null; } catch (e) { return; }
     this.custo = (this.custo ?? 0) + (performance.now() - inicio - (this.custo ?? 0)) * 0.2;
     this.corrida.passo(lerCorpo(this.corpo, quadro.width / quadro.height), agora, apontando);
-    if (agora - (this.pintadoEm || 0) > 400) { this.pintadoEm = agora; this.pintar(); }
   }
 
   /** Linhas do corpo em cima da imagem da câmera, por baixo dos números. */
@@ -152,7 +160,7 @@ export class Esteira {
     if (this.erro) return ['Não consegui preparar a leitura do corpo', true];
     if (!this.detector || gestos.webcam === 'ligando') return ['Preparando a câmera…'];
     if (!lerCorpo(this.corpo, 1)) return ['Deixe seus ombros aparecerem', true];
-    if (!corrida.passos) return [corrida.tempo ? 'Parado' : 'Pode começar, eu conto sozinho'];
+    if (!corrida.passos) return [corrida.movimento ? 'Parado' : 'Pode começar, eu conto sozinho'];
     const { aviso, aprendendo } = corrida.postura;
     if (aviso) return [AVISOS[aviso], true];
     return [aprendendo ? 'Conhecendo sua postura…' : 'Postura boa'];
@@ -164,7 +172,7 @@ export class Esteira {
     if (this.vista === 'resumo') { this.pintarResumo(); return; }
     const kmh = corrida.passos ? `~${numero(corrida.kmh)}` : '0,0';
     const passos = String(corrida.passos);
-    const tempo = relogio(corrida.tempo);
+    const tempo = relogio(this.tempo);
     const [texto, alerta = false] = this.situacao();
     el('esteira-kmh').textContent = kmh;
     el('esteira-passos').textContent = passos;
@@ -185,7 +193,7 @@ export class Esteira {
     const { corrida } = this;
     const vezes = (n) => (n ? `${n} ${n > 1 ? 'vezes' : 'vez'}` : 'nenhuma vez');
     this.resumo.classList.toggle('is-curta', corrida.km < KM_PARA_CORRIGIR);
-    el('esteira-fim-tempo').textContent = relogio(corrida.tempo);
+    el('esteira-fim-tempo').textContent = relogio(this.tempo);
     el('esteira-fim-km').textContent = el('esteira-certo-km').textContent = `~${numero(this.kmFinal, 2)} km`;
     el('esteira-fim-media').textContent = `~${numero(corrida.media)} km/h`;
     el('esteira-fim-passos').textContent = corrida.passosMedios;
