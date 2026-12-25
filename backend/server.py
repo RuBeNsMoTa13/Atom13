@@ -37,9 +37,9 @@ if not FRONTEND_DIR.exists():
 
 # --- LIMITE DE USO DA CHAVE DO SERVIDOR (MODO NUVEM) ---
 # Uma chave colocada no painel da Vercel ou do Render é usada por qualquer visitante, e a conta é do dono.
-# Por isso, sem chave própria cada visitante tem N pedidos por hora. ATOM_RATE_LIMIT_PER_HOUR muda o
-# número (0 = sem limite).
-RATE_LIMIT_PER_HOUR = int(os.environ.get("ATOM_RATE_LIMIT_PER_HOUR") or 20)
+# Desligado por padrão (0 = sem limite, como está em docs/todo.md). Para ligar, defina
+# ATOM_RATE_LIMIT_PER_HOUR com quantos pedidos por hora cada visitante sem chave própria pode fazer.
+RATE_LIMIT_PER_HOUR = int(os.environ.get("ATOM_RATE_LIMIT_PER_HOUR") or 0)
 _usage: Dict[str, deque] = defaultdict(deque)
 
 

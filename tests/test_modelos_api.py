@@ -256,6 +256,16 @@ def test_arquivo_pronto_avisa_uma_vez(google, monkeypatch, tmp_path):
 
 
 # --- LIMITE DA CHAVE DO SITE ---
+def test_sem_configurar_nada_nao_ha_limite(google, monkeypatch):
+    """O limite só liga com ATOM_RATE_LIMIT_PER_HOUR (docs/todo.md)."""
+    google["respostas"] = {"gemini-velho": ["ok"]}
+    monkeypatch.setenv("GEMINI_API_KEY", "chave-do-dono")
+    monkeypatch.setattr(server, "is_cloud_environment", lambda: True)
+    cliente = TestClient(app)
+    assert cliente.get("/api/models").json()["limite_por_hora"] == 0
+    assert [eventos(cliente, session_key=None)[-1]["type"] for _ in range(25)] == ["stream_end"] * 25
+
+
 def test_visitante_sem_chave_tem_limite_por_hora(google, monkeypatch):
     google["respostas"] = {"gemini-velho": ["ok"]}
     monkeypatch.setenv("GEMINI_API_KEY", "chave-do-dono")
