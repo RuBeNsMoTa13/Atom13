@@ -8,6 +8,9 @@ import json
 import logging
 import re
 from typing import AsyncGenerator, Dict, Any, List, Optional
+
+from starlette.concurrency import run_in_threadpool
+
 from .ollama_client import ollama_manager
 from .api_client import api_model_manager
 from ..tools.search_tool import (
@@ -19,14 +22,19 @@ from ..tools.search_tool import (
     format_arxiv_context,
     format_page_context
 )
-from ..tools.markdown_tool import save_research_markdown, list_researches, read_research, open_research_file
-from ..tools.system_tool import execute_os_command, open_application, get_system_telemetry, is_cloud_environment
+from ..tools.comandos import comando_pedido, relato, rodar_confirmado, rodar_ou_pedir
+from ..tools.markdown_tool import save_research_markdown
+from ..tools.system_tool import open_application, get_system_telemetry, is_cloud_environment
 
 logger = logging.getLogger("atom.core.brain")
 
 # Mesma regra de public/js/vault-texto.js (falaDoVault)
 VAULT_MENTION = re.compile(
     r"\b(?:vault|obsidian|(?:minhas?|nas) (?:notas?|anota[çc](?:ão|ao|ões|oes)))\b", re.IGNORECASE)
+
+# Como falar de cada programa que a conversa sabe abrir
+APP_NAMES = {"calc": "a calculadora", "notepad": "o Bloco de Notas", "code": "o VS Code",
+             "explorer": "o Explorador de Arquivos", "taskmgr": "o Gerenciador de Tarefas", "paint": "o Paint"}
 
 DEFAULT_SYSTEM_PROMPT = """Você é o Atom, um assistente de análise, pesquisa e operações em tempo real, criado por Rubens Mota.
 Você opera com precisão de alta fidelidade, elegância analítica e foco implacável na utilidade prática para seu operador.
@@ -48,6 +56,7 @@ Diretrizes de comunicação:
 - Sempre diga de qual site veio cada informação pesquisada (por exemplo "segundo o arXiv" ou "fonte: g1.globo.com"), com o link.
 - Se uma captura de tela for fornecida, analise diretamente os elementos visuais destacados pelo operador com precisão cirúrgica.
 - Sintetize informações complexas de forma analítica com títulos claros, tópicos objetivos, tabelas e conclusões práticas.
+- Só diga que abriu, rodou, salvou ou mudou alguma coisa quando isso aparecer em [DADOS DE SUPORTE]. Se não apareceu, diga que não foi feito.
 """
 
 def normalize_voice(lower: str) -> str:
@@ -112,12 +121,12 @@ class AtomBrain:
 
         # 1. Intenção: Abrir aplicativo conhecido ou URL
         app_patterns = [
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(calculadora|calc)", "calc"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(bloco de notas|notepad)", "notepad"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(vs\s*code|vscode|code)", "code"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(explorador|explorer|pastas?)", "explorer"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(gerenciador de tarefas|taskmgr)", "taskmgr"),
-            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(paint|mspaint)", "paint"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(calculadora|calc)\b", "calc"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(bloco de notas|notepad)\b", "notepad"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(vs\s*code|vscode|code)\b", "code"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(explorador|explorer|pastas?)\b", "explorer"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(gerenciador de tarefas|taskmgr)\b", "taskmgr"),
+            (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(paint|mspaint)\b", "paint"),
             (r"(?:abra|inicie|execute|abrir)\s+(?:o\s+|a\s+)?(site|página|link|url)?\s*(https?://\S+)", "url")
         ]
         for pattern, app in app_patterns:
@@ -150,12 +159,10 @@ class AtomBrain:
         if url_match:
             return {"tool": "read_url", "url": url_match.group(1).strip()}
 
-        # 5. Intenção: Execução explícita de comando no SO / PowerShell
-        cmd_match = re.search(r"(?:execute|rode|rodar|comando)\s+(?:no sistema|no windows|powershell|cmd|terminal)?\s*[:\-]?\s*[`'\"]?([^`'\"]+)[`'\"]?$", msg, re.IGNORECASE)
-        if cmd_match and len(cmd_match.group(1).split()) <= 8:
-            cmd = cmd_match.group(1).strip()
-            if not any(w in cmd.lower() for w in ["como", "qual", "quem", "porque", "pesquise"]):
-                return {"tool": "os_command", "command": cmd}
+        # 5. Intenção: Execução explícita de comando no PC
+        cmd = comando_pedido(msg)
+        if cmd:
+            return {"tool": "os_command", "command": cmd}
 
         # 6. Intenção: Criar resumo / dossiê / relatório em Markdown
         markdown_match = (
@@ -194,133 +201,94 @@ class AtomBrain:
         autonomous: bool = False,
         session_key: Optional[str] = None,
         image_base64: Optional[str] = None,
-        vault_context: str = ""
+        vault_context: str = "",
+        command_id: Optional[str] = None
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Processa a conversa em tempo real com coordenação de ferramentas,
         visão multimodal, eventos SSE estruturados e streaming token por token.
+        `command_id` é o comando que a pessoa acabou de confirmar na tela.
+        O que demora (busca, leitura, comando) roda numa thread, para o Atom atender as outras telas.
         """
         target_model = model or self.default_model
         user_message = messages[-1]["content"] if messages else ""
         has_image = bool(image_base64 and image_base64.strip())
-        
+
         # 1. Analisar intenção
-        intent = self.detect_intent(user_message, has_image=has_image)
+        intent = {"tool": "os_command"} if command_id else self.detect_intent(user_message, has_image=has_image)
         # "Procura nas minhas notas" é busca no vault, não na internet
         if vault_context and intent.get("tool") == "web_search" and VAULT_MENTION.search(user_message):
             intent = {"tool": None}
         tool_name = intent.get("tool")
 
+        def comecou(tool: str, label: str, details: str = "") -> Dict[str, Any]:
+            return {"type": "tool_start", "tool": tool, "label": label, "details": details}
+
+        def terminou(tool: str, res: Dict[str, Any]) -> Dict[str, Any]:
+            return {"type": "tool_end", "tool": tool, "success": res.get("success", False), "data": res}
+
         context_injection = ""
 
-        # Notificação de Visão Multimodal se imagem for fornecida
         if has_image:
-            yield {
-                "type": "tool_start",
-                "tool": "vision_analysis",
-                "label": "Visão de Tela Ativa",
-                "details": "Analisando frame JPEG da tela do operador..."
-            }
-            yield {
-                "type": "tool_end",
-                "tool": "vision_analysis",
-                "success": True,
-                "data": {"mode": "screen_frame_received"}
-            }
+            yield comecou("vision_analysis", "Olhando a sua tela")
+            yield terminou("vision_analysis", {"success": True})
 
         # --- EXECUÇÃO DE FERRAMENTAS ---
         if tool_name == "open_app":
             target = intent["target"]
-            yield {
-                "type": "tool_start",
-                "tool": "open_app",
-                "label": "Iniciando Aplicativo / Link",
-                "details": f"Acionando '{target}'..."
-            }
-            res = open_application(target)
-            yield {
-                "type": "tool_end",
-                "tool": "open_app",
-                "success": res.get("success", False),
-                "data": res
-            }
+            yield comecou("open_app", f"Abrindo {APP_NAMES.get(target, target)}")
+            res = await run_in_threadpool(open_application, target)
+            yield terminou("open_app", res)
 
             # Se for intenção de link para o cliente abrir (modo nuvem ou URL direta)
             if res.get("client_action") == "open_url" and res.get("url"):
-                yield {
-                    "type": "client_action",
-                    "action": "open_url",
-                    "url": res["url"]
-                }
+                yield {"type": "client_action", "action": "open_url", "url": res["url"]}
 
-            context_injection = f"\n[SISTEMA A.T.O.M.]: O alvo '{target}' foi acionado. Resultado: {res.get('message', res.get('error'))}."
+            if res.get("success"):
+                context_injection = f"\n[FOI ABERTO]: {res['message']} Confirme em uma frase curta."
+            else:
+                context_injection = f"\n[NÃO FOI ABERTO]: {res['error']} Diga isso em uma frase curta. Não diga que abriu."
 
         elif tool_name == "system_telemetry":
-            yield {
-                "type": "tool_start",
-                "tool": "system_telemetry",
-                "label": "Telemetria",
-                "details": "Coletando telemetria em tempo real (CPU, RAM, Disco, Ambiente)..."
-            }
-            telem = get_system_telemetry()
-            yield {
-                "type": "tool_end",
-                "tool": "system_telemetry",
-                "success": telem.get("success", False),
-                "data": telem
-            }
-            env = telem.get("environment", {})
+            nuvem = is_cloud_environment()
+            yield comecou("system_telemetry", "Vendo como está o servidor do site" if nuvem else "Vendo como está o PC")
+            telem = await run_in_threadpool(get_system_telemetry)
+            yield terminou("system_telemetry", telem)
             context_injection = (
-                f"\n[TELEMETRIA - ATOM ({env.get('mode', 'local').upper()})]:\n"
-                f"- Ambiente de Execução: {env.get('platform', 'Desktop')} (Modo {env.get('mode')})\n"
-                f"- Consumo de CPU A.T.O.M.: {telem.get('jarvis_cpu_percent', telem.get('cpu_percent'))}% (Total PC: {telem.get('pc_cpu_total', 'N/A')}%)\n"
-                f"- Memória RAM A.T.O.M.: {telem.get('jarvis_ram_mb')} MB ({telem.get('jarvis_ram_percent')}% da RAM física)\n"
-                f"- Memória Total da Máquina: {telem.get('pc_ram_used_gb')}GB em uso de {telem.get('pc_ram_total_gb')}GB\n"
-                f"- Disco: {telem.get('disk_free_gb')}GB livres de {telem.get('disk_total_gb')}GB\n"
+                f"\n[COMO ESTÁ {'O SERVIDOR DO SITE, QUE NÃO É O APARELHO DA PESSOA' if nuvem else 'O PC DA PESSOA'}]:\n"
+                f"- Processador: Atom usando {telem.get('jarvis_cpu_percent')}%, total {telem.get('pc_cpu_total', 'N/A')}%\n"
+                f"- Memória: Atom usando {telem.get('jarvis_ram_mb')} MB, total {telem.get('pc_ram_used_gb')} GB de {telem.get('pc_ram_total_gb')} GB\n"
+                f"- Disco: {telem.get('disk_free_gb')} GB livres de {telem.get('disk_total_gb')} GB\n"
             )
 
         elif tool_name == "os_command":
-            cmd = intent["command"]
-            yield {
-                "type": "tool_start",
-                "tool": "os_command",
-                "label": "Terminal do Sistema",
-                "details": f"Executando comando: `{cmd}`"
-            }
-            cmd_result = execute_os_command(cmd, autonomous=autonomous)
-            yield {
-                "type": "tool_end",
-                "tool": "os_command",
-                "success": cmd_result.get("success", False),
-                "data": cmd_result
-            }
-            context_injection = (
-                f"\n[COMANDO DO SISTEMA EXECUTADO]: `{cmd}`\n"
-                f"Código de Saída: {cmd_result.get('exit_code')}\n"
-                f"Saída (stdout):\n{cmd_result.get('stdout', '(sem saída)')}\n"
-                f"Erros (stderr):\n{cmd_result.get('stderr', '(nenhum)')}\n"
-            )
+            if command_id:
+                yield comecou("os_command", "Rodando o comando")
+                cmd_result = await run_in_threadpool(rodar_confirmado, command_id)
+                yield terminou("os_command", cmd_result)
+            else:
+                cmd_result = await run_in_threadpool(rodar_ou_pedir, intent["command"], autonomous)
+                if cmd_result.get("confirm_id"):
+                    # Sem o Modo autônomo quem decide é a pessoa: a tela mostra o comando e pergunta
+                    yield {"type": "confirm_command", "id": cmd_result["confirm_id"],
+                           "command": cmd_result["command"], "dangerous": cmd_result["dangerous"]}
+                    yield {"type": "stream_end", "full_content": ""}
+                    return
+                if not cmd_result.get("blocked"):  # no site o comando nem roda: a resposta explica
+                    yield comecou("os_command", "Rodando o comando", intent["command"])
+                    yield terminou("os_command", cmd_result)
+            context_injection = relato(cmd_result)
 
         elif tool_name == "arxiv_search":
             q = intent["query"]
-            yield {
-                "type": "tool_start",
-                "tool": "arxiv_search",
-                "label": "Artigos científicos (arXiv)",
-                "details": f"Consultando teses e artigos acadêmicos sobre \"{q}\"..."
-            }
+            yield comecou("arxiv_search", "Procurando artigos no arXiv", q)
             google_key = session_key if str(target_model).startswith("api:google:") else None
-            q_en = english_query(q, google_key)
-            arxiv_res = search_arxiv(q_en, max_results=3)
+            q_en = await run_in_threadpool(english_query, q, google_key)
+            arxiv_res = await run_in_threadpool(search_arxiv, q_en, max_results=3)
             if q_en.lower() != q.lower():
                 arxiv_res = dict(arxiv_res)  # não mexe no resultado guardado no cache
-                arxiv_res["query"] = f"{q} (buscado em inglês: {q_en})" 
-            yield {
-                "type": "tool_end",
-                "tool": "arxiv_search",
-                "success": arxiv_res.get("success", False),
-                "data": arxiv_res
-            }
+                arxiv_res["query"] = f"{q} (buscado em inglês: {q_en})"
+            yield terminou("arxiv_search", arxiv_res)
             context_injection = (
                 "\n" + format_arxiv_context(arxiv_res) +
                 "\n[INSTRUÇÃO]: Comece dizendo que os artigos foram encontrados no arXiv (arxiv.org). "
@@ -329,38 +297,18 @@ class AtomBrain:
 
         elif tool_name == "read_url":
             target_url = intent["url"]
-            yield {
-                "type": "tool_start",
-                "tool": "read_url",
-                "label": "Leitura Profunda (Jina Reader)",
-                "details": f"Extraindo dados da URL: {target_url}..."
-            }
-            page_res = read_url_content(target_url, max_chars=5000)
-            yield {
-                "type": "tool_end",
-                "tool": "read_url",
-                "success": page_res.get("success", False),
-                "data": page_res
-            }
+            yield comecou("read_url", "Lendo a página", target_url)
+            page_res = await run_in_threadpool(read_url_content, target_url, max_chars=5000)
+            yield terminou("read_url", page_res)
             context_injection = "\n" + format_page_context(page_res)
 
         elif tool_name == "web_search":
             query = intent["query"]
-            yield {
-                "type": "tool_start",
-                "tool": "web_search",
-                "label": "Pesquisa na web",
-                "details": f"Buscando no DuckDuckGo: \"{query}\"..."
-            }
+            yield comecou("web_search", "Pesquisando na internet", query)
             # Lê o texto das 2 primeiras páginas, não só o trecho curto do buscador:
             # com só o trecho, modelos menores (ex.: Gemma no Ollama) completam o resto inventando.
-            search_res = deep_search(query, max_results=5, read_top=2, max_chars=2500)
-            yield {
-                "type": "tool_end",
-                "tool": "web_search",
-                "success": search_res.get("success", False),
-                "data": search_res
-            }
+            search_res = await run_in_threadpool(deep_search, query, max_results=5, read_top=2, max_chars=2500)
+            yield terminou("web_search", search_res)
             context_injection = (
                 "\n" + format_search_context(search_res) +
                 "\n[INSTRUÇÃO]: Responda usando SÓ os dados acima. Diga de qual site veio cada "
@@ -370,20 +318,10 @@ class AtomBrain:
 
         elif tool_name == "create_markdown":
             topic = intent["topic"]
-            yield {
-                "type": "tool_start",
-                "tool": "web_search",
-                "label": "Pesquisando para o arquivo Markdown",
-                "details": f"Pesquisando dados na web sobre \"{topic}\"..."
-            }
-            search_res = search_web(topic, max_results=4)
-            yield {
-                "type": "tool_end",
-                "tool": "web_search",
-                "success": search_res.get("success", False),
-                "data": search_res
-            }
-            
+            yield comecou("web_search", "Pesquisando para o arquivo", topic)
+            search_res = await run_in_threadpool(search_web, topic, max_results=4)
+            yield terminou("web_search", search_res)
+
             context_injection = (
                 f"\n[INSTRUÇÃO DO PROTOCOLO A.T.O.M.]: O operador pediu para salvar um arquivo Markdown sobre '{topic}'.\n"
                 f"Abaixo estão os dados coletados na web:\n"
@@ -416,52 +354,34 @@ class AtomBrain:
 
         accumulated_response = ""
         api_model_cfg = api_model_manager.get_model(target_model)
-
-        if api_model_cfg or target_model.startswith("api:"):
-            if not api_model_cfg:
-                parts = target_model.split(":", 2)
-                provider = parts[1] if len(parts) > 1 else "google"
-                model_id = parts[2] if len(parts) > 2 else target_model
-                api_model_cfg = {
-                    "id": target_model,
-                    "name": target_model,
-                    "provider": provider,
-                    "model_id": model_id
-                }
-            async for chunk in api_model_manager.chat_stream(
+        if api_model_cfg:
+            resposta = api_model_manager.chat_stream(
                 model_cfg=api_model_cfg,
                 messages=augmented_messages,
                 image_base64=image_base64,
                 session_key=session_key,
                 temperature=temperature,
                 system_prompt=self.system_prompt
-            ):
-                accumulated_response += chunk
-                yield {"type": "token", "content": chunk}
+            )
         else:
-            async for chunk in ollama_manager.chat_stream(
+            resposta = ollama_manager.chat_stream(
                 model=target_model,
                 messages=augmented_messages,
                 temperature=temperature,
                 system_prompt=self.system_prompt
-            ):
-                accumulated_response += chunk
-                yield {"type": "token", "content": chunk}
+            )
+        async for pedaco in resposta:
+            if isinstance(pedaco, dict):  # aviso de que o modelo mudou
+                yield pedaco
+                continue
+            accumulated_response += pedaco
+            yield {"type": "token", "content": pedaco}
 
         # 3. Se a intenção era criar um arquivo markdown, salvar o relatório gerado
         if tool_name == "create_markdown" and accumulated_response.strip():
             topic = intent["topic"]
-            save_res = save_research_markdown(
-                title=f"{topic.title()}",
-                content=accumulated_response,
-                query=topic
-            )
-            yield {
-                "type": "file_created",
-                "tool": "create_markdown",
-                "data": save_res
-            }
-            # Evento SSE dedicado report_created conforme especificação do plano
+            save_res = await run_in_threadpool(
+                save_research_markdown, title=topic.title(), content=accumulated_response, query=topic)
             yield {
                 "type": "report_created",
                 "filename": save_res.get("filename"),

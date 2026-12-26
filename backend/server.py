@@ -7,21 +7,24 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 try:
     import speech_recognition as sr
 except ImportError:
     sr = None
 
 from .core.ollama_client import ollama_manager
-from .core.api_client import api_model_manager
+from .core.api_client import api_model_manager, modelo_recomendado
+from .core.erros import AtomErro, classificar
 from .core.jarvis import jarvis_brain
+from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
+from .tools.comandos import rodar_confirmado, rodar_ou_pedir
 from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
-from .tools.system_tool import get_system_telemetry, execute_os_command, get_environment_info, is_cloud_environment, get_active_window
+from .tools.system_tool import get_system_telemetry, get_environment_info, is_cloud_environment, get_active_window
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("atom.server")
@@ -33,9 +36,10 @@ if not FRONTEND_DIR.exists():
     FRONTEND_DIR = BASE_DIR / "frontend"
 
 # --- LIMITE DE USO DA CHAVE DO SERVIDOR (MODO NUVEM) ---
-# Desligado por padrão (0 = sem limite). Para ligar, defina ATOM_RATE_LIMIT_PER_HOUR
-# na Vercel: visitantes sem chave própria passam a ter N mensagens por IP por hora.
-RATE_LIMIT_PER_HOUR = int(os.environ.get("ATOM_RATE_LIMIT_PER_HOUR", "0") or 0)
+# Uma chave colocada no painel da Vercel ou do Render é usada por qualquer visitante, e a conta é do dono.
+# Desligado por padrão (0 = sem limite, como está em docs/todo.md). Para ligar, defina
+# ATOM_RATE_LIMIT_PER_HOUR com quantos pedidos por hora cada visitante sem chave própria pode fazer.
+RATE_LIMIT_PER_HOUR = int(os.environ.get("ATOM_RATE_LIMIT_PER_HOUR") or 0)
 _usage: Dict[str, deque] = defaultdict(deque)
 
 
@@ -46,33 +50,34 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "desconhecido"
 
 
-def _check_rate_limit(request: Request) -> Optional[int]:
-    """Retorna None se liberado, ou os minutos até liberar se o limite estourou."""
-    if not is_cloud_environment() or RATE_LIMIT_PER_HOUR <= 0:
-        return None
+def _check_rate_limit(request: Request, session_key: Optional[str], uso: str = "conversa") -> None:
+    """Levanta AtomErro quando o visitante sem chave própria passou do limite da hora.
+    Uma conversa falada faz vários pedidos de voz, então a voz tem uma conta à parte, 5 vezes maior."""
+    if (session_key or "").strip() or not is_cloud_environment() or RATE_LIMIT_PER_HOUR <= 0:
+        return
     now = time.time()
-    hits = _usage[_client_ip(request)]
+    hits = _usage[f"{uso}:{_client_ip(request)}"]
     while hits and now - hits[0] > 3600:
         hits.popleft()
-    if len(hits) >= RATE_LIMIT_PER_HOUR:
-        return max(1, int((3600 - (now - hits[0])) // 60) + 1)
+    if len(hits) >= RATE_LIMIT_PER_HOUR * (5 if uso == "voz" else 1):
+        raise AtomErro("limite_do_site", minutes=max(1, int((3600 - (now - hits[0])) // 60) + 1))
     hits.append(now)
-    return None
+
+
+def _falha(e: Exception, status: int = 502, provider: str = "google", key: Optional[str] = None) -> JSONResponse:
+    """Resposta de erro com o código que a tela sabe explicar."""
+    erro = classificar(e, provider, chave=key or "")
+    logger.warning(f"{provider}: {erro.codigo} ({erro.detalhe})")
+    return JSONResponse({"success": False, **erro.dados()}, status_code=status)
 
 
 def _block_in_cloud():
     if is_cloud_environment():
-        raise HTTPException(status_code=403, detail="Indisponível na versão online do A.T.O.M.")
+        raise HTTPException(status_code=403, detail="Isso só funciona no Atom instalado no PC.")
 
 app = FastAPI(title="Atom", version="2.0.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(SoAPropriaTela)
 app.include_router(vault_router)
 
 MAX_VAULT_CONTEXT = 16000
@@ -90,6 +95,7 @@ class ChatRequest(BaseModel):
     session_key: Optional[str] = None
     image_base64: Optional[str] = None
     vault_context: Optional[str] = None  # trechos das notas da própria pessoa, enviados pelo navegador
+    command_id: Optional[str] = None  # comando que a pessoa confirmou na tela
 
 class PullModelRequest(BaseModel):
     model_name: str
@@ -103,13 +109,12 @@ class AddApiModelRequest(BaseModel):
 
 class TestApiModelRequest(BaseModel):
     provider: str
-    model_id: str
-    api_key: str
+    model_id: Optional[str] = None  # sem nome, testa com o recomendado da chave
+    api_key: Optional[str] = None  # sem chave, testa a guardada no servidor
     base_url: Optional[str] = None
 
-class ExecuteCmdRequest(BaseModel):
-    command: str
-    autonomous: Optional[bool] = False
+class ConfirmCmdRequest(BaseModel):
+    id: str
 
 class OpenResearchRequest(BaseModel):
     filename: Optional[str] = None
@@ -139,14 +144,11 @@ def get_models():
         "success": True,
         "local_models": local_models,
         "api_models": api_models,
-        "default_model": jarvis_brain.default_model
+        "env_providers": api_model_manager.providers_with_env_key(),
+        "default_model": jarvis_brain.default_model,
+        # Quem usa a chave do site tem esse tanto por hora; a tela avisa. 0 = sem limite.
+        "limite_por_hora": max(0, RATE_LIMIT_PER_HOUR) if is_cloud_environment() else 0
     }
-
-@app.get("/api/models/google")
-def get_google_models(session_key: Optional[str] = None):
-    """Consulta os modelos do Google Gemini disponíveis para a chave configurada."""
-    models = api_model_manager.list_google_models(session_key=session_key)
-    return {"success": True, "models": models}
 
 class TTSRequest(BaseModel):
     text: str
@@ -161,17 +163,17 @@ def _pcm_to_wav(pcm: bytes, rate: int = 24000) -> bytes:
 
 
 @app.post("/api/tts")
-def text_to_speech(req: TTSRequest):
-    """Voz natural do Gemini. Devolve WAV; se não houver chave, o navegador usa a voz dele."""
-    from fastapi.responses import Response, JSONResponse
+def text_to_speech(req: TTSRequest, request: Request):
+    """Voz natural do Gemini. Devolve WAV; se não der, o navegador usa a voz dele."""
     text = (req.text or "").strip()[:1500]
     if not text:
         return JSONResponse({"success": False, "error": "Texto vazio."}, status_code=400)
-    key = api_model_manager.resolve_api_key({"provider": "google", "env_var": "GEMINI_API_KEY"}, req.session_key)
+    key = api_model_manager.resolve_api_key({"provider": "google"}, req.session_key)
     if not key:
-        return JSONResponse({"success": False, "error": "Sem chave do Gemini para a voz natural."}, status_code=400)
+        return _falha(AtomErro("sem_chave", "google"), 400)
     voice = "".join(ch for ch in (req.voice or "Fenrir") if ch.isalpha())[:32] or "Fenrir"
     try:
+        _check_rate_limit(request, req.session_key, "voz")
         from google.genai import types
         from .core.api_client import genai_client, best_tts_model
         client = genai_client(key)
@@ -197,8 +199,7 @@ def text_to_speech(req: TTSRequest):
             data = _pcm_to_wav(data, int(m.group(1)) if m else 24000)
         return Response(content=data, media_type="audio/wav", headers={"Cache-Control": "no-store"})
     except Exception as e:
-        logger.warning(f"[TTS GEMINI]: {e}")
-        return JSONResponse({"success": False, "error": str(e)[:300]}, status_code=502)
+        return _falha(e, key=key)
 
 
 class LiveSessionRequest(BaseModel):
@@ -207,22 +208,21 @@ class LiveSessionRequest(BaseModel):
 
 
 @app.post("/api/live/session")
-def live_session(req: LiveSessionRequest):
-    """Prepara o modo Live (voz em tempo real com o Gemini). O navegador conecta direto no Google:
+def live_session(req: LiveSessionRequest, request: Request):
+    """Prepara o Ao vivo (voz em tempo real com o Gemini). O navegador conecta direto no Google:
     com a chave colada na aba ele usa a própria chave; com a chave da Vercel recebe um token de uso único."""
-    from fastapi.responses import JSONResponse
-    key = api_model_manager.resolve_api_key({"provider": "google", "env_var": "GEMINI_API_KEY"}, req.session_key)
+    key = api_model_manager.resolve_api_key({"provider": "google"}, req.session_key)
     if not key:
-        return JSONResponse({"success": False, "error": "O modo Live precisa de uma chave do Google AI Studio (Gemini)."}, status_code=400)
+        return _falha(AtomErro("sem_chave", "google"), 400)
     try:
+        _check_rate_limit(request, req.session_key, "live")
         from .core.api_client import genai_client, best_live_model, live_ephemeral_token
         model = best_live_model(genai_client(key), key, native=req.native)
         if req.session_key:
             return {"success": True, "model": model, "auth": "key"}
         return {"success": True, "model": model, "auth": "token", "token": live_ephemeral_token(key)}
     except Exception as e:
-        logger.warning(f"[LIVE]: {e}")
-        return JSONResponse({"success": False, "error": f"Não consegui abrir o modo Live: {str(e)[:200]}"}, status_code=502)
+        return _falha(e, key=key)
 
 
 class LiveToolRequest(BaseModel):
@@ -239,13 +239,13 @@ def live_tool(req: LiveToolRequest):
     from .core.atom import english_query
     from .tools.search_tool import search_web, search_arxiv, read_url_content
     from .tools.markdown_tool import save_research_markdown
-    from .tools.system_tool import open_application, get_system_telemetry, execute_os_command, is_cloud_environment
+    from .tools.system_tool import open_application
     a = req.args or {}
     name = (req.name or "").strip()
     local_only = {"abrir_aplicativo_no_pc", "telemetria_do_pc", "executar_comando_no_pc"}
     try:
         if name in local_only and is_cloud_environment():
-            return {"ok": False, "erro": "Isso só funciona no modo local, com o Atom rodando no PC. Na versão web não dá."}
+            return {"ok": False, "erro": "Isso só funciona no Atom instalado no PC."}
         if name == "buscar_artigos":
             assunto = str(a.get("assunto", "")).strip()
             q_en = english_query(assunto, req.session_key)
@@ -279,7 +279,7 @@ def live_tool(req: LiveToolRequest):
         if name == "telemetria_do_pc":
             return get_system_telemetry()
         if name == "executar_comando_no_pc":
-            return execute_os_command(str(a.get("comando", "")), autonomous=req.autonomous)
+            return rodar_ou_pedir(str(a.get("comando", "")), autonomo=req.autonomous)
         return {"ok": False, "erro": f"Função desconhecida: {name}"}
     except Exception as e:
         logger.warning(f"[LIVE TOOL {name}]: {e}")
@@ -289,13 +289,22 @@ def live_tool(req: LiveToolRequest):
 class ListModelsRequest(BaseModel):
     provider: str
     session_key: Optional[str] = None
+    check: bool = False  # a pessoa acabou de colar a chave: confere se ela vale
 
 
 @app.post("/api/models/list")
-def list_models_for_key(req: ListModelsRequest):
-    """Lista todos os modelos que a chave do provedor libera (chave vai no corpo, nunca na URL)."""
-    models = api_model_manager.list_provider_models(req.provider, session_key=req.session_key)
-    return {"success": bool(models), "models": models}
+async def list_models_for_key(req: ListModelsRequest):
+    """Modelos que a chave libera e o recomendado para conversar (chave vai no corpo, nunca na URL)."""
+    try:
+        models = await run_in_threadpool(api_model_manager.list_provider_models, req.provider, req.session_key, req.check)
+        recomendado = modelo_recomendado(req.provider, [m["model_id"] for m in models])
+        if req.check and req.provider == "nvidia":  # a NVIDIA mostra a lista até para chave errada
+            teste = await api_model_manager.test_connection(req.provider, recomendado, req.session_key)
+            if not teste["success"]:
+                return {**teste, "models": []}
+        return {"success": True, "models": models, "recommended": recomendado and f"api:{req.provider}:{recomendado}"}
+    except AtomErro as e:
+        return {"success": False, "models": [], **e.dados()}
 
 
 @app.post("/api/models/api")
@@ -304,13 +313,13 @@ def add_api_model(req: AddApiModelRequest):
     _block_in_cloud()
     return api_model_manager.add_model(req.model_dump())
 
-@app.delete("/api/models/api/{model_id}")
+@app.delete("/api/models/api/{model_id:path}")
 def delete_api_model(model_id: str):
-    """Remove um modelo de API cadastrado do catálogo."""
+    """Remove um modelo que a pessoa cadastrou."""
     _block_in_cloud()
     success = api_model_manager.delete_model(model_id)
     if not success:
-        raise HTTPException(status_code=404, detail="Modelo não encontrado")
+        raise HTTPException(status_code=404, detail="Esse modelo não está cadastrado.")
     return {"success": True}
 
 @app.post("/api/models/api/test")
@@ -318,8 +327,8 @@ async def test_api_model(req: TestApiModelRequest):
     """Testa uma chave e conexão com a API sem salvar nada no servidor."""
     return await api_model_manager.test_connection(
         provider=req.provider,
-        model_id=req.model_id,
-        api_key=req.api_key,
+        model_id=req.model_id or "",
+        api_key=req.api_key or "",
         base_url=req.base_url
     )
 
@@ -346,7 +355,7 @@ STT_MODEL = os.environ.get("ATOM_STT_MODEL", "gemini-flash-latest")
 
 def _transcribe_with_gemini(content: bytes, mime: str, session_key: Optional[str]) -> Optional[str]:
     """Transcreve a fala com o Gemini (funciona online, sem ffmpeg). Devolve None se não houver chave."""
-    key = api_model_manager.resolve_api_key({"provider": "google", "env_var": "GEMINI_API_KEY"}, session_key)
+    key = api_model_manager.resolve_api_key({"provider": "google"}, session_key)
     if not key:
         return None
     from google.genai import types
@@ -371,96 +380,80 @@ def _transcribe_with_gemini(content: bytes, mime: str, session_key: Optional[str
     return "" if text.lower().strip("[] .") == "silencio" else text
 
 
+def _transcribe_without_key(content: bytes, is_wav: bool) -> str:
+    """Reserva sem chave: o reconhecimento de fala aberto do Google. Devolve "" quando não há fala."""
+    if sr is None:
+        raise AtomErro("sem_chave", "google")
+    buf = io.BytesIO(content)
+    if not is_wav:
+        from pydub import AudioSegment
+        convertido = io.BytesIO()
+        AudioSegment.from_file(buf).export(convertido, format="wav")
+        convertido.seek(0)
+        buf = convertido
+    recognizer = sr.Recognizer()
+    with sr.AudioFile(buf) as source:
+        audio_data = recognizer.record(source)
+    try:
+        return recognizer.recognize_google(audio_data, language="pt-BR")
+    except sr.UnknownValueError:
+        return ""
+    except sr.RequestError as e:
+        raise AtomErro("servico_fora", "google", detalhe=str(e)) from e
+
+
 @app.post("/api/audio/transcribe")
-async def transcribe_audio(audio: UploadFile = File(...), session_key: Optional[str] = Form(None)):
+def transcribe_audio(request: Request, audio: UploadFile = File(...), session_key: Optional[str] = Form(None)):
     """Transcreve o áudio do microfone. O navegador manda WAV; usa o Gemini quando há chave e o
     SpeechRecognition (Google Web Speech) como reserva."""
-    try:
-        content = await audio.read()
-        if not content or len(content) < 400:
-            return {"success": False, "error": "Áudio muito curto ou vazio."}
-        is_wav = content.startswith(b'RIFF')
-        mime = "audio/wav" if is_wav else (audio.content_type or "audio/webm").split(";")[0]
-
-        gemini_error = None
+    content = audio.file.read()
+    is_wav = content.startswith(b'RIFF')
+    mime = "audio/wav" if is_wav else (audio.content_type or "audio/webm").split(";")[0]
+    text, erro = "", None
+    if len(content) >= 400:
         try:
+            _check_rate_limit(request, session_key, "voz")
             text = _transcribe_with_gemini(content, mime, session_key)
-            if text:
-                logger.info("[TRANSCRIÇÃO VIA GEMINI]: ok")
-                return {"success": True, "text": text}
-            if text == "":
-                return {"success": False, "error": "Não ouvi nenhuma fala. Fale um pouco mais perto do microfone."}
-        except Exception as g_err:
-            gemini_error = g_err
-            logger.warning(f"[TRANSCRIÇÃO VIA GEMINI]: falhou, tentando reserva: {g_err}")
-
-        buf = io.BytesIO(content)
-        # Se não começar com cabeçalho RIFF (WAV puro), converter via pydub
-        if not is_wav:
+        except Exception as e:
+            text, erro = None, classificar(e, "google", STT_MODEL, session_key or "")
+            logger.warning(f"[TRANSCRIÇÃO]: Gemini falhou ({erro.codigo}), tentando a reserva")
+        if text is None:
             try:
-                from pydub import AudioSegment
-                seg = AudioSegment.from_file(io.BytesIO(content))
-                buf = io.BytesIO()
-                seg.export(buf, format="wav")
-                buf.seek(0)
-            except Exception as conv_err:
-                logger.warning(f"Tentativa de conversão de formato de áudio: {conv_err}")
+                text = _transcribe_without_key(content, is_wav)
+            except Exception as e:
+                erro = erro or classificar(e, "google")
+                logger.warning(f"[TRANSCRIÇÃO]: reserva falhou ({e})")
+                return {"success": False, **erro.dados()}
+    return {"success": True, "text": text} if text else {"success": False, "code": "sem_fala"}
 
-        if sr is None:
-            if gemini_error:
-                return {"success": False, "error": f"Falha ao transcrever com o Gemini: {gemini_error}"}
-            return {"success": False, "error": "Sem chave do Gemini e sem SpeechRecognition para transcrever o áudio."}
-
-        recognizer = sr.Recognizer()
-
-        with sr.AudioFile(buf) as source:
-            audio_data = recognizer.record(source)
-
-        text = recognizer.recognize_google(audio_data, language="pt-BR")
-        logger.info(f"[TRANSCRIÇÃO DE ÁUDIO SUCESSO]: '{text}'")
-        return {"success": True, "text": text}
-    except sr.UnknownValueError:
-        logger.info("[TRANSCRIÇÃO DE ÁUDIO]: Nenhuma fala compreensível detectada no arquivo.")
-        return {"success": False, "error": "Nenhuma fala audível detectada. Verifique se o microfone está ativo."}
-    except sr.RequestError as e:
-        logger.warning(f"[TRANSCRIÇÃO DE ÁUDIO]: Erro de rede na API Google: {e}")
-        return {"success": False, "error": f"Erro de conexão no serviço de transcrição: {e}"}
-    except Exception as e:
-        logger.error(f"[ERRO TRANSCRIÇÃO]: {e}")
-        return {"success": False, "error": f"Falha ao processar áudio: {str(e)}"}
 
 @app.post("/api/chat/stream")
 async def chat_stream(req: ChatRequest, request: Request):
     """Processa a conversa em tempo real com execução de ferramentas, visão de tela e streaming SSE."""
-    if not (req.session_key and req.session_key.strip()):
-        wait_min = _check_rate_limit(request)
-        if wait_min is not None:
-            msg = (f"Limite de {RATE_LIMIT_PER_HOUR} mensagens por hora da versão online atingido. "
-                   f"Tente de novo em {wait_min} min, ou cole sua própria chave de API no painel de chaves para continuar sem limite.")
-
-            async def limited():
-                yield f"data: {json.dumps({'type': 'error', 'error': msg}, ensure_ascii=False)}\n\n"
-
-            return StreamingResponse(limited(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
-
     messages_payload = [{"role": m.role, "content": m.content} for m in req.messages]
+
+    def evento(dados: Dict[str, Any]) -> str:
+        return f"data: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
     async def sse_generator():
         try:
+            _check_rate_limit(request, req.session_key)
             async for event in jarvis_brain.process_conversation_stream(
                 messages=messages_payload,
                 model=req.model,
-                temperature=req.temperature or 0.7,
+                temperature=0.7 if req.temperature is None else req.temperature,
                 autonomous=req.autonomous or False,
                 session_key=req.session_key,
                 image_base64=req.image_base64,
-                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT]
+                vault_context=(req.vault_context or "")[:MAX_VAULT_CONTEXT],
+                command_id=req.command_id
             ):
-                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                yield evento(event)
         except Exception as e:
-            logger.error(f"Erro no streaming do chat: {e}", exc_info=True)
-            err_payload = {"type": "error", "error": str(e)}
-            yield f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"
+            erro = classificar(e)
+            if erro.codigo == "desconhecido":
+                logger.error(f"Erro no streaming do chat: {e}", exc_info=True)
+            yield evento({"type": "error", **erro.dados()})
 
     return StreamingResponse(
         sse_generator(),
@@ -490,7 +483,7 @@ def get_research_content(filename: str):
     """Retorna o conteúdo do arquivo Markdown solicitado."""
     res = read_research(filename)
     if not res:
-        raise HTTPException(status_code=404, detail="Dossiê não encontrado")
+        raise HTTPException(status_code=404, detail="Não achei esse arquivo.")
     return res
 
 @app.get("/api/researches/{filename}/download")
@@ -498,7 +491,7 @@ def download_research(filename: str):
     """Permite o download direto do arquivo de pesquisa Markdown (.md)."""
     file_path = get_research_file_path(filename)
     if not file_path:
-        raise HTTPException(status_code=404, detail="Relatório não encontrado ou caminho inválido.")
+        raise HTTPException(status_code=404, detail="Não achei esse arquivo.")
     return FileResponse(
         path=str(file_path),
         filename=file_path.name,
@@ -512,9 +505,10 @@ def open_research(req: OpenResearchRequest):
     return open_research_file(req.filename)
 
 @app.post("/api/cmd/execute")
-def execute_command(req: ExecuteCmdRequest):
-    """Execução direta de comando via terminal HUD do operador."""
-    return execute_os_command(req.command, autonomous=req.autonomous or False)
+def execute_command(req: ConfirmCmdRequest):
+    """Roda o comando que a pessoa confirmou na tela. Só vale o código de um comando que o Atom propôs."""
+    _block_in_cloud()
+    return rodar_confirmado(req.id)
 
 @app.get("/api/focus/active-window")
 def focus_active_window():

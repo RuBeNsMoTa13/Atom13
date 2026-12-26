@@ -1,9 +1,36 @@
 /**
  * CLIENTE DE COMUNICAÇÃO COM O BACKEND DO J.A.R.V.I.S.
  * - Suporte a chamadas REST e Streaming Server-Sent Events (SSE).
+ * - Todo problema chega na tela com um `code`; a frase de cada um está em avisos.js.
  */
 
 const API_BASE = window.location.origin;
+
+/** O pedido nem chegou: ou a internet caiu, ou o site/programa do Atom não respondeu. */
+const semResposta = () => ({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' });
+
+const emJson = (corpo) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+
+/** Lê um fluxo de eventos (SSE) e entrega cada um já aberto. */
+async function lerEventos(response, aoChegar, signal = null) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  signal?.addEventListener('abort', () => { reader.cancel().catch(() => {}); });
+  while (!signal?.aborted) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const partes = buffer.split('\n\n');
+    buffer = partes.pop(); // o último pedaço ainda pode estar pela metade
+    for (const parte of partes) {
+      if (!parte.startsWith('data: ')) continue;
+      let evento;
+      try { evento = JSON.parse(parte.slice(6)); } catch (err) { console.error('Evento que não deu para ler:', err); continue; }
+      aoChegar(evento);
+    }
+  }
+}
 
 export const JarvisAPI = {
   /**
@@ -20,29 +47,15 @@ export const JarvisAPI = {
   },
 
   /**
-   * Consulta os modelos do Google Gemini disponíveis na API.
+   * Os modelos que a chave do provedor libera de verdade. `check` testa a chave antes.
+   * A chave vai no corpo do POST, nunca na URL.
    */
-  /** Todos os modelos que a chave do provedor libera. A chave vai no corpo do POST, nunca na URL. */
-  async listProviderModels(provider, sessionKey = null) {
+  async listProviderModels(provider, sessionKey = null, { check = false } = {}) {
     try {
-      const res = await fetch(`${API_BASE}/api/models/list`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, session_key: sessionKey || null })
-      });
+      const res = await fetch(`${API_BASE}/api/models/list`, emJson({ provider, session_key: sessionKey || null, check }));
       return await res.json();
     } catch (e) {
-      return { success: false, models: [], error: e.message };
-    }
-  },
-
-  async getGoogleModels(sessionKey = null) {
-    try {
-      const url = sessionKey ? `${API_BASE}/api/models/google?session_key=${encodeURIComponent(sessionKey)}` : `${API_BASE}/api/models/google`;
-      const res = await fetch(url);
-      return await res.json();
-    } catch (e) {
-      return { success: false, models: [] };
+      return { success: false, models: [], ...semResposta() };
     }
   },
 
@@ -66,7 +79,7 @@ export const JarvisAPI = {
       const res = await fetch(`${API_BASE}/api/researches`);
       return await res.json();
     } catch (e) {
-      return { success: false, items: [] };
+      return { success: false, items: [], ...semResposta() };
     }
   },
 
@@ -78,7 +91,7 @@ export const JarvisAPI = {
       const res = await fetch(`${API_BASE}/api/researches/${encodeURIComponent(filename)}`);
       return await res.json();
     } catch (e) {
-      return { success: false, error: e.message };
+      return { success: false, ...semResposta() };
     }
   },
 
@@ -102,38 +115,13 @@ export const JarvisAPI = {
    * Baixa um novo modelo Ollama com streaming de progresso SSE.
    */
   async pullModel(modelName, onProgress) {
+    let acabou = false;
     try {
-      const response = await fetch(`${API_BASE}/api/models/pull`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model_name: modelName })
-      });
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop(); // Mantém dados incompletos
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.replace('data: ', '').trim());
-              onProgress(data);
-            } catch (err) {
-              console.error("Erro ao decodificar progresso:", err);
-            }
-          }
-        }
-      }
+      const response = await fetch(`${API_BASE}/api/models/pull`, emJson({ model_name: modelName }));
+      await lerEventos(response, (evento) => { acabou = acabou || !!evento.done; onProgress(evento); });
+      if (!acabou) onProgress({ status: 'error', code: 'interrompida', done: true });
     } catch (e) {
-      onProgress({ status: 'error', error: e.message, done: true });
+      onProgress({ status: 'error', ...semResposta(), done: true });
     }
   },
 
@@ -142,14 +130,10 @@ export const JarvisAPI = {
    */
   async addApiModel(modelData) {
     try {
-      const res = await fetch(`${API_BASE}/api/models/api`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(modelData)
-      });
+      const res = await fetch(`${API_BASE}/api/models/api`, emJson(modelData));
       return await res.json();
     } catch (e) {
-      return { success: false, error: e.message };
+      return { success: false, ...semResposta() };
     }
   },
 
@@ -158,12 +142,10 @@ export const JarvisAPI = {
    */
   async deleteApiModel(modelId) {
     try {
-      const res = await fetch(`${API_BASE}/api/models/api/${encodeURIComponent(modelId)}`, {
-        method: 'DELETE'
-      });
+      const res = await fetch(`${API_BASE}/api/models/api/${encodeURIComponent(modelId)}`, { method: 'DELETE' });
       return await res.json();
     } catch (e) {
-      return { success: false, error: e.message };
+      return { success: false, ...semResposta() };
     }
   },
 
@@ -172,14 +154,20 @@ export const JarvisAPI = {
    */
   async testApiModel({ provider, model_id, api_key, base_url }) {
     try {
-      const res = await fetch(`${API_BASE}/api/models/api/test`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, model_id, api_key, base_url })
-      });
+      const res = await fetch(`${API_BASE}/api/models/api/test`, emJson({ provider, model_id, api_key, base_url }));
       return await res.json();
     } catch (e) {
-      return { success: false, error: e.message };
+      return { success: false, ...semResposta() };
+    }
+  },
+
+  /** Roda no PC o comando que a pessoa acabou de aprovar. Só existe na Python. */
+  async runCommand(id) {
+    try {
+      const res = await fetch(`${API_BASE}/api/cmd/execute`, emJson({ id }));
+      return await res.json();
+    } catch (e) {
+      return { success: false, ...semResposta() };
     }
   },
 
@@ -192,7 +180,8 @@ export const JarvisAPI = {
 
   /**
    * Envia uma mensagem e consome a resposta com streaming SSE em tempo real.
-   * Suporta visão multimodal (image_base64) e eventos SSE ricos (client_action, report_created).
+   * Suporta visão multimodal (image_base64). `command_id` é o comando que a pessoa acabou de aprovar.
+   * Termina sempre em um destes: onDone, onError({ code, ... }) ou silêncio, se a pessoa interrompeu.
    */
   async chatStream({
     messages,
@@ -202,98 +191,52 @@ export const JarvisAPI = {
     session_key = null,
     image_base64 = null,
     vault_context = null,
+    command_id = null,
     signal = null,
     onToken,
     onToolStart,
     onToolEnd,
-    onFileCreated,
     onReportCreated,
     onClientAction,
+    onConfirmCommand,
+    onModelChanged,
     onDone,
     onError
   }) {
+    let acabou = false;
+    let comecou = false;
+    const chegou = {
+      token: (e) => { comecou = true; onToken?.(e.content); },
+      tool_start: onToolStart,
+      tool_end: onToolEnd,
+      client_action: onClientAction,
+      report_created: onReportCreated,
+      confirm_command: onConfirmCommand,
+      model_changed: onModelChanged,
+      stream_end: (e) => { acabou = true; onDone?.(e.full_content); },
+      error: (e) => { acabou = true; onError?.(e); }
+    };
     try {
       const headers = { 'Content-Type': 'application/json' };
-      if (session_key) {
-        headers['X-Api-Key'] = session_key;
-      }
-
+      if (session_key) headers['X-Api-Key'] = session_key;
       const response = await fetch(`${API_BASE}/api/chat/stream`, {
         method: 'POST',
-        headers: headers,
-        signal: signal,
-        body: JSON.stringify({
-          messages,
-          model,
-          temperature,
-          autonomous,
-          session_key,
-          image_base64,
-          vault_context
-        })
+        headers,
+        signal,
+        body: JSON.stringify({ messages, model, temperature, autonomous, session_key, image_base64, vault_context, command_id })
       });
-
       if (!response.ok) {
-        throw new Error(`Servidor respondeu com status: ${response.status}`);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      if (signal) {
-        signal.addEventListener('abort', () => {
-          try { reader.cancel(); } catch (e) {}
-        });
-      }
-
-      while (true) {
-        if (signal && signal.aborted) break;
-
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop();
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const rawJson = line.replace('data: ', '').trim();
-            if (!rawJson) continue;
-
-            try {
-              const event = JSON.parse(rawJson);
-
-              if (event.type === 'token' && onToken) {
-                onToken(event.content);
-              } else if (event.type === 'tool_start' && onToolStart) {
-                onToolStart(event);
-              } else if (event.type === 'tool_end' && onToolEnd) {
-                onToolEnd(event);
-              } else if (event.type === 'client_action' && onClientAction) {
-                onClientAction(event);
-              } else if (event.type === 'report_created' && onReportCreated) {
-                onReportCreated(event);
-              } else if (event.type === 'file_created' && onFileCreated) {
-                onFileCreated(event.data);
-              } else if (event.type === 'stream_end' && onDone) {
-                onDone(event.full_content);
-              } else if (event.type === 'error' && onError) {
-                onError(event.error);
-              }
-            } catch (err) {
-              console.error("Erro no parse de evento SSE:", err, rawJson);
-            }
-          }
-        }
-      }
-    } catch (e) {
-      if (e.name === 'AbortError' || signal?.aborted) {
-        // Interrupção manual silenciosa solicitada pelo operador
+        const erro = await response.json().catch(() => ({}));
+        onError?.({ ...erro, code: erro.code || (response.status === 413 ? 'conversa_longa' : 'desconhecido') });
         return;
       }
-      if (onError) onError(e.message);
+      await lerEventos(response, (evento) => { if (!acabou) chegou[evento.type]?.(evento); }, signal);
+      // A conexão caiu no meio: sem isto o Atom ficava "Pensando" para sempre
+      if (!acabou && !signal?.aborted) onError?.({ code: navigator.onLine === false ? 'sem_internet' : 'interrompida' });
+    } catch (e) {
+      if (e.name === 'AbortError' || signal?.aborted || acabou) return;
+      const problema = semResposta();
+      onError?.(comecou && problema.code === 'servidor_fora' ? { code: 'interrompida' } : problema);
     }
   },
 
@@ -314,8 +257,7 @@ export const JarvisAPI = {
 
       return await response.json();
     } catch (e) {
-      console.error("Erro na requisição de transcrição:", e);
-      return { success: false, error: e.message };
+      return { success: false, ...semResposta() };
     }
   },
 

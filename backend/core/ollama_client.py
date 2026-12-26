@@ -4,6 +4,8 @@ import ollama
 
 import urllib.request
 
+from .erros import classificar
+
 logger = logging.getLogger("atom.core.ollama")
 
 # Janela de contexto pedida ao Ollama (tokens). O padrão dele é pequeno.
@@ -62,8 +64,9 @@ class OllamaManager:
         """Faz o pull de um novo modelo com streaming de progresso."""
         try:
             async for progress in await self.async_client.pull(model_name, stream=True):
-                completed = progress.get("completed", 0)
-                total = progress.get("total", 0)
+                # Nos passos sem tamanho (ex.: "pulling manifest") esses campos vêm vazios
+                completed = progress.get("completed") or 0
+                total = progress.get("total") or 0
                 percent = round((completed / total * 100), 1) if total > 0 else 0
                 
                 yield {
@@ -75,11 +78,7 @@ class OllamaManager:
                 }
         except Exception as e:
             logger.error(f"Erro no download do modelo {model_name}: {e}")
-            yield {
-                "status": "error",
-                "error": str(e),
-                "done": True
-            }
+            yield {"status": "error", "done": True, **classificar(e, "ollama", model_name).dados()}
 
     async def chat_stream(
         self,
@@ -88,7 +87,7 @@ class OllamaManager:
         temperature: float = 0.7,
         system_prompt: Optional[str] = None
     ) -> AsyncGenerator[str, None]:
-        """Gera resposta em streaming token por token."""
+        """Gera resposta em streaming token por token. Problema vira AtomErro."""
         full_messages = []
         if system_prompt:
             full_messages.append({"role": "system", "content": system_prompt})
@@ -114,6 +113,6 @@ class OllamaManager:
                     yield content
         except Exception as e:
             logger.error(f"Erro no chat streaming com {model}: {e}")
-            yield f"\n[Erro na comunicação com o modelo local '{model}': {str(e)}]"
+            raise classificar(e, "ollama", model) from e
 
 ollama_manager = OllamaManager()

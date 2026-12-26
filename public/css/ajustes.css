@@ -1,0 +1,126 @@
+/* ==========================================================================
+   AJUSTES: lista curta; cada linha abre só o seu assunto.
+   No PC fica no lugar da conversa; no celular, a tela toda.
+   ========================================================================== */
+.ajustes { display: none; flex-direction: column; min-width: 0; min-height: 0; margin: 0 16px 16px 0; overflow: hidden; border-radius: 20px; background: var(--bg-card); }
+.ajustes.open { display: flex; }
+.hud-cockpit:has(> .ajustes.open) > .hud-chat-panel { display: none; }
+.ajustes .painel-topo h2 { transition: none; }
+.ajustes .painel-topo:has(.painel-voltar:not([hidden])) { padding-left: 14px; }
+.ajustes-pagina { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.ajustes-pagina > *, .ajustes-lista > * { flex: none; }
+.ajustes-lista { display: flex; flex-direction: column; gap: 10px; }
+.ajustes-lista:empty, .grupo:empty { display: none; }
+
+/* ---------- Linhas ---------- */
+.grupo { margin: 0; overflow: hidden; border-radius: 16px; background: var(--balao); }
+.linha {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 54px; padding: 12px 16px; border: 0;
+  background: none; color: var(--text-primary); font: 500 16px/1.3 var(--font-hud); text-align: left;
+}
+.grupo > .linha + .linha { border-top: 1px solid var(--fio); }
+:is(button, label).linha { cursor: pointer; }
+@media (hover: hover) { :is(button, label).linha:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); } }
+.linha > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.linha small { display: block; margin-top: 3px; color: var(--text-muted); font-size: 14px; font-weight: 400; line-height: 1.35; }
+.linha small:empty { display: none; }
+small.is-ok { color: var(--ok); }
+small.is-erro { color: var(--erro); }
+.linha-valor { display: flex; align-items: center; gap: 12px; min-width: 0; margin-left: auto; color: var(--text-muted); font-size: 15px; font-weight: 400; text-align: right; }
+button.linha[data-ajustes] .linha-valor { overflow: hidden; }
+button.linha[data-ajustes]::after { content: '›'; position: relative; top: -2px; flex: none; margin-left: -4px; color: var(--text-muted); font-size: 20px; line-height: 1; }
+button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; }
+/* A régua não encolhe: o número ao lado dela tem que caber */
+.linha-valor:has(input[type="range"]) { flex: none; }
+.linha.is-acao > span:first-child { color: var(--text-secondary); }
+.linha-botoes { display: flex; flex: none; gap: 6px; }
+.linha-botoes .botao, .linha > .botao, .aviso .botao { min-height: 38px; padding: 7px 13px; }
+.linha:has(.linha-botoes > span) { flex-wrap: wrap; }
+.linha-botoes:has(> span) { flex: 1 1 100%; align-items: center; }
+.linha-botoes > span { flex: 1; }
+
+/* Escolha única: bolinha à direita */
+.linha.is-opcao { justify-content: flex-start; }
+.linha.is-opcao > span { flex: 1; }
+.linha.is-opcao[aria-checked="true"] { font-weight: 700; }
+.bolinha { flex: none; width: 20px; height: 20px; border: 2px solid var(--border-muted); border-radius: 50%; }
+[aria-checked="true"] > .bolinha { border: 6px solid var(--botao); }
+.tema-amostra { display: flex; flex: none; overflow: hidden; width: 42px; height: 28px; border-radius: 9px; box-shadow: 0 0 0 1px var(--border-muted); }
+.tema-amostra i { flex: 1; }
+
+/* Liga e desliga */
+.interruptor { position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 20px; background: var(--border-muted); appearance: none; -webkit-appearance: none; cursor: pointer; transition: background .15s; }
+.interruptor::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.interruptor:checked { background: var(--botao); }
+.interruptor:checked::after { transform: translateX(18px); }
+
+/* Duas opções lado a lado */
+.escolha { display: flex; padding: 4px; border-radius: 14px; background: var(--balao); }
+.escolha button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 11px; background: none; color: var(--text-muted); font: 500 15px/1.2 var(--font-hud); cursor: pointer; }
+.escolha button[aria-checked="true"] { background: var(--botao); color: #fff; }
+
+/* Régua */
+.linha input[type="range"] { width: 150px; height: 26px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.linha input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--botao) var(--p, 50%), var(--border-muted) 0); }
+.linha input[type="range"]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--botao) var(--p, 50%), var(--border-muted) 0); }
+.linha input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .2), 0 1px 3px rgba(0, 0, 0, .35); -webkit-appearance: none; }
+.linha input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .2), 0 1px 3px rgba(0, 0, 0, .35); }
+.linha output { min-width: 42px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- Vozes ---------- */
+.vozes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.voz { display: flex; align-items: center; min-width: 0; border: 2px solid transparent; border-radius: 14px; background: var(--balao); }
+.voz.is-ativa { border-color: var(--botao); }
+.voz button { border: 0; background: none; color: inherit; cursor: pointer; }
+.voz-escolher { flex: 1; min-width: 0; padding: 11px 0 11px 13px; color: var(--text-primary); font: 500 16px/1.25 var(--font-hud); text-align: left; }
+.voz-escolher small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 14px; font-weight: 400; }
+.voz-ouvir { display: grid; place-items: center; flex: none; align-self: stretch; width: 44px; color: var(--text-muted) !important; }
+.voz-ouvir:hover { color: var(--text-primary) !important; }
+.voz.is-buscando .voz-ouvir { animation: msg-ponto 1.2s infinite ease-in-out; }
+
+/* ---------- Baixar modelo e atalhos ---------- */
+.baixando { display: flex; flex-direction: column; gap: 8px; }
+.baixando-barra { height: 6px; overflow: hidden; border-radius: 6px; background: var(--border-muted); }
+.baixando-barra i { display: block; width: 0; height: 100%; border-radius: 6px; background: var(--botao); transition: width .3s; }
+.atalhos .linha { min-height: 48px; }
+.atalhos dt { flex: none; }
+.atalhos dd { margin: 0; color: var(--text-muted); font-size: 15px; font-weight: 400; text-align: right; }
+kbd { display: inline-block; min-width: 28px; padding: 5px 8px; border-radius: 8px; background: var(--sel); color: var(--text-primary); font: 600 14px/1.2 var(--font-hud); text-align: center; }
+
+:is(.linha, .escolha button, .voz button, .interruptor, .linha input[type="range"]):focus-visible { outline: 2px solid var(--cyan-core); outline-offset: -2px; }
+.interruptor:focus-visible { outline-offset: 2px; }
+
+/* No modo Gestos a conversa não está na tela: Ajustes abre por cima, à direita */
+@media (min-width: 901px) and (min-height: 501px) {
+  body[data-modo-atom="gestos"] .ajustes.open { position: fixed; top: var(--topo); right: 0; bottom: 0; z-index: 120; width: 404px; box-shadow: 0 16px 48px rgba(0, 0, 0, .35), 0 0 0 1px var(--border-color); }
+}
+
+@media (max-width: 900px), (max-height: 500px) {
+  .ajustes { position: fixed; inset: 0; z-index: 220; margin: 0; padding-top: env(safe-area-inset-top); border-radius: 0; background: var(--bg-space); }
+  .ajustes .painel-topo h2, .historico .painel-topo h2 { font-size: 20px; }
+  .ajustes-pagina { padding: 4px max(16px, calc((100% - 640px) / 2)) calc(24px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- Painel: medidores, comandos rápidos e terminal ---------- */
+.painel-pc, #painel-casa { display: flex; flex-direction: column; gap: 10px; }
+.painel-pc > * { flex: none; }
+.painel-pc .linha { min-height: 46px; padding: 10px 14px; }
+.painel-pc dt { flex: none; color: var(--text-muted); font-size: 15px; font-weight: 400; }
+.painel-pc dd { min-width: 0; margin: 0; font-size: 15px; text-align: right; overflow-wrap: anywhere; }
+.quick-cmd-btn { justify-content: flex-start; }
+.quick-cmd-btn .ic { width: 18px; height: 18px; color: var(--accent-red); }
+.telemetry-card { padding: 12px 14px; border-radius: 14px; background: var(--balao); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text-primary); font: 600 15px/1.3 var(--font-hud); font-variant-numeric: tabular-nums; }
+.hud-progress-bar { height: 6px; margin: 10px 0 8px; overflow: hidden; border-radius: 6px; background: var(--border-muted); }
+.hud-progress-fill { height: 100%; border-radius: 6px; background: var(--botao); transition: width .4s ease; }
+.telemetry-subinfo { display: flex; justify-content: space-between; gap: 10px; color: var(--text-muted); font: 400 14px/1.3 var(--font-hud); }
+.telemetry-subinfo span:empty { display: none; }
+.badge-status { font: 600 14px/1.3 var(--font-hud); }
+.badge-status.online { color: var(--ok); }
+.badge-status.offline { color: var(--erro); }
+.terminal-topo { display: flex; align-items: center; justify-content: space-between; }
+.terminal-topo .rotulo { padding-top: 0; }
+.terminal-logs { height: 200px; padding: 10px 12px; overflow-y: auto; border-radius: 14px; background: var(--balao); color: var(--text-secondary); font: 400 13px/1.45 var(--font-mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.log-line + .log-line { margin-top: 4px; }
+.log-line.sys { color: var(--text-muted); }
+.log-line.cmd { color: var(--alerta); }

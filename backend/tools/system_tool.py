@@ -5,7 +5,9 @@ import shlex
 import shutil
 import re
 import time
+import unicodedata
 from functools import lru_cache
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 
@@ -75,6 +77,9 @@ APP_SHORTCUTS = {
     "chrome": "chrome.exe"
 }
 
+# Nome no Menu Iniciar, quando é diferente do que a pessoa fala
+APP_MENU_NAMES = {"code": "visual studio code", "vscode": "visual studio code", "vs code": "visual studio code"}
+
 # Equivalentes web usados no modo nuvem (o navegador do operador abre a aba)
 CLOUD_WEB_EQUIVALENTS = {
     "calc": "https://www.google.com/search?q=calculadora",
@@ -120,11 +125,17 @@ def is_cloud_safe_command(command: str) -> bool:
     return True
 
 
+# O PowerShell responde na tabela de acentos da janela que abriu o Atom, quase sempre a antiga: "maçã" chegava quebrada.
+# Fica numa linha separada, para não aparecer na mensagem quando o comando da pessoa dá erro.
+RESPONDER_EM_UTF8 = "try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}\n"
+TABELA_ANTIGA = "oem" if os.name == "nt" else "cp850"  # "oem" é a tabela antiga deste Windows; no Brasil, a cp850
+
+
 def _resolve_shell_command(command: str) -> Optional[List[str]]:
     """Retorna o comando para o shell disponível (PowerShell no Windows, pwsh ou sh no Linux)."""
     for exe in ("powershell.exe", "powershell", "pwsh"):
         if shutil.which(exe):
-            return [exe, "-NoProfile", "-NonInteractive", "-Command", command]
+            return [exe, "-NoProfile", "-NonInteractive", "-Command", RESPONDER_EM_UTF8 + command]
     if shutil.which("sh"):
         # Sem shell interpretando o texto: separação segura dos argumentos
         try:
@@ -134,63 +145,103 @@ def _resolve_shell_command(command: str) -> Optional[List[str]]:
     return None
 
 
+def _ler_saida(dados: bytes) -> str:
+    """Programa antigo pode ignorar o UTF-8. Linha por linha, porque um comando só pode misturar as duas tabelas."""
+    linhas = []
+    for linha in (dados or b"").splitlines():
+        try:
+            linhas.append(linha.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            linhas.append(linha.decode(TABELA_ANTIGA, errors="replace"))
+    return "\n".join(linhas).strip()
+
+
+def _simples(texto: str) -> str:
+    """Sem acento, sem pontuação e em minúsculas, para comparar nomes de programas."""
+    sem_acento = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
+    return " ".join(re.findall(r"[a-z0-9]+", sem_acento.lower()))
+
+
+def _atalho_do_menu_iniciar(nome: str) -> Optional[str]:
+    """Atalho do Menu Iniciar com esse nome, o mais parecido primeiro."""
+    procurado = _simples(nome)
+    achados = []
+    for variavel in ("APPDATA", "PROGRAMDATA"):
+        raiz = os.environ.get(variavel)
+        if not raiz or not procurado:
+            continue
+        for atalho in (Path(raiz) / "Microsoft" / "Windows" / "Start Menu" / "Programs").rglob("*.lnk"):
+            titulo = _simples(atalho.stem)
+            if re.search(r"\b(?:uninstall|desinstalar|remover)\b", titulo):
+                continue
+            if titulo == procurado:
+                achados.append((0, len(titulo), str(atalho)))
+            elif titulo.startswith(procurado + " "):
+                achados.append((1, len(titulo), str(atalho)))
+            elif set(procurado.split()) <= set(titulo.split()):
+                achados.append((2, len(titulo), str(atalho)))
+    return min(achados)[2] if achados else None
+
+
+def _iniciar(alvo: str) -> bool:
+    """Abre um programa pelo nome ou caminho, sem passar o texto por um terminal."""
+    try:
+        if hasattr(os, "startfile"):
+            os.startfile(alvo)
+            return True
+        caminho = shutil.which(alvo)
+        if not caminho:
+            return False
+        subprocess.Popen([caminho], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
 def open_application(app_name: str) -> Dict[str, Any]:
     """
-    Abre aplicativos comuns do Windows ou URLs no navegador padrão.
-    - Local (Windows): executa o .exe ou usa os.startfile.
-    - Nuvem: devolve a intenção `client_action` para o navegador do operador abrir o link.
+    Abre um programa instalado ou um site.
+    - Local (Windows): só programa conhecido, do Menu Iniciar ou do PATH, e endereço http(s).
+      O nome nunca vira comando: "calc & del x" não abre nada.
+    - Nuvem: devolve a intenção `client_action` para o navegador da pessoa abrir o link.
     """
-    cleaned = app_name.strip().lower()
+    pedido = (app_name or "").strip()
+    cleaned = pedido.lower()
     is_url = cleaned.startswith("http://") or cleaned.startswith("https://")
 
     # --- MODO NUVEM: nunca executa binários no container ---
     if is_cloud_environment():
-        url = app_name.strip() if is_url else CLOUD_WEB_EQUIVALENTS.get(cleaned)
+        url = pedido if is_url else CLOUD_WEB_EQUIVALENTS.get(cleaned)
         if url:
-            return {
-                "success": True,
-                "client_action": "open_url",
-                "url": url,
-                "message": f"Modo nuvem: o navegador do operador abrirá {url}"
-            }
+            return {"success": True, "client_action": "open_url", "url": url, "message": f"O navegador vai abrir {url}"}
         return {
             "success": False,
             "cloud_blocked": True,
-            "error": f"'{app_name}' é um aplicativo nativo do Windows e não pode ser aberto no modo nuvem."
+            "error": f"Só o Atom instalado no PC abre programas. '{pedido}' não abre pelo site."
         }
 
     # --- MODO LOCAL (WINDOWS) ---
     if is_url:
-        try:
-            if hasattr(os, "startfile"):
-                os.startfile(app_name.strip())
-                return {"success": True, "message": f"URL aberta no navegador: {cleaned}"}
-            return {"success": True, "client_action": "open_url", "url": app_name.strip(),
-                    "message": "Navegador do operador abrirá o link."}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        if hasattr(os, "startfile") and _iniciar(pedido):
+            return {"success": True, "message": f"Abri {pedido} no navegador."}
+        return {"success": True, "client_action": "open_url", "url": pedido, "message": f"O navegador vai abrir {pedido}"}
 
-    # Verificar atalhos
-    target = APP_SHORTCUTS.get(cleaned, cleaned)
-    try:
-        # Se for um executável direto ou comando do sistema
-        proc = subprocess.Popen(
-            target,
-            shell=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        return {
-            "success": True,
-            "message": f"Aplicativo '{app_name}' iniciado com sucesso (PID: {proc.pid})."
-        }
-    except Exception as e:
-        return {"success": False, "error": f"Falha ao iniciar {app_name}: {str(e)}"}
+    conhecido = APP_SHORTCUTS.get(cleaned)
+    atalho = _atalho_do_menu_iniciar(APP_MENU_NAMES.get(cleaned, pedido))
+    if conhecido and conhecido.endswith(".exe"):
+        candidatos = [conhecido, atalho]
+    else:
+        no_path = shutil.which(conhecido or cleaned) if re.fullmatch(r"[\w.\-]+", conhecido or cleaned) else None
+        candidatos = [atalho, no_path]
+    if any(_iniciar(alvo) for alvo in candidatos if alvo):
+        return {"success": True, "message": f"Abri {pedido} no PC."}
+    return {"success": False, "error": f"Não achei o programa '{pedido}' neste PC."}
+
 
 def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False) -> Dict[str, Any]:
     """
     Executa comandos do sistema operacional de forma controlada.
-    - Local (Windows): PowerShell com bloqueio de comandos destrutivos (exceto modo autônomo).
+    - Local (Windows): PowerShell. `autonomous` quer dizer que a pessoa confirmou este comando ou ligou o Modo autônomo.
     - Nuvem: sandbox com allowlist somente-leitura, mesmo no modo autônomo.
     """
     if not command or not command.strip():
@@ -206,7 +257,7 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
             "blocked": True,
             "cloud_blocked": True,
             "command": command,
-            "error": "Modo nuvem: apenas comandos de leitura (ex: date, whoami, uname, ls) são permitidos no container."
+            "error": "Comandos só rodam no Atom instalado no PC."
         }
 
     # Checagem de segurança
@@ -216,7 +267,7 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
             "blocked": True,
             "requires_confirmation": True,
             "command": command,
-            "error": "Comando com potencial de dano ao sistema identificado. Requer confirmação explícita do operador."
+            "error": "Esse comando pode apagar dados ou desligar o PC e precisa de confirmação."
         }
 
     argv = _resolve_shell_command(command)
@@ -224,7 +275,7 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
         return {
             "success": False,
             "command": command,
-            "error": "Nenhum shell compatível (PowerShell/pwsh/sh) disponível neste ambiente."
+            "error": "Não achei o PowerShell neste computador."
         }
 
     start_time = time.time()
@@ -233,15 +284,13 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
         process = subprocess.run(
             argv,
             capture_output=True,
-            text=True,
             timeout=timeout,
-            encoding="utf-8",
-            errors="replace"
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"}  # o Python que a pessoa rodar também responde em UTF-8
         )
         elapsed = round(time.time() - start_time, 2)
         
-        stdout = process.stdout.strip()
-        stderr = process.stderr.strip()
+        stdout = _ler_saida(process.stdout)
+        stderr = _ler_saida(process.stderr)
         
         return {
             "success": process.returncode == 0,
@@ -256,13 +305,13 @@ def execute_os_command(command: str, timeout: int = 15, autonomous: bool = False
             "success": False,
             "timeout": True,
             "command": command,
-            "error": f"O comando excedeu o tempo limite de {timeout} segundos."
+            "error": f"O comando passou de {timeout} segundos e foi interrompido."
         }
     except Exception as e:
         return {
             "success": False,
             "command": command,
-            "error": f"Erro na execução do sistema: {str(e)}"
+            "error": f"O comando não abriu: {e}"
         }
 
 _CURRENT_PROCESS = None
@@ -288,7 +337,6 @@ def get_system_telemetry() -> Dict[str, Any]:
     """
     try:
         import psutil
-        from pathlib import Path
 
         proc = _get_process()
         virtual_mem = psutil.virtual_memory()

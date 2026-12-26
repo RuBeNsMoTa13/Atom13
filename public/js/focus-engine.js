@@ -8,6 +8,7 @@ import { evaluateVisionSample } from './focus-vision.js';
 
 const CONFIG_KEY = 'atom_focus_config';
 const HISTORY_KEY = 'atom_focus_history';
+const OPEN_KEY = 'atom_focus_aberta';
 const MAX_HISTORY = 30;
 
 export const DEFAULT_ALERT_PHRASES = {
@@ -124,6 +125,21 @@ function parseKeywords(value) {
     .filter(Boolean);
 }
 
+const isWordChar = (ch) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+
+/**
+ * A palavra tem que começar no início de uma palavra do título ("x.com" não é linux.com).
+ * Endereço de site tem que bater inteiro; as outras aceitam o resto da palavra ("aula" vale para "aulas").
+ */
+function hasKeyword(haystack, keyword) {
+  const isSite = /\.\p{L}+$/u.test(keyword);
+  for (let i = haystack.indexOf(keyword); i >= 0; i = haystack.indexOf(keyword, i + 1)) {
+    const startsWord = !isWordChar(haystack[i - 1]) || !isWordChar(keyword[0]);
+    if (startsWord && !(isSite && isWordChar(haystack[i + keyword.length]))) return true;
+  }
+  return false;
+}
+
 /**
  * Classifica o título/processo da janela ativa no Windows local.
  */
@@ -147,14 +163,14 @@ export function classifyWindowTitle(title, processName = '', config = DEFAULT_FO
 
   const allowed = parseKeywords(config.allowedKeywords);
   for (let i = 0; i < allowed.length; i++) {
-    if (haystack.includes(allowed[i])) {
+    if (hasKeyword(haystack, allowed[i])) {
       return { distracting: false, allowed: true, matched: allowed[i], title: titleStr, process: procStr };
     }
   }
 
   const distracting = parseKeywords(config.distractingKeywords);
   for (let i = 0; i < distracting.length; i++) {
-    if (haystack.includes(distracting[i])) {
+    if (hasKeyword(haystack, distracting[i])) {
       return { distracting: true, matched: distracting[i], title: titleStr, process: procStr };
     }
   }
@@ -229,6 +245,7 @@ export function buildFocusMarkdownReport(session) {
     `| **Tempo Focado** | ${formatDurationMs(s.focusedMs)} |`,
     `| **Tempo Distraído** | ${formatDurationMs(s.distractedMs)} |`,
     `| **Tempo Ausente** | ${formatDurationMs(s.absentMs)} |`,
+    ...(s.unseenMs >= 1000 ? [`| **Tempo com a Tela Apagada** | ${formatDurationMs(s.unseenMs)} |`] : []),
     `| **Taxa de Foco** | ${s.focusPercent ?? 100}% |`,
     `| **Melhor Sequência Focada** | ${formatDurationMs(s.bestStreakMs)} |`,
     `| **Total de Distrações** | ${s.distractionCount ?? 0} |`,
@@ -321,10 +338,27 @@ export const FocusStorage = {
       localStorage.removeItem(HISTORY_KEY);
     } catch (e) {}
   },
+
+  /** Sessão em andamento, para não se perder se a página recarregar. */
+  saveOpen(state) {
+    try {
+      if (state) localStorage.setItem(OPEN_KEY, JSON.stringify(state));
+      else localStorage.removeItem(OPEN_KEY);
+    } catch (e) {}
+  },
+
+  loadOpen() {
+    try {
+      return JSON.parse(localStorage.getItem(OPEN_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  },
 };
 
 /**
  * Cria ticker resistente ao throttling de abas em segundo plano via Web Worker inline.
+ * Quando a tela apaga ou o computador dorme, a volta entrega o tempo todo de uma vez.
  */
 export function createBackgroundTicker(intervalMs, onTick) {
   let worker = null;
@@ -335,7 +369,7 @@ export function createBackgroundTicker(intervalMs, onTick) {
 
   const tick = () => {
     const now = Date.now();
-    const dt = Math.max(0, Math.min(now - lastTs, 5000));
+    const dt = Math.max(0, now - lastTs);
     lastTs = now;
     onTick(dt, now);
   };
@@ -356,6 +390,8 @@ export function createBackgroundTicker(intervalMs, onTick) {
   }
 
   return {
+    /** Recomeça a contagem daqui: o que ficou para trás não conta. */
+    reset() { lastTs = Date.now(); },
     stop() {
       if (worker) {
         try { worker.terminate(); } catch (e) {}
@@ -372,6 +408,17 @@ export function createBackgroundTicker(intervalMs, onTick) {
     },
   };
 }
+
+/** Um salto maior que isto quer dizer que ninguém estava olhando: tela apagada, aba congelada, computador dormindo. */
+export const GAP_MS = 5000;
+/** Sumiu por mais tempo que isto: a sessão espera pausada, em vez de contar a noite inteira como estudo. */
+export const MAX_GAP_MS = 3 * 60 * 60 * 1000;
+
+/** O que a sessão precisa para continuar depois de recarregar a página. */
+const SAVED_FIELDS = [
+  'phase', 'pausedFromPhase', 'sessionId', 'startedAt', 'elapsedMs', 'breakMs', 'focusedMs', 'distractedMs', 'absentMs', 'unseenMs',
+  'currentStreakMs', 'bestStreakMs', 'distractionCount', 'pomodorosCompleted', 'phaseRemainingMs', 'events', 'sessionWhitelist', 'watching',
+];
 
 /**
  * Máquina de estado híbrida de atenção, Pomodoro e escalonamento de alertas.
@@ -393,6 +440,8 @@ export class FocusEngine {
     this.focusedMs = 0;
     this.distractedMs = 0;
     this.absentMs = 0;
+    this.unseenMs = 0; // contou, mas a câmera não estava vendo
+    this.watching = false; // já teve câmera ou janela para olhar nesta sessão
     this.currentStreakMs = 0;
     this.bestStreakMs = 0;
     this.distractionCount = 0;
@@ -530,45 +579,109 @@ export class FocusEngine {
   }
 
   startBreak() {
-    if (this.attentionState !== 'focused') {
-      const lastEv = this.events[this.events.length - 1];
-      if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
-    }
-    this.phase = 'BREAK';
-    this.phaseRemainingMs = Math.max(1, Number(this.config.breakMinutes) || 5) * 60000;
-    this.attentionState = 'focused';
-    this.activeIssue = null;
-    this.activeIssueDurationMs = 0;
-    this.pendingIssue = null;
-    this.pendingIssueMs = 0;
-    this.recoveryMs = 0;
+    this.setPhase('BREAK');
+    return this.announcePhase();
+  }
+
+  startStudyBlock() {
+    this.setPhase('RUNNING');
+    return this.announcePhase();
+  }
+
+  setPhase(phase) {
+    this.clearIssue();
+    this.phase = phase;
+    const minutes = phase === 'BREAK' ? Number(this.config.breakMinutes) || 5 : Number(this.config.studyMinutes) || 25;
+    this.phaseRemainingMs = Math.max(1, minutes) * 60000;
+  }
+
+  announcePhase() {
     const snap = this.getSnapshot();
-    this.callbacks.onPhaseChange?.('break', snap);
+    this.callbacks.onPhaseChange?.(this.phase === 'BREAK' ? 'break' : 'study', snap);
     this.callbacks.onStateChange?.(snap);
     return snap;
   }
 
-  startStudyBlock() {
-    this.phase = 'RUNNING';
-    this.phaseRemainingMs = Math.max(1, Number(this.config.studyMinutes) || 25) * 60000;
+  /** Fecha a distração em aberto, com a duração que ela teve. */
+  clearIssue() {
+    if (this.attentionState !== 'focused') {
+      const lastEv = this.events[this.events.length - 1];
+      if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
+    }
     this.attentionState = 'focused';
     this.activeIssue = null;
     this.activeIssueDurationMs = 0;
     this.pendingIssue = null;
     this.pendingIssueMs = 0;
     this.recoveryMs = 0;
+  }
+
+  /**
+   * Tempo em que ninguém estava olhando. O relógio anda o tempo certo, bloco por bloco, mas isso
+   * não vira distração nem ausência. Sem câmera nem janela para vigiar, conta como foco, como sempre.
+   */
+  passUnseen(gapMs) {
+    if (gapMs > MAX_GAP_MS) {
+      this.clearIssue();
+      this.pause();
+      return this.getSnapshot();
+    }
+    this.clearIssue();
+    let left = gapMs;
+    let turned = false;
+    while (left > 0) {
+      const timed = this.config.pomodoroEnabled;
+      const part = timed ? Math.min(left, Math.max(0, this.phaseRemainingMs)) : left;
+      left -= part;
+      if (this.phase === 'BREAK') this.breakMs += part;
+      else {
+        this.elapsedMs += part;
+        if (this.watching) this.unseenMs += part;
+        else this.addFocus(part);
+      }
+      if (!timed) break;
+      this.phaseRemainingMs -= part;
+      if (this.phaseRemainingMs > 0) break;
+      if (this.phase === 'RUNNING') this.pomodorosCompleted += 1;
+      this.setPhase(this.phase === 'RUNNING' ? 'BREAK' : 'RUNNING');
+      turned = true;
+    }
+    if (turned) return this.announcePhase();
     const snap = this.getSnapshot();
-    this.callbacks.onPhaseChange?.('study', snap);
-    this.callbacks.onStateChange?.(snap);
+    this.callbacks.onTick?.(snap);
     return snap;
+  }
+
+  addFocus(ms) {
+    this.focusedMs += ms;
+    this.currentStreakMs += ms;
+    if (this.currentStreakMs > this.bestStreakMs) this.bestStreakMs = this.currentStreakMs;
+  }
+
+  /** Sessão aberta, pronta para guardar. null quando não há sessão. */
+  saveState(now = Date.now()) {
+    if (this.phase === 'IDLE') return null;
+    const state = { savedAt: now, pomodoroEnabled: !!this.config.pomodoroEnabled, researchTrail: [...this.researchTrail] };
+    SAVED_FIELDS.forEach((key) => { state[key] = this[key]; });
+    return state;
+  }
+
+  /** Continua uma sessão guardada. O tempo fora da página conta como tela apagada. */
+  restoreState(state, now = Date.now()) {
+    if (!state || !['RUNNING', 'BREAK', 'PAUSED'].includes(state.phase)) return false;
+    this.resetState();
+    SAVED_FIELDS.forEach((key) => { if (state[key] != null) this[key] = state[key]; });
+    this.researchTrail = new Map(Array.isArray(state.researchTrail) ? state.researchTrail : []);
+    this.updateConfig({ pomodoroEnabled: !!state.pomodoroEnabled });
+    const away = Math.max(0, now - (Number(state.savedAt) || now));
+    if (this.phase !== 'PAUSED') this.passUnseen(away);
+    this.callbacks.onStateChange?.(this.getSnapshot());
+    return true;
   }
 
   stop() {
     if (this.phase === 'IDLE') return null;
-    if (this.attentionState !== 'focused') {
-      const lastEv = this.events[this.events.length - 1];
-      if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
-    }
+    this.clearIssue();
     const summary = this.buildSessionSummary();
     this.phase = 'IDLE';
     this.callbacks.onSessionEnd?.(summary);
@@ -576,11 +689,13 @@ export class FocusEngine {
     return summary;
   }
 
-  step(dtMs, { visionSample = null, windowInfo = null, now = Date.now() } = {}) {
+  step(dtMs, { visionSample = null, windowInfo = null, now = Date.now(), unseen = false } = {}) {
     const dt = Math.max(0, Number(dtMs) || 0);
     if (this.phase === 'IDLE' || this.phase === 'PAUSED') {
       return this.getSnapshot();
     }
+    if (visionSample || windowInfo) this.watching = true;
+    if (unseen || dt > GAP_MS) return this.passUnseen(dt);
 
     if (this.phase === 'BREAK') {
       this.breakMs += dt;
@@ -676,31 +791,10 @@ export class FocusEngine {
         const lastEv = this.events[this.events.length - 1];
         if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
 
-        if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveGraceMs) {
-          if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
-            this.lastVoiceAlertAt = now;
-            const phrase = pickAlertPhrase(
-              rawIssue.reason,
-              {
-                matched: rawIssue.matched,
-                title: this.lastWindow?.title,
-                process: this.lastWindow?.process,
-              },
-              this.voiceAlertSeed++,
-              this.config.alertPhrases
-            );
-            this.callbacks.onVoiceAlert?.({
-              ...rawIssue,
-              phrase,
-              durationMs: this.activeIssueDurationMs,
-            });
-          }
-        }
+        if (this.activeIssueDurationMs >= effectiveGraceMs) this.speakIssue(rawIssue, now, voiceCooldownMs);
       } else {
         // Dentro da janela de tolerância
-        this.focusedMs += dt;
-        this.currentStreakMs += dt;
-        if (this.currentStreakMs > this.bestStreakMs) this.bestStreakMs = this.currentStreakMs;
+        this.addFocus(dt);
 
         this.pendingIssue = { ...rawIssue };
         this.pendingIssueMs += dt;
@@ -727,25 +821,7 @@ export class FocusEngine {
             durationMs: this.activeIssueDurationMs,
           });
 
-          if (this.config.voiceAlerts && this.activeIssueDurationMs >= effectiveGraceMs) {
-            if (this.lastVoiceAlertAt === null || (now - this.lastVoiceAlertAt) >= voiceCooldownMs) {
-              this.lastVoiceAlertAt = now;
-              const phrase = pickAlertPhrase(
-                rawIssue.reason,
-                {
-                  matched: rawIssue.matched,
-                  title: this.lastWindow?.title,
-                  process: this.lastWindow?.process,
-                },
-                this.voiceAlertSeed++
-              );
-              this.callbacks.onVoiceAlert?.({
-                ...rawIssue,
-                phrase,
-                durationMs: this.activeIssueDurationMs,
-              });
-            }
-          }
+          this.speakIssue(rawIssue, now, voiceCooldownMs);
         }
       }
     } else {
@@ -761,9 +837,7 @@ export class FocusEngine {
           this.activeIssue = null;
           this.activeIssueDurationMs = 0;
           this.recoveryMs = 0;
-          this.focusedMs += dt;
-          this.currentStreakMs += dt;
-          if (this.currentStreakMs > this.bestStreakMs) this.bestStreakMs = this.currentStreakMs;
+          this.addFocus(dt);
         } else {
           if (this.attentionState === 'absent') this.absentMs += dt;
           else this.distractedMs += dt;
@@ -772,15 +846,27 @@ export class FocusEngine {
           if (lastEv) lastEv.durationMs = this.activeIssueDurationMs;
         }
       } else {
-        this.focusedMs += dt;
-        this.currentStreakMs += dt;
-        if (this.currentStreakMs > this.bestStreakMs) this.bestStreakMs = this.currentStreakMs;
+        this.addFocus(dt);
       }
     }
 
     const snap = this.getSnapshot();
     this.callbacks.onTick?.(snap);
     return snap;
+  }
+
+  /** Aviso falado, com a frase que a pessoa escolheu e respeitando a espera entre um e outro. */
+  speakIssue(issue, now, cooldownMs) {
+    if (!this.config.voiceAlerts) return;
+    if (this.lastVoiceAlertAt !== null && now - this.lastVoiceAlertAt < cooldownMs) return;
+    this.lastVoiceAlertAt = now;
+    const phrase = pickAlertPhrase(
+      issue.reason,
+      { matched: issue.matched, title: this.lastWindow?.title, process: this.lastWindow?.process },
+      this.voiceAlertSeed++,
+      this.config.alertPhrases
+    );
+    this.callbacks.onVoiceAlert?.({ ...issue, phrase, durationMs: this.activeIssueDurationMs });
   }
 
   getFocusPercent() {
@@ -802,6 +888,7 @@ export class FocusEngine {
       focusedMs: this.focusedMs,
       distractedMs: this.distractedMs,
       absentMs: this.absentMs,
+      unseenMs: this.unseenMs,
       currentStreakMs: this.currentStreakMs,
       bestStreakMs: this.bestStreakMs,
       distractionCount: this.distractionCount,
@@ -825,6 +912,7 @@ export class FocusEngine {
       focusedMs: this.focusedMs,
       distractedMs: this.distractedMs,
       absentMs: this.absentMs,
+      unseenMs: this.unseenMs,
       bestStreakMs: this.bestStreakMs,
       distractionCount: this.distractionCount,
       pomodorosCompleted: this.pomodorosCompleted,

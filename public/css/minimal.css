@@ -7,128 +7,8 @@
 
 /* ---------- Fundo e moldura: menos ruído ---------- */
 .hud-background-grid { display: none !important; }
-.hud-sidebar::before, .hud-sidebar::after,
-.hud-centerstage::before, .hud-centerstage::after,
-.hud-chat-panel::before, .hud-chat-panel::after,
-.hud-drawer::before, .hud-drawer::after,
-.hud-modal-window::before, .hud-modal-window::after { display: none !important; }
-
-.panel-tag:not(#env-tag) { display: none !important; }
-
-/* ---------- Topo ---------- */
-.status-indicator-badge {
-  background: none !important;
-  border: none !important;
-  padding: 0 !important;
-}
-.status-indicator-badge .status-label {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-.model-selector-container .hud-label { display: none; }
-
-/* Botões do topo só com ícone (o título explica no hover) */
-@media (min-width: 761px) {
-  .header-right .hud-btn-nav {
-    height: 40px;
-    padding: 0 12px !important;
-    gap: 6px;
-    justify-content: center;
-    font-size: 12px !important;
-    position: relative;
-    border-color: var(--border-color) !important;
-    background: transparent !important;
-    color: var(--text-secondary) !important;
-  }
-  .header-right .hud-btn-nav:hover { border-color: var(--text-primary) !important; color: var(--text-primary) !important; }
-  .header-right .hud-btn-nav .btn-icon { margin: 0 !important; }
-}
-.atom-square-btn.active { border-color: var(--accent-red); color: var(--accent-red); }
-
-/* ---------- Layout: duas colunas; painel lateral só quando pedir ---------- */
-@media (min-width: 761px) {
-  body .hud-cockpit {
-    grid-template-columns: minmax(360px, 1fr) minmax(360px, 30vw) !important;
-  }
-  body .hud-telemetry-panel { display: none; }
-
-  /* Abre o painel: botão do topo, ou Modo Foco em uso (câmera/sessão) */
-  body.side-panel-open .hud-cockpit,
-  body .hud-cockpit:has(#focus-cam-dock:not(.hidden)),
-  body .hud-cockpit:has(#focus-telemetry-card:not(.hidden)) {
-    grid-template-columns: minmax(260px, 20vw) minmax(320px, 1fr) minmax(340px, 28vw) !important;
-  }
-  body.side-panel-open .hud-telemetry-panel,
-  body .hud-telemetry-panel:has(#focus-cam-dock:not(.hidden)),
-  body .hud-telemetry-panel:has(#focus-telemetry-card:not(.hidden)) { display: flex; }
-
-  /* Aberto só pelo Foco: mostra só câmera e cartão do Foco */
-  body:not(.side-panel-open) .hud-telemetry-panel > .panel-header,
-  body:not(.side-panel-open) .hud-telemetry-panel .telemetry-card:not(.focus-telemetry-card),
-  body:not(.side-panel-open) .hud-telemetry-panel .quick-commands-section,
-  body:not(.side-panel-open) .hud-telemetry-panel .terminal-preview-container { display: none !important; }
-}
-
-/* Painéis mais leves */
-.hud-sidebar, .hud-chat-panel {
-  background: color-mix(in srgb, var(--bg-card) 70%, transparent) !important;
-  border: 1px solid var(--border-color) !important;
-  box-shadow: none !important;
-}
-.hud-centerstage {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-/* ---------- Palco do Atom: um botão principal, o resto em ícones ---------- */
-@media (min-width: 761px) {
-  .voice-controls-bar {
-    display: flex !important;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 10px !important;
-  }
-  .voice-controls-bar .hud-control-toggle {
-    width: 44px; height: 44px; min-width: 44px;
-    padding: 0 !important;
-    border-radius: 50% !important;
-    justify-content: center;
-    background: transparent !important;
-    border: 1px solid var(--border-color) !important;
-    color: var(--text-muted) !important;
-  }
-  .voice-controls-bar .hud-control-toggle .toggle-label { display: none; }
-  .voice-controls-bar .hud-control-toggle .toggle-icon { margin: 0 !important; display: grid; place-items: center; }
-  .voice-controls-bar .hud-control-toggle:hover { border-color: var(--text-primary) !important; color: var(--text-primary) !important; }
-  .voice-controls-bar .hud-control-toggle.active {
-    border-color: var(--accent-red) !important;
-    color: var(--accent-red) !important;
-    background: color-mix(in srgb, var(--accent-red) 8%, transparent) !important;
-  }
-  /* botão principal no meio */
-  .voice-controls-bar #mic-toggle-btn { order: 3; margin: 0 6px; }
-  #screen-share-btn { order: 1; }
-  #focus-toggle-btn { order: 2; }
-  #live-toggle-btn { order: 4; }
-  #tts-toggle-btn { order: 5; }
-  #sfx-toggle-btn { order: 6; }
-
-  .atom-shortcuts { opacity: 0.7; }
-  .atom-shortcuts:not([open]) { border-color: transparent !important; background: none !important; }
-}
 
 /* ---------- Pomodoro: anel minimalista ---------- */
-.atom-stage-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(16px, 3vw, 40px);
-  flex-wrap: nowrap;
-  max-width: 100%;
-}
 /* O despertador retrô (Creme / Azul Noite) continua o padrão, com o visual
    original. "Anel minimalista" é uma opção do Modelo do relógio. */
 .atom-pomodoro-clock.theme-anel .pomo-bell,
@@ -173,13 +53,6 @@
 /* ---------- Câmera: mesmo visual dos outros cartões ---------- */
 .focus-pip-actions { flex-wrap: nowrap !important; }
 .focus-cam-head { flex-wrap: nowrap !important; }
-@media (min-width: 761px) {
-  body:not(.side-panel-open) .hud-telemetry-panel {
-    background: transparent !important;
-    border-color: transparent !important;
-    padding-left: 0; padding-right: 0;
-  }
-}
 .focus-cam-widget {
   border-radius: var(--border-radius-md);
   border: 1px solid var(--border-color) !important;
@@ -254,8 +127,7 @@
 .focus-alarm-row-min .focus-alarm-listen { flex: 0 0 auto; }
 
 /* ---------- Celular ---------- */
-@media (max-width: 760px) {
-  .hud-telemetry-panel .quick-commands-section { display: none !important; }
+@media (max-width: 900px), (max-height: 500px) {
 
   /* Câmera fixa no topo da aba Foco (destacar continua possível) */
   .focus-cam-dock:not(.hidden) { margin-bottom: 10px; }
@@ -269,48 +141,9 @@
   #focus-drawer .focus-session-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   #focus-drawer .focus-session-controls > button { flex: 1 1 40%; justify-content: center; }
   .focus-group > summary { min-height: 40px; font-size: 13px; }
-
-  /* Pomodoro ao lado do Atom no topo: menor */
-  .atom-stage-row { gap: 12px; }
-  .atom-pomodoro-clock .pomo-retro { zoom: 0.55; }
-  .atom-pomodoro-clock .atom-pomo-btn { min-height: 28px !important; padding: 2px 10px !important; }
 }
 /* Câmera destacada tem mais botões (tamanho): deixa quebrar linha */
 .focus-cam-widget.is-floating .focus-cam-head,
 .focus-cam-widget.is-floating .focus-pip-actions { flex-wrap: wrap !important; row-gap: 4px; }
 
 /* ---------- Nomes curtos nos ícones (ninguém precisa adivinhar) ---------- */
-@media (min-width: 761px) {
-  .voice-controls-bar { align-items: flex-start !important; row-gap: 22px !important; margin-bottom: 18px; }
-  .voice-controls-bar .hud-control-toggle { position: relative; overflow: visible !important; }
-  .voice-controls-bar .hud-control-toggle[data-short]::after,
-  .header-right .atom-square-btn[data-short]::after {
-    content: attr(data-short);
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    font: 500 10.5px/1 var(--font-hud);
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-    pointer-events: none;
-  }
-  .voice-controls-bar .hud-control-toggle.active::after { color: var(--accent-red); }
-  .voice-controls-bar #mic-toggle-btn { align-self: center; }
-  /* topo: ícones quadrados ganham nome ao lado */
-  .header-right .atom-square-btn[data-short] {
-    width: auto !important; padding: 0 12px !important; gap: 6px; display: inline-flex; align-items: center;
-  }
-  .header-right .atom-square-btn[data-short]::after {
-    position: static; transform: none; color: inherit;
-    font: inherit; letter-spacing: inherit; text-transform: uppercase;
-  }
-  .header-right .atom-square-btn[data-short], .header-right .hud-btn-nav {
-    font-family: var(--font-hud) !important; font-size: 12px !important;
-    font-weight: 600 !important; letter-spacing: 0.04em !important;
-  }
-  /* "Claro/Escuro" e "Tema" juntos ficam longos: o do modo só mostra ícone */
-  #mode-toggle-btn[data-short]::after { content: none; }
-  #mode-toggle-btn[data-short] { width: 40px !important; padding: 0 !important; justify-content: center; }
-}

@@ -9,13 +9,16 @@
  */
 
 import { JarvisAPI } from './api.js';
+import { avisoDoErro } from './avisos.js';
+import { chaveDe, ler } from './preferencias.js';
 
 export class JarvisAudio {
-  constructor(onSpeechRecognized, onStateChange, onErrorMessage = null, onStatusMessage = null) {
+  constructor(onSpeechRecognized, onStateChange) {
     this.onSpeechRecognized = onSpeechRecognized;
     this.onStateChange = onStateChange;
-    this.onErrorMessage = onErrorMessage;
-    this.onStatusMessage = onStatusMessage;
+    this.onLegenda = null;       // frase do que o microfone está fazendo ou entendeu; null = esconder
+    this.onOuvindo = null;       // o que a pessoa já falou, palavra por palavra
+    this.onMicError = null;      // o navegador não deixou usar o microfone (nome do erro)
 
     this.audioCtx = null;
     this.micStream = null;
@@ -37,12 +40,12 @@ export class JarvisAudio {
     this.onMouth = null;         // abertura da boca do Atom (0..1) seguindo a voz; null = solta
     this.hasSpoken = false;
     this.currentText = '';
-    this.sfxEnabled = true;
-    this.ttsEnabled = true;
+    this.sfxEnabled = ler('efeitos');
+    this.ttsEnabled = ler('voz_ligada');
 
     // TTS Config
-    this.voiceRate = 1.05;
-    this.voicePitch = 0.95;
+    this.voiceRate = ler('voz_velocidade');
+    this.voicePitch = ler('voz_tom');
     // Voz: "natural" (Gemini, no servidor) ou "navegador"; escolha salva neste navegador
     this.speechToken = 0;
     this.currentAudio = null;
@@ -396,14 +399,6 @@ export class JarvisAudio {
       this.recognition.continuous = true;
       this.recognition.interimResults = true;
 
-      const transcriptEl = document.getElementById('speech-transcript');
-      const bannerEl = document.getElementById('speech-banner');
-
-      this.recognition.onstart = () => {
-        if (bannerEl) bannerEl.classList.remove('hidden');
-        if (transcriptEl) transcriptEl.innerText = '● Microfone ativo. Pode falar seu comando...';
-      };
-
       this.recognition.onresult = (event) => {
         let interim = '';
         let finalTranscript = '';
@@ -424,16 +419,8 @@ export class JarvisAudio {
           this.currentText = text;
           this.hasSpoken = true;
 
-          const chatInput = document.getElementById('chat-input');
-          if (chatInput) {
-            chatInput.value = text;
-            chatInput.style.height = 'auto';
-            chatInput.style.height = `${Math.min(chatInput.scrollHeight, 220)}px`;
-          }
-
-          if (transcriptEl) {
-            transcriptEl.innerText = `● "${text}"`;
-          }
+          if (this.onOuvindo) this.onOuvindo(text);
+          this.legenda(`"${text}"`);
         }
       };
 
@@ -473,17 +460,13 @@ export class JarvisAudio {
     this.ensureAudioContext();
     this.stopSpeaking();
 
-    if (this.isListening || this.isTranscribing) return;
+    if (this.isListening || this.isTranscribing || this.abrindoMicrofone) return;
 
     this.currentText = '';
     this.hasSpoken = false;
     this.audioChunks = [];
     this.dropTranscription = false;
-
-    const bannerEl = document.getElementById('speech-banner');
-    const transcriptEl = document.getElementById('speech-transcript');
-    if (bannerEl) bannerEl.classList.remove('hidden');
-    if (transcriptEl) transcriptEl.innerText = '● Microfone conectando...';
+    this.abrindoMicrofone = true;
 
     // 1. Obter Stream do Microfone de Hardware
     try {
@@ -496,20 +479,17 @@ export class JarvisAudio {
       });
     } catch (err) {
       console.warn("Erro ao acessar microfone:", err);
-      let msg = "Microfone inacessível no navegador.";
-      if (err.name === 'NotAllowedError') {
-        msg = "Permissão de microfone negada! Clique no cadeado na barra de endereços do navegador e marque 'Permitir'.";
-      } else if (err.name === 'NotFoundError') {
-        msg = "Nenhum microfone encontrado conectado ao computador.";
-      }
-      if (this.onErrorMessage) this.onErrorMessage(msg);
-      if (transcriptEl) transcriptEl.innerText = msg;
-      if (bannerEl) bannerEl.classList.remove('hidden');
-      alert(msg);
+      this.abrindoMicrofone = false;
+      this.holdToTalk = false;
+      this.legenda(null);
+      // Sem https o navegador nem oferece o microfone
+      if (this.onMicError) this.onMicError(err.name === 'TypeError' ? 'NotAllowedError' : err.name);
       return;
     }
 
+    this.abrindoMicrofone = false;
     this.isListening = true;
+    this.legenda('Pode falar');
     if (this.onStateChange) this.onStateChange('LISTENING');
     this.playToolBeep();
 
@@ -568,7 +548,6 @@ export class JarvisAudio {
     if (!this.analyser) return;
 
     const dataArray = new Float32Array(this.analyser.fftSize);
-    const transcriptEl = document.getElementById('speech-transcript');
     let silenceCount = 0;
     let zeroCount = 0;
     let floor = null; // ruído de fundo do ambiente, aprendido enquanto ouve
@@ -586,9 +565,7 @@ export class JarvisAudio {
         silenceCount = 0;
         zeroCount = 0;
 
-        if (!this.currentText && transcriptEl) {
-          transcriptEl.innerText = `Captando voz [Volume: ${vol}%] - Fale seu comando...`;
-        }
+        if (!this.currentText) this.legenda('Ouvindo você');
       } else {
         if (!this.hasSpoken) {
           zeroCount++;
@@ -598,14 +575,12 @@ export class JarvisAudio {
             if (this.onIdleTimeout) this.onIdleTimeout();
             return;
           }
-          if (zeroCount === 30 && transcriptEl) { // 3 segundos de silêncio absoluto
-            transcriptEl.innerText = `● Microfone ativo [Vol: ${vol}%] - Ainda não ouvi fala. Verifique se não está mudo no Windows ou fale mais perto`;
-          }
+          // 3 segundos de silêncio absoluto
+          if (zeroCount === 30) this.legenda('Ainda não ouvi você. Fale mais perto ou veja se o microfone está no mudo');
         } else {
           silenceCount++;
           // Se o usuário falou e agora ficou em silêncio por ~1.6 segundos (16 * 100ms)
           if (silenceCount >= 16 && !this.holdToTalk) {
-            if (this.onStatusMessage) this.onStatusMessage("Silêncio detectado após a fala. Processando ordem...");
             this.stopListening();
             return;
           }
@@ -622,9 +597,6 @@ export class JarvisAudio {
     if (!this.isListening) return;
     this.isListening = false;
     clearTimeout(this.volumeTimer);
-
-    const transcriptEl = document.getElementById('speech-transcript');
-    const bannerEl = document.getElementById('speech-banner');
 
     // 1. Parar reconhecimento nativo
     if (this.recognition) {
@@ -661,7 +633,7 @@ export class JarvisAudio {
     if (this.discardNext) {
       this.discardNext = false;
       this.currentText = '';
-      if (bannerEl) bannerEl.classList.add('hidden');
+      this.legenda(null);
       if (this.onStateChange) this.onStateChange('IDLE');
       return;
     }
@@ -671,10 +643,7 @@ export class JarvisAudio {
 
     // Cenário A: O navegador já transcreveu texto via Web Speech API nativo
     if (recognizedText) {
-      if (transcriptEl) transcriptEl.innerText = `"${recognizedText}"`;
-      setTimeout(() => {
-        if (bannerEl) bannerEl.classList.add('hidden');
-      }, 1500);
+      this.legenda(`"${recognizedText}"`, 1500);
 
       this.currentText = '';
       if (this.onStateChange) this.onStateChange('IDLE');
@@ -693,39 +662,26 @@ export class JarvisAudio {
       if (audioBlob.size > 800) {
         this.isTranscribing = true;
         if (this.onStateChange) this.onStateChange('THINKING');
-        if (transcriptEl) transcriptEl.innerText = 'Atom entendendo o que você falou...';
-        if (this.onStatusMessage) this.onStatusMessage("Transcrevendo áudio via servidor neural...");
+        this.legenda('Entendendo o que você falou');
 
         try {
           // Converte para WAV no navegador: o servidor online não tem ffmpeg para ler WebM
           let upload = audioBlob;
           try { upload = await this.blobToWav(audioBlob); } catch (convErr) { console.warn('Conversão para WAV falhou, enviando original:', convErr); }
-          let sessionKey = null;
-          try { sessionKey = sessionStorage.getItem('jarvis_key_google'); } catch (e) {}
-          const res = await JarvisAPI.transcribeAudio(upload, sessionKey);
+          const res = await JarvisAPI.transcribeAudio(upload, chaveDe('google'));
           this.isTranscribing = false;
           if (this.dropTranscription) {
             // Mandaram parar enquanto o servidor transcrevia: joga fora
             this.dropTranscription = false;
-            if (bannerEl) bannerEl.classList.add('hidden');
+            this.legenda(null);
             if (this.onStateChange) this.onStateChange('IDLE');
             return;
           }
 
           if (res && res.success && res.text && res.text.trim()) {
             const finalSpoken = res.text.trim();
-            if (transcriptEl) transcriptEl.innerText = `"${finalSpoken}"`;
-            setTimeout(() => {
-              if (bannerEl) bannerEl.classList.add('hidden');
-            }, 1500);
-
-            // Escrever imediatamente no input
-            const chatInput = document.getElementById('chat-input');
-            if (chatInput) {
-              chatInput.value = finalSpoken;
-              chatInput.style.height = 'auto';
-              chatInput.style.height = `${Math.min(chatInput.scrollHeight, 220)}px`;
-            }
+            this.legenda(`"${finalSpoken}"`, 1500);
+            if (this.onOuvindo) this.onOuvindo(finalSpoken);
 
             if (this.onStateChange) this.onStateChange('IDLE');
             if (this.onSpeechRecognized) {
@@ -733,30 +689,29 @@ export class JarvisAudio {
             }
             return;
           } else {
-            const err = res?.error || "Nenhuma palavra compreensível identificada.";
-            if (transcriptEl) transcriptEl.innerText = err;
-            if (this.onStatusMessage) this.onStatusMessage(`[TRANSCRIÇÃO]: ${err}`);
-            setTimeout(() => {
-              if (bannerEl) bannerEl.classList.add('hidden');
-            }, 3000);
+            this.legenda(avisoDoErro({ provider: 'google', code: 'sem_fala', ...res }).texto, 5000);
           }
         } catch (postErr) {
           this.isTranscribing = false;
           console.error("Erro na transcrição de áudio:", postErr);
-          if (transcriptEl) transcriptEl.innerText = 'Erro de conexão ao transcrever áudio.';
+          this.legenda(avisoDoErro({ code: 'sem_fala' }).texto, 5000);
         }
       } else {
-        if (transcriptEl) transcriptEl.innerText = 'Áudio muito curto ou sem fala.';
-        setTimeout(() => {
-          if (bannerEl) bannerEl.classList.add('hidden');
-        }, 2000);
+        this.legenda('Não ouvi nada. Segure o botão enquanto fala ou toque nele e fale', 3500);
       }
     } else {
-      if (bannerEl) bannerEl.classList.add('hidden');
+      this.legenda(null);
     }
 
     if (this.onStateChange) this.onStateChange('IDLE');
     if (this.onNothingHeard) setTimeout(() => this.onNothingHeard(), 0);
+  }
+
+  /** Mostra embaixo do Atom o que o microfone está fazendo. `ms` = some sozinha depois desse tempo. */
+  legenda(texto, ms = 0) {
+    clearTimeout(this.legendaTimer);
+    if (this.onLegenda) this.onLegenda(texto);
+    if (texto && ms) this.legendaTimer = setTimeout(() => this.legenda(null), ms);
   }
 
   /** Converte o áudio gravado (WebM/Ogg) em WAV 16 kHz mono, que qualquer servidor entende. */
@@ -827,7 +782,7 @@ export class JarvisAudio {
         }
       }, 100);
     } catch (e) {
-      if (onResult) onResult(-1, e.message);
+      if (onResult) onResult(-1, e.name === 'TypeError' ? 'NotAllowedError' : e.name);
     }
   }
 
@@ -974,19 +929,20 @@ export class JarvisAudio {
     return chunks.filter(Boolean);
   }
 
+  /** O áudio da voz natural. Quando não dá, o erro sai com o `code` que avisos.js entende. */
   async fetchNatural(text, voice) {
-    let key = null;
-    try { key = sessionStorage.getItem('jarvis_key_google'); } catch (e) {}
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice, session_key: key })
-    });
-    if (!res.ok) {
-      let msg = 'voz natural indisponível';
-      try { msg = (await res.json()).error || msg; } catch (e) {}
-      throw new Error(msg);
+    const erro = (dados) => Object.assign(new Error('voz natural indisponível'), { provider: 'google', code: 'servico_fora' }, dados);
+    let res;
+    try {
+      res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voice, session_key: chaveDe('google') })
+      });
+    } catch (e) {
+      throw erro({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' });
     }
+    if (!res.ok) throw erro(await res.json().catch(() => ({})));
     return URL.createObjectURL(await res.blob());
   }
 
@@ -1062,7 +1018,7 @@ export class JarvisAudio {
     if (!keepOpen && this.onMouth) this.onMouth(null);
   }
 
-  /** Amostra curta de uma voz (botão "ouvir" no Sistema). */
+  /** Amostra curta de uma voz (botão de ouvir em Ajustes > Voz). */
   previewVoice(engine, voiceName) {
     const sample = 'Oi, eu sou o Atom. É assim que eu vou falar com você.';
     this.stopSpeaking(true);

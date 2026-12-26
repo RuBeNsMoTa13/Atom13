@@ -1,27 +1,61 @@
 /**
- * APLICAÇÃO PRINCIPAL J.A.R.V.I.S.
- * Conecta UI, Arc Reactor, Sistema de Áudio/Voz e API de IA Local.
+ * APLICAÇÃO PRINCIPAL DO ATOM
+ * Liga a tela, o Atom, a voz, os modelos e a conversa. As telas maiores têm arquivo próprio:
+ * ajustes.js, focus-ui.js, gestos.js e vault.js.
  */
 
 import { AtomCharacter } from './atom-char.js';
-import { THEMES } from './themes.js';
 import { Conversas, Arquivos } from './conversas.js';
-
-/** Ícone próprio (sprite em index.html). */
-const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 import { JarvisAudio } from './audio.js';
 import { AtomLive } from './live.js';
 import { JarvisAPI } from './api.js';
 import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
+import { AjustesController } from './ajustes.js';
+import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
+import { avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
+import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
+import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
+import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
+import { celular, aoMudarDeTela, telaAcesa } from './tela.js';
+import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
+
+const el = (id) => document.getElementById(id);
+/** Ícone próprio (sprite em index.html). */
+const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+
+/** Celular não deixa site nenhum capturar a tela. */
+const PODE_MOSTRAR_TELA = !!navigator.mediaDevices?.getDisplayMedia;
+const SAUDACAO = `Oi! Sou o Atom, assistente do Rubens Mota. Posso pesquisar na web, buscar artigos no arXiv${PODE_MOSTRAR_TELA
+  ? ', salvar arquivos Markdown e, se você deixar, enxergar a sua tela' : ' e salvar arquivos Markdown'}. Como posso ajudar?`;
+const ESPERAS = [5, 10, 20, 30]; // segundos entre uma tentativa e outra de achar os modelos
+/** Teclas de atalho não valem enquanto a pessoa está em um destes. */
+const ESCREVENDO = 'input:not([type="checkbox"], [type="range"]), textarea, select, [contenteditable="true"]';
+const CONTROLES = 'button, a, summary, input[type="checkbox"], input[type="range"]';
 
 class JarvisApp {
   constructor() {
     this.messages = [];
     this.currentModel = '';
     this.isGenerating = false;
+    this.resposta = null; // a que está chegando agora: { balao, texto, ouvinte, controle }
+    this.falhou = null;   // a última que deu errado, para o "Tentar de novo"
+    this.ferramenta = ''; // o que o Atom está fazendo ("Pesquisando na internet")
     this.pollTelemetryTimer = null;
+    this.isWeb = document.documentElement.dataset.ambiente !== 'local';
+
+    // Modelos e chaves
+    this.localModels = [];
+    this.apiModels = [];
+    this.liveModels = {};       // o que cada chave libera: { google: [...] }
+    this.recomendados = {};     // o modelo indicado para conversar em cada serviço
+    this.problemas = {};        // serviço que não respondeu a lista: { groq: { code } }
+    this.chavesDoServidor = []; // serviços com chave no .env ou no painel de quem hospeda
+    this.limitePorHora = 0;     // de quem usa a chave do site
+    this.ollamaAberto = false;
+    this.preparando = true;     // ainda procurando os modelos pela primeira vez
+    this.tentativas = 0;
 
     // Estado da Visão de Tela Multimodal
     this.screenStream = null;
@@ -30,170 +64,82 @@ class JarvisApp {
 
     // Personagem do A.T.O.M. (rosto padrão + corpo trocável)
     this.reactor = new AtomCharacter('atom-char');
+    this.reactor.aoMudarRosto = () => this.pintarEstado();
 
     // Inicializar Sistema de Áudio
     this.audio = new JarvisAudio(
       (speechText) => this.handleSpeechInput(speechText),
       (state) => {
         this.reactor.setState(state);
-        this.updateMicBtnState();
-      },
-      (errMsg) => {
-        this.logTerminal(`[SISTEMA DE VOZ]: ${errMsg}`, 'sys');
-      },
-      (statusMsg) => {
-        this.logTerminal(`[VOZ]: ${statusMsg}`, 'sys');
+        this.pintarBotoes();
       }
     );
 
     // Inicializar Elementos de UI
     this.bindDOMElements();
+    this.mensagens = new Mensagens(el('chat-messages'));
+    this.setupConversaMode();
+    this.ajustes = new AjustesController(this);
     this.setupEventListeners();
     this.setupKeyboardShortcuts();
-    this.setupAppearance();
+    this.setupLive();
+    this.setupVestiario();
     this.setupConversations();
     this.focus = new FocusController(this);
     this.vault = new VaultController(this);
     this.modos = new ModosController(this);
+    this.pintarBotoes();
 
     // Inicialização do Sistema
     this.bootSystem();
+    this.focus.retomarSessao();
   }
 
   bindDOMElements() {
-    // Cabeçalho & Seletores
-    this.modelSelect = document.getElementById('model-select');
-    this.refreshModelsBtn = document.getElementById('refresh-models-btn');
-    this.statusText = document.getElementById('status-text');
-    this.researchCountBadge = document.getElementById('research-count');
+    this.cpuVal = el('cpu-val');
+    this.cpuBar = el('cpu-bar');
+    this.cpuSubinfo = el('cpu-subinfo');
+    this.cpuPcTotal = el('cpu-pc-total');
+    this.ramVal = el('ram-val');
+    this.ramBar = el('ram-bar');
+    this.ramSubinfo = el('ram-subinfo');
+    this.ramPcTotal = el('ram-pc-total');
+    this.diskVal = el('disk-val');
+    this.diskBar = el('disk-bar');
+    this.diskSubinfo = el('disk-subinfo');
+    this.ollamaStatus = el('ollama-status');
+    this.ollamaSubinfo = el('ollama-subinfo');
+    this.engineModelTag = el('engine-model-tag');
+    this.terminalOutput = el('terminal-output');
 
-    // Telemetria
-    this.cpuVal = document.getElementById('cpu-val');
-    this.cpuBar = document.getElementById('cpu-bar');
-    this.cpuSubinfo = document.getElementById('cpu-subinfo');
-    this.cpuPcTotal = document.getElementById('cpu-pc-total');
+    this.chatInput = el('chat-input');
+    this.micBtn = el('mic-toggle-btn');
+    this.composerMicBtn = el('composer-mic-btn');
 
-    this.ramVal = document.getElementById('ram-val');
-    this.ramBar = document.getElementById('ram-bar');
-    this.ramSubinfo = document.getElementById('ram-subinfo');
-    this.ramPcTotal = document.getElementById('ram-pc-total');
-
-    this.diskVal = document.getElementById('disk-val');
-    this.diskBar = document.getElementById('disk-bar');
-    this.diskSubinfo = document.getElementById('disk-subinfo');
-
-    this.ollamaStatus = document.getElementById('ollama-status');
-    this.ollamaSubinfo = document.getElementById('ollama-subinfo');
-    this.engineModelTag = document.getElementById('engine-model-tag');
-
-    // Terminal
-    this.terminalOutput = document.getElementById('terminal-output');
-    this.clearTermBtn = document.getElementById('clear-term-btn');
-
-    // Chat
-    this.chatMessages = document.getElementById('chat-messages');
-    this.chatInput = document.getElementById('chat-input');
-    this.sendBtn = document.getElementById('send-btn');
-    this.clearChatBtn = document.getElementById('clear-chat-btn');
-    this.toolBanner = document.getElementById('tool-banner');
-    this.toolBannerName = document.getElementById('tool-banner-name');
-    this.toolBannerDetail = document.getElementById('tool-banner-detail');
-    this.autonomousToggle = document.getElementById('autonomous-toggle');
-
-    // Controles de Áudio & Voz
-    this.micBtn = document.getElementById('mic-toggle-btn');
-    this.composerMicBtn = document.getElementById('composer-mic-btn');
-    this.ttsToggleBtn = document.getElementById('tts-toggle-btn');
-    this.sfxToggleBtn = document.getElementById('sfx-toggle-btn');
-
-    // Botões de Interrupção [-] e Escuta [+]
-    this.stopJarvisBtn = document.getElementById('stop-jarvis-btn');
-    this.listenJarvisBtn = document.getElementById('listen-jarvis-btn');
-    this.quickStopBtn = document.getElementById('quick-stop-btn');
-    this.currentAbortController = null;
-
-    // Drawers & Modais
-    this.toggleResearchesBtn = document.getElementById('toggle-researches-btn');
-    this.toggleSettingsBtn = document.getElementById('toggle-settings-btn');
-    this.researchesDrawer = document.getElementById('researches-drawer');
-    this.vaultDrawer = document.getElementById('vault-drawer');
-    this.settingsDrawer = document.getElementById('settings-drawer');
-    this.focusDrawer = document.getElementById('focus-drawer');
-    this.researchesList = document.getElementById('researches-list');
-    this.openResearchFolderBtn = document.getElementById('open-research-folder-btn');
-
-    // Configurações
-    this.pullModelInput = document.getElementById('pull-model-input');
-    this.pullModelBtn = document.getElementById('pull-model-btn');
-    this.pullProgressBox = document.getElementById('pull-progress-box');
-    this.pullStatusText = document.getElementById('pull-status-text');
-    this.pullPercentText = document.getElementById('pull-percent-text');
-    this.pullBarFill = document.getElementById('pull-bar-fill');
-    this.tempSlider = document.getElementById('temp-slider');
-    this.tempVal = document.getElementById('temp-val');
-
-    this.voiceSelect = document.getElementById('voice-select');
-    this.voiceRate = document.getElementById('voice-rate');
-    this.voiceRateVal = document.getElementById('voice-rate-val');
-    this.voicePitch = document.getElementById('voice-pitch');
-    this.voicePitchVal = document.getElementById('voice-pitch-val');
-    this.testVoiceBtn = document.getElementById('test-voice-btn');
-    this.testMicHardwareBtn = document.getElementById('test-mic-hardware-btn');
-
-    // Modelos de API
-    this.apiModels = [];
-    this.apiModelsCatalog = document.getElementById('api-models-catalog');
-    this.sessionKeyProvider = document.getElementById('session-key-provider');
-    this.sessionApiKeyInput = document.getElementById('session-api-key-input');
-    this.toggleKeyVisBtn = document.getElementById('toggle-key-visibility-btn');
-    this.testApiKeyBtn = document.getElementById('test-api-key-btn');
-    this.saveSessionKeyBtn = document.getElementById('save-session-key-btn');
-    this.clearSessionKeyBtn = document.getElementById('clear-session-key-btn');
-    this.keyTestFeedback = document.getElementById('key-test-feedback');
-    this.toggleAddModelBtn = document.getElementById('toggle-add-model-btn');
-    this.addApiModelContainer = document.getElementById('add-api-model-container');
-    this.newModelProvider = document.getElementById('new-model-provider');
-    this.newModelName = document.getElementById('new-model-name');
-    this.newModelId = document.getElementById('new-model-id');
-    this.newModelBaseUrl = document.getElementById('new-model-base-url');
-    this.submitNewModelBtn = document.getElementById('submit-new-model-btn');
-
-    // Entrada Manual de Modelo & Toolkit Google
-    this.toggleManualModelBtn = document.getElementById('toggle-manual-model-btn');
-    this.manualModelBar = document.getElementById('manual-model-bar');
-    this.manualModelInput = document.getElementById('manual-model-input');
-    this.applyManualModelBtn = document.getElementById('apply-manual-model-btn');
-    this.cancelManualModelBtn = document.getElementById('cancel-manual-model-btn');
-    this.syncGoogleModelsBtn = document.getElementById('sync-google-models-btn');
-    this.googleSyncedFeedback = document.getElementById('google-synced-feedback');
-
-    // Modal Dossiê
-    this.dossierModal = document.getElementById('dossier-modal');
-    this.modalDossierTitle = document.getElementById('modal-dossier-title');
-    this.modalDossierContent = document.getElementById('modal-dossier-content');
-    this.modalOpenWinBtn = document.getElementById('modal-open-win-btn');
-    this.modalDownloadBtn = document.getElementById('modal-download-btn');
-    this.closeModalBtn = document.getElementById('close-modal-btn');
-
-    // Visão de Tela Multimodal (A.T.O.M.)
-    this.screenShareBtn = document.getElementById('screen-share-btn');
-    this.screenBtnLabel = document.getElementById('screen-btn-label');
-    this.screenPreviewBadge = document.getElementById('screen-preview-badge');
-    this.stopScreenShareBtn = document.getElementById('stop-screen-share-btn');
+    this.researchesDrawer = el('researches-drawer');
+    this.vaultDrawer = el('vault-drawer');
+    this.focusDrawer = el('focus-drawer');
+    this.researchesList = el('researches-list');
+    this.leitura = el('dossier-modal');
+    this.menuMais = el('mobile-menu-sheet');
+    this.vestiario = el('wardrobe-pop');
   }
 
   setupEventListeners() {
-    // Visão de Tela Multimodal
-    if (this.screenShareBtn) {
-      this.screenShareBtn.addEventListener('click', () => this.toggleScreenShare());
-    }
-    if (this.stopScreenShareBtn) {
-      this.stopScreenShareBtn.addEventListener('click', () => this.stopScreenShare());
-    }
-    document.getElementById('screen-pip-btn')?.addEventListener('click', () => this.floatScreenPreview());
-    this.initMobileTabs();
-    this.initMobileMenu();
-    this.initSidePanel();
+    // Botões que fazem a mesma coisa em lugares diferentes (topo, menu Mais, avisos): um ouvinte só
+    document.addEventListener('click', (e) => {
+      const alvo = e.target.closest('[data-acao]');
+      if (alvo) this.agir(alvo.dataset.acao);
+    });
+    el('toggle-researches-btn').addEventListener('click', () => this.toggleDrawer('researches-drawer'));
+    el('toggle-settings-btn').addEventListener('click', () => this.agir('ajustes'));
+    el('live-toggle-btn').addEventListener('click', () => this.toggleLive());
+    el('screen-share-btn').addEventListener('click', () => this.toggleScreenShare());
+    el('stop-screen-share-btn').addEventListener('click', () => this.stopScreenShare());
+    el('screen-pip-btn').addEventListener('click', () => this.floatScreenPreview());
+    el('tts-toggle-btn').addEventListener('click', () => this.ligarVoz(!this.audio.ttsEnabled));
+    el('quadro-escrever').addEventListener('click', () => { this.fecharQuadro(); this.chatInput.focus(); });
+
     // iPhone/Android: sair do navegador suspende a página e a captura de tela
     // pausa ou encerra (limite do sistema, não do site). Ao voltar, retoma se
     // a faixa ainda viver; se tiver encerrado, deixa o botão pronto p/ reconectar.
@@ -201,125 +147,184 @@ class JarvisApp {
       if (!this.isScreenSharing) return;
       if (document.hidden) {
         this.screenHiddenAt = Date.now();
-        this.logTerminal('[VISÃO DE TELA]: Você saiu do navegador; no celular a captura pausa aqui e retoma ao voltar.', 'sys');
       } else {
         const track = this.screenStream?.getVideoTracks?.()[0];
         if (track && track.readyState === 'live') {
           this.screenVideo?.play().catch(() => {});
-          document.getElementById('screen-live-preview')?.play().catch(() => {});
-          this.requestScreenWakeLock();
+          el('screen-live-preview').play().catch(() => {});
           this.logTerminal('[VISÃO DE TELA]: Voltou ao navegador; captura retomada.', 'sys');
         }
       }
     });
 
-    // Envio de Mensagem
-    this.sendBtn.addEventListener('click', () => this.handleUserSubmit());
+    // Caixa de mensagem
+    el('send-btn').addEventListener('click', () => this.enviar());
     this.chatInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        this.handleUserSubmit();
+        this.enviar();
       }
     });
+    this.chatInput.addEventListener('input', () => this.ajustarCaixa());
 
-    // Auto-ajustar altura do textarea
-    this.chatInput.addEventListener('input', () => {
-      this.chatInput.style.height = 'auto';
-      this.chatInput.style.height = `${Math.min(this.chatInput.scrollHeight, 220)}px`;
-    });
-
-    // Microfone
     // Botões de falar (o grande, embaixo do Atom, e o do campo de mensagem) funcionam igual.
     // Toque: ouve e para sozinho quando você se cala. Segurar: ouve enquanto estiver apertado.
-    // Com o Atom falando ou respondendo: ele para e já começa a ouvir.
-    const stopBtn = document.getElementById('composer-stop-btn');
-    if (stopBtn) stopBtn.addEventListener('click', () => { if (this.liveOn) this.stopLive(); else this.interruptJarvis(); this.updateMicBtnState(); });
-
-    [this.micBtn, this.composerMicBtn].filter(Boolean).forEach((btn) => {
+    // Com o Atom falando ou respondendo, o botão vira "Parar".
+    [this.micBtn, this.composerMicBtn].forEach((btn) => {
       btn.addEventListener('pointerdown', (e) => {
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
+        if (!this.audio.isListening && this.atomBusy()) { this.interruptJarvis(); return; }
         try { btn.setPointerCapture(e.pointerId); } catch (err) {}
         this.talkPress();
       });
       const release = () => this.talkRelease();
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
-      btn.addEventListener('click', (e) => e.preventDefault());
+      // Enter ou Espaço com o botão selecionado: o toque do teclado não passa pelos eventos de cima
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (e.detail > 0) return;
+        if (!this.audio.isListening && this.atomBusy()) { this.interruptJarvis(); return; }
+        this.talkPress();
+        this.pressAt = Date.now();
+        this.talkRelease();
+      });
     });
-    this.setupConversaMode();
-    this.setupLive();
-    this.setupShortcutsPanel();
     this.audio.onMouth = (v) => this.reactor.setAudioLevel(v);
+    this.audio.onOuvindo = (texto) => this.escreverNaCaixa(texto);
+    this.audio.onLegenda = (texto) => this.mostrarFala(texto, this.audio.isListening ? ['Cancelar', () => this.interruptJarvis()] : null);
+    this.audio.onMicError = (nome) => this.mostrarQuadroDoMicrofone(nome, () => this.stopAndListen());
 
-    // Toggles de Áudio
-    this.ttsToggleBtn.addEventListener('click', () => {
-      this.audio.ttsEnabled = !this.audio.ttsEnabled;
-      this.ttsToggleBtn.classList.toggle('active', this.audio.ttsEnabled);
-      const tl = document.getElementById('tts-label');
-      if (tl) tl.textContent = this.audio.ttsEnabled ? 'VOZ ATIVADA' : 'VOZ DESATIVADA';
-      if (!this.audio.ttsEnabled) this.audio.stopSpeaking();
+    // Comandos Rápidos
+    document.querySelectorAll('.quick-cmd-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.isGenerating) return;
+        this.ajustes.fechar();
+        this.escreverNaCaixa(btn.dataset.prompt);
+        this.handleUserSubmit();
+      });
     });
 
-    this.sfxToggleBtn.addEventListener('click', () => {
-      this.audio.sfxEnabled = !this.audio.sfxEnabled;
-      this.sfxToggleBtn.classList.toggle('active', this.audio.sfxEnabled);
-      const sl = document.getElementById('sfx-label');
-      if (sl) sl.textContent = this.audio.sfxEnabled ? 'EFEITOS SONOROS ATIVADOS' : 'EFEITOS SONOROS DESATIVADOS';
+    el('clear-term-btn').addEventListener('click', () => {
+      this.terminalOutput.innerHTML = '<div class="log-line sys">[SISTEMA] Terminal limpo.</div>';
     });
 
-    // BOTÃO [-]: Interromper JARVIS imediatamente
+    // Gavetas
+    document.querySelectorAll('.close-drawer-btn[data-drawer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el(btn.dataset.drawer).classList.remove('open');
+        this.gavetasMudaram();
+      });
+    });
+    // Clicar fora do painel do Modo Foco não fecha: o véu só bloqueia
+    // o clique. Quem fecha é o X (ou o botão que abriu o painel).
+    el('focus-drawer-scrim').addEventListener('click', (e) => e.stopPropagation());
+    el('open-research-folder-btn').addEventListener('click', () => {
+      JarvisAPI.openResearch();
+      this.logTerminal('[SISTEMA]: Abrindo a pasta de arquivos no Windows...', 'cmd');
+    });
 
-    // BOTÃO [+]: Parar JARVIS e começar a ouvir o operador
-    if (this.listenJarvisBtn) {
-      this.listenJarvisBtn.addEventListener('click', () => this.stopAndListen());
-    }
+    // Janela de leitura
+    el('close-modal-btn').addEventListener('click', () => { this.fecharLeitura(); if (celular()) this.fecharGavetas(); });
+    el('leitura-voltar').addEventListener('click', () => {
+      this.fecharLeitura();
+      if (!this.researchesDrawer.classList.contains('open')) this.toggleDrawer('researches-drawer');
+    });
+    this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura) this.fecharLeitura(); });
 
-    // ATALHOS GLOBAIS DE TECLADO: [-]/Esc INTERROMPER | [+] OUVIR | segurar Espaço para falar
+    // Tocar fora fecha o menu Mais e o Vestiário
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('#mobile-menu-sheet, [data-mobile-tab="mais"]')) this.alternarMenuMais(false);
+      if (!e.target.closest('#wardrobe-pop, #wardrobe-btn, #mobile-menu-sheet')) this.alternarVestiario(false);
+    });
+
+    // Botão clicado com o mouse não fica selecionado: senão o Espaço apertaria ele de novo em vez de falar
+    document.addEventListener('click', (e) => {
+      if (e.detail > 0) setTimeout(() => { if (document.activeElement?.matches(CONTROLES)) document.activeElement.blur(); }, 0);
+    });
+
+    // Atom grande no topo do celular (menu Mais), lembrado no aparelho
+    let grande = false;
+    try { grande = localStorage.getItem('atom_mobile_grande') === '1'; } catch (e) {}
+    document.documentElement.classList.toggle('atom-grande', grande);
+
+    aoMudarDeTela(() => { this.pintarEstado(); this.alternarMenuMais(false); });
+    window.addEventListener('offline', () => {
+      this.pintarEstado();
+      if (this.liveOn) this.live.drop({ provider: 'google', code: 'sem_internet' });
+    });
+    window.addEventListener('online', () => {
+      this.pintarEstado();
+      // A lista de modelos não tinha chegado: sem isto a tela ficava sem modelo até recarregar
+      if (!this.currentModel || Object.keys(this.problemas).length) this.loadModels();
+    });
+  }
+
+  /** O que cada botão com data-acao faz. Os avisos de erro usam as mesmas ações. */
+  agir(acao) {
+    const semFecharMenu = ['voz', 'efeitos', 'conversa', 'atom-grande'];
+    if (!semFecharMenu.includes(acao)) this.alternarMenuMais(false);
+    const acoes = {
+      modelo: () => this.ajustes.abrir(this.precisaDeChave() ? 'chaves' : 'modelo'),
+      chaves: () => this.ajustes.abrir('chaves'),
+      aparencia: () => this.ajustes.abrir('aparencia'),
+      ajustes: () => (this.ajustes.aberto ? this.ajustes.fechar() : this.ajustes.abrir()),
+      historico: () => this.toggleHistory(),
+      nova: () => this.novaConversa(),
+      repetir: () => this.repetir(),
+      live: () => this.toggleLive(),
+      tela: () => this.toggleScreenShare(),
+      'parar-tela': () => { this.stopScreenShare(); this.repetir(); },
+      voz: () => this.ligarVoz(!this.audio.ttsEnabled),
+      efeitos: () => this.ligarEfeitos(!this.audio.sfxEnabled),
+      conversa: () => this.ligarConversa(!this.conversa),
+      'atom-grande': () => this.alternarAtomGrande(),
+      vestiario: () => this.alternarVestiario(true),
+      vault: () => this.toggleDrawer('vault-drawer'),
+      arquivos: () => this.toggleDrawer('researches-drawer')
+    };
+    acoes[acao]?.();
+  }
+
+  /* ==========================================================================
+     TECLADO
+     ========================================================================== */
+
+  /** Espaço (falar), Esc e - (parar), + (parar e ouvir), L (Ao vivo), F (Foco), NumLock (microfone) */
+  setupKeyboardShortcuts() {
     window.addEventListener('keydown', (e) => {
-      const activeTag = document.activeElement ? document.activeElement.tagName : '';
-      const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || (document.activeElement && document.activeElement.isContentEditable);
+      if (e.key === 'Escape') { this.apertouEsc(e); return; }
+      // No modo Gestos quem manda é a mão e a voz: nenhuma tecla da Conversa vale
+      if (this.modos?.modo === 'gestos') return;
 
-      if (e.code === 'Space' && !isTyping) {
+      if (e.code === 'NumLock' || e.key === 'NumLock') {
+        e.preventDefault();
+        if (this.liveOn) { this.liveBlockedNotice(); return; }
+        this.audio.toggleListening();
+        return;
+      }
+      if (e.code === 'NumpadSubtract') { e.preventDefault(); this.interruptJarvis(); return; }
+      if (e.code === 'NumpadAdd') { e.preventDefault(); this.stopAndListen(); return; }
+
+      const foco = document.activeElement;
+      if (foco?.matches(ESCREVENDO) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'Space') {
+        if (foco?.matches(CONTROLES)) return; // o Espaço aperta o botão selecionado
         e.preventDefault();
         if (!e.repeat && !this.liveOn) this.talkPress();
-        return;
-      }
-
-      // L liga e desliga o modo Live
-      if ((e.key === 'l' || e.key === 'L') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      } else if (e.key === '-' && this.atomBusy()) {
         e.preventDefault();
-        this.toggleLive();
-        return;
-      }
-
-      // F entra e sai do modo Foco
-      if ((e.key === 'f' || e.key === 'F') && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        this.modos.alternar('foco');
-        return;
-      }
-
-      if (e.key === 'Escape' && this.liveOn) {
-        e.preventDefault();
-        this.stopLive();
-        return;
-      }
-
-      // Tecla [-], NumpadSubtract ou Escape: Interrompe JARVIS
-      if ((e.key === '-' && !isTyping) || e.code === 'NumpadSubtract' || e.key === 'Escape') {
-        if (this.isGenerating || ('speechSynthesis' in window && window.speechSynthesis.speaking) || e.code === 'NumpadSubtract' || e.key === 'Escape') {
-          e.preventDefault();
-          this.interruptJarvis();
-          return;
-        }
-      }
-
-      // Tecla [+], NumpadAdd: Parar e Ouvir (fora de campos de texto)
-      if ((e.key === '+' && !isTyping) || e.code === 'NumpadAdd') {
+        this.interruptJarvis();
+      } else if (e.key === '+') {
         e.preventDefault();
         this.stopAndListen();
-        return;
+      } else if (/^l$/i.test(e.key) && this.hasKeyFor('google')) {
+        e.preventDefault();
+        this.toggleLive();
+      } else if (/^f$/i.test(e.key)) {
+        e.preventDefault();
+        this.modos.alternar('foco');
       }
     });
 
@@ -328,445 +333,265 @@ class JarvisApp {
       e.preventDefault();
       this.talkRelease();
     });
+  }
 
-    // Comandos Rápidos
-    document.querySelectorAll('.quick-cmd-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const prompt = btn.getAttribute('data-prompt');
-        if (prompt) {
-          this.chatInput.value = prompt;
-          this.handleUserSubmit();
-        }
-      });
-    });
+  /** Esc fecha o que estiver aberto, uma coisa por vez. Sem nada aberto, para o Atom. */
+  apertouEsc(e) {
+    if (e.target.matches?.('input[type="search"]') && e.target.value) return; // limpa a busca
+    if (this.fecharAJanelaDeCima()) { e.preventDefault(); return; }
+    if (this.modos?.modo === 'gestos') return;
+    e.preventDefault();
+    if (this.liveOn) this.stopLive(); else this.interruptJarvis();
+  }
 
-    // Apagar a conversa atual (as outras continuam salvas)
-    this.clearChatBtn.addEventListener('click', () => {
-      if (this.messages.length && !confirm('Apagar esta conversa deste navegador?')) return;
-      Conversas.remove(this.conversationId);
-      this.startNewConversation('Conversa apagada. Pode mandar a próxima.');
-      this.audio.playToolBeep();
-    });
-
-    // Cópia rápida de mensagens via delegação de eventos
-    this.chatMessages.addEventListener('click', (e) => {
-      const copyBtn = e.target.closest('.copy-msg-btn');
-      if (copyBtn) {
-        const msgBody = copyBtn.closest('.msg-body');
-        const contentDiv = msgBody ? msgBody.querySelector('.msg-content') : null;
-        if (contentDiv) {
-          const textToCopy = contentDiv.innerText || contentDiv.textContent || '';
-          this.copyToClipboard(textToCopy, copyBtn);
-        }
-      }
-    });
-
-    // Limpar Terminal
-    this.clearTermBtn.addEventListener('click', () => {
-      this.terminalOutput.innerHTML = '<div class="log-line sys">[SYSTEM] Terminal limpo.</div>';
-    });
-
-    // Alternância de Modelos
-    this.modelSelect.addEventListener('change', (e) => {
-      this.currentModel = e.target.value;
-      this.engineModelTag.innerText = this.currentModel;
-      this.logTerminal(`[MODELO ATIVO]: Alternado para ${this.currentModel}`, 'sys');
-      this.audio.playToolBeep();
-    });
-
-    this.refreshModelsBtn.addEventListener('click', () => {
-      this.loadModels();
-      this.audio.playToolBeep();
-    });
-
-    // Drawers
-    this.toggleResearchesBtn.addEventListener('click', () => this.toggleDrawer('researches-drawer'));
-    this.toggleSettingsBtn.addEventListener('click', () => this.toggleDrawer('settings-drawer'));
-
-    document.querySelectorAll('.close-drawer-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-drawer');
-        if (id) {
-          document.getElementById(id).classList.remove('open');
-          this.syncFocusDrawerScrim();
-          this.focus?.onDrawerVisibilityChange();
-        } else {
-          this.dossierModal.classList.add('hidden');
-        }
-      });
-    });
-
-    // Clicar fora do painel do Modo Foco não fecha: o véu só bloqueia
-    // o clique. Quem fecha é o X (ou o botão que abriu o painel).
-    document.getElementById('focus-drawer-scrim')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-    });
-
-    this.openResearchFolderBtn.addEventListener('click', () => {
-      JarvisAPI.openResearch();
-      this.logTerminal(`[SISTEMA]: Abrindo diretório de pesquisas no Windows Explorer...`, 'cmd');
-    });
-
-    // Baixar Novo Modelo (Pull)
-    this.pullModelBtn.addEventListener('click', () => this.handlePullModel());
-
-    // Sliders de Configuração
-    this.tempSlider.addEventListener('input', (e) => {
-      this.tempVal.innerText = parseFloat(e.target.value).toFixed(2);
-    });
-
-    this.voiceRate.addEventListener('input', (e) => {
-      this.audio.voiceRate = parseFloat(e.target.value);
-      this.voiceRateVal.innerText = `${this.audio.voiceRate.toFixed(2)}x`;
-    });
-
-    this.voicePitch.addEventListener('input', (e) => {
-      this.audio.voicePitch = parseFloat(e.target.value);
-      this.voicePitchVal.innerText = this.audio.voicePitch.toFixed(2);
-    });
-
-    this.voiceSelect.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.value, 10);
-      if (this.audio.voices[idx]) {
-        this.audio.selectedVoice = this.audio.voices[idx];
-        try { localStorage.setItem('atom_voz_navegador', this.audio.voices[idx].name); } catch (err) {}
-      }
-    });
-
-    this.testVoiceBtn.addEventListener('click', () => {
-      this.audio.previewVoice(this.audio.voiceEngine, this.audio.geminiVoice)
-        .catch((err) => this.showVoiceError(err));
-    });
-
-    this.setupVoices();
-
-    if (this.testMicHardwareBtn) {
-      this.testMicHardwareBtn.addEventListener('click', () => {
-        this.logTerminal(`[TESTE HARDWARE]: Testando microfone... Fale algo nos próximos 3 segundos!`, 'cmd');
-        this.testMicHardwareBtn.disabled = true;
-        this.testMicHardwareBtn.innerText = 'Captando... fale!';
-
-        this.audio.testMicrophoneHardware(
-          (currentVol) => {
-            if (currentVol > 4) {
-              this.logTerminal(`[SINAL DE ÁUDIO]: Nível detectado: ${currentVol}%`, 'out');
-            }
-          },
-          (maxVol, err) => {
-            this.testMicHardwareBtn.disabled = false;
-            this.testMicHardwareBtn.innerHTML = ic('microfone') + ' Testar Entrada de Microfone';
-
-            if (err) {
-              this.logTerminal(`[ERRO HARDWARE]: ${err}`, 'sys');
-              alert(`Erro no microfone: ${err}`);
-            } else if (maxVol > 5) {
-              this.logTerminal(`[SUCESSO]: Microfone funcionando perfeitamente! Volume máximo detectado: ${maxVol}%`, 'sys');
-              this.audio.playCompletionChime();
-            } else {
-              this.logTerminal(`[AVISO]: Volume detectado foi 0% ou muito baixo. Verifique se o microfone está desmutado e configurado como dispositivo padrão no Windows (Configurações > Sistema > Som).`, 'sys');
-            }
-          }
-        );
-      });
+  fecharAJanelaDeCima() {
+    if (!this.leitura.classList.contains('hidden')) { this.fecharLeitura(); return true; }
+    if (!this.vestiario.classList.contains('hidden')) { this.alternarVestiario(false); return true; }
+    if (!this.menuMais.classList.contains('hidden')) { this.alternarMenuMais(false); return true; }
+    if (this.modos?.gestos.fecharAjustes()) return true;
+    if (this.ajustes.aberto) {
+      if (this.ajustes.pagina === 'inicio') this.ajustes.fechar(); else this.ajustes.voltar();
+      return true;
     }
+    const gaveta = document.querySelector('.hud-drawer.open');
+    if (gaveta) { gaveta.classList.remove('open'); this.gavetasMudaram(); return true; }
+    if (!el('history-panel').classList.contains('hidden')) { this.toggleHistory(false); return true; }
+    return false;
+  }
 
-    // Eventos de Modelos de API & Chaves de Sessão
-    if (this.toggleKeyVisBtn) {
-      this.toggleKeyVisBtn.addEventListener('click', () => {
-        const isPass = this.sessionApiKeyInput.type === 'password';
-        this.sessionApiKeyInput.type = isPass ? 'text' : 'password';
-        this.toggleKeyVisBtn.innerHTML = isPass ? ic('olho-fechado') : ic('olho');
-      });
-    }
+  /* ==========================================================================
+     O QUE A TELA DIZ: frase do estado, nome do modelo, botões e avisos
+     ========================================================================== */
 
-    if (this.sessionKeyProvider) {
-      this.sessionKeyProvider.addEventListener('change', () => {
-        const prov = this.sessionKeyProvider.value;
-        const stored = sessionStorage.getItem('jarvis_key_' + prov) || '';
-        this.sessionApiKeyInput.value = stored;
-        this.keyTestFeedback.classList.add('hidden');
-      });
-    }
-
-    if (this.saveSessionKeyBtn) {
-      // Reconhece o tipo da chave pelo começo dela e escolhe o provedor certo
-      const guessProvider = (key) => {
-        if (/^AIza/.test(key) || /^AQ\./.test(key)) return 'google'; // AIza = chave antiga, AQ. = chave nova do AI Studio
-        if (/^gsk_/.test(key)) return 'groq';
-        if (/^sk-or-/.test(key)) return 'openrouter';
-        if (/^sk-ant-/.test(key)) return 'claude';
-        if (/^xai-/.test(key)) return 'xai';
-        if (/^nvapi-/.test(key)) return 'nvidia';
-        if (/^sk-[0-9a-f]{32}$/.test(key)) return 'deepseek'; // DeepSeek: sk- + 32 hexadecimais
-        if (/^sk-/.test(key)) return this.sessionKeyProvider.value === 'deepseek' ? 'deepseek' : 'openai';
-        return null; // formato desconhecido: vale o provedor escolhido na lista
-      };
-      this.sessionApiKeyInput.addEventListener('input', () => {
-        const g = guessProvider(this.sessionApiKeyInput.value.trim());
-        if (g && this.sessionKeyProvider.value !== g) this.sessionKeyProvider.value = g;
-      });
-      this.saveSessionKeyBtn.addEventListener('click', () => {
-        const prov = this.sessionKeyProvider.value;
-        const key = this.sessionApiKeyInput.value.trim();
-        if (key) {
-          sessionStorage.setItem('jarvis_key_' + prov, key);
-          this.showKeyFeedback(`Chave de ${prov.toUpperCase()} ativada. Buscando os modelos dela...`, 'info');
-          this.loadLiveModels(prov).then((n) => {
-            if (n) this.showKeyFeedback(`Chave de ${prov.toUpperCase()} ativada. ${n} modelos liberados no seletor lá em cima.`, 'success');
-            else this.showKeyFeedback(`Guardei a chave, mas o provedor ${prov.toUpperCase()} não liberou nenhum modelo com ela. Confira se a chave está certa e se o provedor escolhido na lista é o dela.`, 'error');
-          });
-          this.logTerminal(`[SEGURANÇA]: Chave de ${prov.toUpperCase()} ativada na sessão do navegador (volátil).`, 'sys');
-        } else {
-          sessionStorage.removeItem('jarvis_key_' + prov);
-          this.showKeyFeedback(`Chave de ${prov.toUpperCase()} removida da sessão.`, 'info');
-          if (this.liveModels) { delete this.liveModels[prov]; this.renderModelSelect(); }
-        }
-        this.renderApiModelsCatalog();
-      });
-    }
-
-    if (this.clearSessionKeyBtn) {
-      this.clearSessionKeyBtn.addEventListener('click', () => {
-        const prov = this.sessionKeyProvider.value;
-        sessionStorage.removeItem('jarvis_key_' + prov);
-        this.sessionApiKeyInput.value = '';
-        this.showKeyFeedback(`Chave da sessão limpa.`, 'info');
-        this.renderApiModelsCatalog();
-      });
-    }
-
-    if (this.testApiKeyBtn) {
-      this.testApiKeyBtn.addEventListener('click', async () => {
-        const prov = this.sessionKeyProvider.value;
-        const key = this.sessionApiKeyInput.value.trim() || sessionStorage.getItem('jarvis_key_' + prov) || '';
-        if (!key) {
-          this.showKeyFeedback('Por favor, digite uma chave para testar.', 'error');
-          return;
-        }
-
-        this.showKeyFeedback('Testando conexão com a API...', 'info');
-        // Achar um model_id padrão para o provedor
-        const defaultModel = prov === 'google' ? 'gemini-3.6-flash' : prov === 'groq' ? 'llama-3.3-70b-versatile'
-          : prov === 'nvidia' ? 'nvidia/nemotron-3.5-lightning-30b-a3b' : 'gpt-4o-mini';
-        const res = await JarvisAPI.testApiModel({
-          provider: prov,
-          model_id: defaultModel,
-          api_key: key
-        });
-
-        if (res.success) {
-          this.showKeyFeedback(`${res.message}`, 'success');
-          this.audio.playCompletionChime();
-        } else {
-          this.showKeyFeedback(`Falha: ${res.error}`, 'error');
-          this.audio.playToolBeep();
-        }
-      });
-    }
-
-    if (this.toggleAddModelBtn) {
-      this.toggleAddModelBtn.addEventListener('click', () => {
-        this.addApiModelContainer.classList.toggle('hidden');
-      });
-    }
-
-    // Chips de sugestão de modelo
-    document.querySelectorAll('.chip-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.newModelProvider.value = btn.getAttribute('data-provider');
-        this.newModelId.value = btn.getAttribute('data-model');
-        this.newModelName.value = btn.getAttribute('data-name');
-        this.addApiModelContainer.classList.remove('hidden');
-      });
+  /** Uma frase por vez embaixo do Atom, sempre a mais importante, e o modelo em uso. */
+  pintarEstado() {
+    if (!this.mensagens) return; // ainda montando
+    const semChave = this.precisaDeChave();
+    const primeiraVez = semChave && !this.messages.length;
+    el('core-state-title').textContent = fraseDoEstado({
+      rosto: this.reactor.face, ferramenta: this.ferramenta, semInternet: navigator.onLine === false,
+      preparando: this.preparando, semChave, primeiraVez, celular: celular()
     });
+    const espera = navigator.onLine === false ? 'Sem internet' : 'Preparando';
+    const modelo = this.preparando && !this.currentModel ? espera : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
+    document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = modelo; });
+    document.body.classList.toggle('sem-chave', semChave);
+    document.body.classList.toggle('primeira-vez', primeiraVez);
+    el('boas-vindas').hidden = !primeiraVez;
+    el('palco-ajuda').hidden = !primeiraVez;
+    el('conversa-titulo').textContent = primeiraVez ? 'Bem-vindo' : Conversas.get(this.conversationId)?.title || 'Conversa nova';
+  }
 
-    // Salvar novo modelo de API no catálogo
-    if (this.submitNewModelBtn) {
-      this.submitNewModelBtn.addEventListener('click', async () => {
-        const prov = this.newModelProvider.value;
-        const name = this.newModelName.value.trim();
-        const modelId = this.newModelId.value.trim();
-        const baseUrl = this.newModelBaseUrl.value.trim() || null;
+  /** Falar vira Enviar enquanto ouve e Parar enquanto o Atom responde ou fala. */
+  pintarBotoes() {
+    if (!this.mensagens) return;
+    const aoVivo = !!this.liveOn;
+    const ouvindo = this.audio.isListening;
+    const ocupado = !ouvindo && this.atomBusy();
+    const [rotulo, icone, dica] = ouvindo ? ['Enviar', 'enviar', 'Enviar o que você falou']
+      : ocupado ? ['Parar', 'parar', 'Parar o Atom']
+        : ['Falar', 'microfone', 'Toque para falar ou segure para falar (Espaço faz o mesmo)'];
+    el('mic-btn-label').textContent = rotulo;
+    el('mic-btn-icon').setAttribute('href', `#i-${icone}`);
+    el('composer-mic-icon').setAttribute('href', `#i-${ocupado ? 'parar' : 'microfone'}`);
+    [this.micBtn, this.composerMicBtn].forEach((b) => {
+      b.classList.toggle('is-ouvindo', ouvindo);
+      b.title = dica;
+      b.setAttribute('aria-label', rotulo);
+      b.disabled = aoVivo; // no Ao vivo o microfone já está aberto
+    });
+    // Pedido de comando de antes: só dá para responder quando o Atom termina o que está fazendo
+    document.querySelectorAll('.is-permissao .msg-botoes button').forEach((b) => { b.disabled = this.isGenerating; });
 
-        if (!modelId) {
-          alert('Por favor, informe o Model ID da API.');
-          return;
-        }
+    el('live-toggle-btn').setAttribute('aria-pressed', String(aoVivo));
+    el('live-btn-label').textContent = aoVivo ? 'Encerrar' : 'Ao vivo';
+    document.querySelectorAll('.palco-atalhos [data-acao="live"] span').forEach((s) => { s.textContent = aoVivo ? 'Encerrar' : 'Ao vivo'; });
+    el('screen-share-btn').setAttribute('aria-pressed', String(this.isScreenSharing));
+    el('screen-btn-label').textContent = this.isScreenSharing ? 'Parar de mostrar' : 'Mostrar a tela';
+    el('tts-toggle-btn').setAttribute('aria-pressed', String(this.audio.ttsEnabled));
+    el('tts-label').textContent = this.audio.ttsEnabled ? 'Voz ligada' : 'Voz desligada';
 
-        const res = await JarvisAPI.addApiModel({
-          provider: prov,
-          name: name || modelId,
-          model_id: modelId,
-          base_url: baseUrl
-        });
-
-        if (res.success) {
-          this.logTerminal(`[CATÁLOGO API]: Modelo '${name || modelId}' cadastrado.`, 'sys');
-          this.newModelName.value = '';
-          this.newModelId.value = '';
-          this.newModelBaseUrl.value = '';
-          this.addApiModelContainer.classList.add('hidden');
-          await this.loadModels();
-          this.audio.playCompletionChime();
-        } else {
-          alert(`Erro ao cadastrar modelo: ${res.error}`);
-        }
-      });
-    }
-
-    // ENTRADA MANUAL DE MODELO (QUALQUER MODELO)
-    if (this.toggleManualModelBtn) {
-      this.toggleManualModelBtn.addEventListener('click', () => {
-        this.manualModelBar.classList.toggle('hidden');
-        if (!this.manualModelBar.classList.contains('hidden')) {
-          this.manualModelInput.focus();
-        }
-      });
-    }
-
-    if (this.cancelManualModelBtn) {
-      this.cancelManualModelBtn.addEventListener('click', () => {
-        this.manualModelBar.classList.add('hidden');
-      });
-    }
-
-    const applyManualModel = () => {
-      const val = this.manualModelInput.value.trim();
-      if (!val) return;
-
-      this.setCustomModel(val);
-      this.manualModelBar.classList.add('hidden');
-      this.manualModelInput.value = '';
+    const ligados = {
+      conversa: this.conversa, tela: this.isScreenSharing, live: aoVivo, voz: this.audio.ttsEnabled,
+      efeitos: this.audio.sfxEnabled, 'atom-grande': document.documentElement.classList.contains('atom-grande')
     };
+    document.querySelectorAll('[data-estado]').forEach((e) => { e.textContent = ligados[e.dataset.estado] ? 'ligado' : 'desligado'; });
+  }
 
-    if (this.applyManualModelBtn) {
-      this.applyManualModelBtn.addEventListener('click', applyManualModel);
+  /** A linha embaixo do Atom: o que o microfone ouviu ou um aviso curto com um botão. null esconde. */
+  mostrarFala(texto, botao = null) {
+    const [rotulo, acao] = botao || [];
+    const b = el('fala-botao');
+    el('speech-banner').classList.toggle('hidden', !texto);
+    el('speech-transcript').textContent = texto || '';
+    b.hidden = !texto || !rotulo;
+    b.textContent = rotulo || '';
+    b.onclick = acao ? () => { this.mostrarFala(null); acao(); } : null;
+  }
+
+  /** O navegador não deixou usar o microfone: explica no lugar das mensagens, com o que fazer. */
+  mostrarQuadroDoMicrofone(nome, tentar) {
+    const { titulo, texto, tentar: rotulo } = avisoDoMicrofone(nome, { celular: celular() });
+    this.conversaPaused = true;
+    this.quadroAtom ??= new AtomCharacter('quadro-atom');
+    this.quadroAtom.bodyId = this.reactor.bodyId;
+    this.quadroAtom.renderBody();
+    this.quadroAtom.show('confuso');
+    this.reactor.flash('confuso', 2500);
+    el('quadro-titulo').textContent = titulo;
+    el('quadro-texto').textContent = texto;
+    el('quadro-tentar').textContent = rotulo;
+    el('quadro-tentar').onclick = () => { this.fecharQuadro(); tentar(); };
+    el('quadro').hidden = false;
+    this.ajustes.fechar();
+    this.toggleHistory(false);
+  }
+
+  fecharQuadro() { el('quadro').hidden = true; }
+
+  /** Erro com nome vira frase curta e botões. Sabe se a chave é da pessoa, do site ou do .env. */
+  avisoDe(erro) {
+    const provider = erro.provider || partesDoModelo(this.currentModel).servico;
+    const doServidor = !!provider && !chaveDe(provider) && this.chavesDoServidor.includes(provider);
+    return avisoDoErro({ ...erro, provider }, { chaveDoServidor: doServidor, web: this.isWeb });
+  }
+
+  logTerminal(text, type = 'out') {
+    const line = document.createElement('div');
+    line.className = `log-line ${type}`;
+    line.innerText = text;
+    this.terminalOutput.appendChild(line);
+    while (this.terminalOutput.children.length > 300) this.terminalOutput.firstChild.remove();
+    this.terminalOutput.scrollTop = this.terminalOutput.scrollHeight;
+  }
+
+  /* ---------- escolhas que valem na hora e ficam lembradas ---------- */
+
+  ligarVoz(sim) {
+    this.audio.ttsEnabled = sim;
+    guardar('voz_ligada', sim);
+    if (!sim) this.audio.stopSpeaking();
+    this.pintarBotoes();
+    this.ajustes.pintar();
+  }
+
+  ligarEfeitos(sim) {
+    this.audio.sfxEnabled = sim;
+    guardar('efeitos', sim);
+    this.pintarBotoes();
+    this.ajustes.pintar();
+  }
+
+  alternarAtomGrande() {
+    const grande = document.documentElement.classList.toggle('atom-grande');
+    try { localStorage.setItem('atom_mobile_grande', grande ? '1' : '0'); } catch (e) {}
+    this.pintarBotoes();
+  }
+
+  /* ==========================================================================
+     GAVETAS, MENU MAIS E VESTIÁRIO
+     ========================================================================== */
+
+  toggleDrawer(id) {
+    const drawer = el(id);
+    const abrir = !drawer.classList.contains('open');
+    this.fecharGavetas();
+    if (abrir) {
+      drawer.classList.add('open');
+      if (id === 'researches-drawer') this.loadResearches();
+      if (id === 'vault-drawer') this.vault.show();
     }
-    if (this.manualModelInput) {
-      this.manualModelInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          applyManualModel();
-        } else if (e.key === 'Escape') {
-          this.manualModelBar.classList.add('hidden');
-        }
+    this.gavetasMudaram();
+    this.audio.playToolBeep();
+  }
+
+  fecharGavetas() {
+    this.toggleHistory(false);
+    this.ajustes.fechar();
+    this.alternarVestiario(false);
+    [this.researchesDrawer, this.focusDrawer, this.vaultDrawer].forEach((d) => d.classList.remove('open'));
+    this.gavetasMudaram();
+  }
+
+  /** Alguma gaveta abriu ou fechou: marca o botão dela e avisa o Foco. */
+  gavetasMudaram() {
+    this.syncFocusDrawerScrim();
+    document.querySelectorAll('[data-gaveta]').forEach((b) => {
+      const aberta = el(b.dataset.gaveta).classList.contains('open');
+      b.classList.toggle('is-ativo', aberta);
+      b.setAttribute('aria-expanded', String(aberta));
+    });
+    this.focus?.onDrawerVisibilityChange();
+  }
+
+  syncFocusDrawerScrim() {
+    el('focus-drawer-scrim').classList.toggle('hidden', !this.focusDrawer.classList.contains('open'));
+  }
+
+  alternarMenuMais(abrir = this.menuMais.classList.contains('hidden')) {
+    this.menuMais.classList.toggle('hidden', !abrir);
+  }
+
+  /** Vestiário: corpo do Atom, separado do tema do site. */
+  setupVestiario() {
+    el('wardrobe-btn').addEventListener('click', () => this.alternarVestiario());
+    el('wardrobe-close').addEventListener('click', () => this.alternarVestiario(false));
+    this.guardarSkinOffline();
+  }
+
+  alternarVestiario(abrir = this.vestiario.classList.contains('hidden')) {
+    if (abrir) this.montarVestiario();
+    this.vestiario.classList.toggle('hidden', !abrir);
+    el('wardrobe-btn').setAttribute('aria-expanded', String(abrir));
+    el('wardrobe-btn').classList.toggle('is-ativo', abrir);
+  }
+
+  /** Os cartões só são montados quando a pessoa abre: são 42 imagens que quase ninguém precisa baixar ao entrar. */
+  montarVestiario() {
+    const grid = el('body-grid');
+    if (grid.children.length) return;
+    const marcar = () => grid.querySelectorAll('.atom-body-card').forEach((c) => {
+      c.classList.toggle('active', c.dataset.body === this.reactor.bodyId);
+    });
+    AtomCharacter.bodyCategories.forEach(([cat, label]) => {
+      const list = AtomCharacter.bodies.filter((b) => b.cat === cat);
+      if (!list.length) return;
+      grid.insertAdjacentHTML('beforeend', `<div class="atom-body-cat">${label} · ${list.length}</div>`);
+      list.forEach((b) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'atom-body-card';
+        card.dataset.body = b.id;
+        card.innerHTML = `<span class="atom-body-mini"><span class="atom-char s-parado"><span class="ch">${b.html}</span></span></span><span class="atom-body-name">${b.name}</span>`;
+        card.addEventListener('click', () => { this.reactor.setBody(b.id); marcar(); this.guardarSkinOffline(); });
+        grid.appendChild(card);
       });
-    }
+    });
+    marcar();
+  }
 
-    // SINCRONIZAÇÃO DINÂMICA DE MODELOS GOOGLE VIA API
-    if (this.syncGoogleModelsBtn) {
-      this.syncGoogleModelsBtn.addEventListener('click', async () => {
-        const sessionKey = sessionStorage.getItem('jarvis_key_google');
-        this.syncGoogleModelsBtn.innerText = 'Sincronizando...';
-        this.syncGoogleModelsBtn.disabled = true;
-
-        const res = await JarvisAPI.getGoogleModels(sessionKey);
-        this.syncGoogleModelsBtn.innerHTML = ic('recarregar') + ' Sincronizar da API Google';
-        this.syncGoogleModelsBtn.disabled = false;
-
-        if (res.success && res.models && res.models.length > 0) {
-          this.renderGoogleChips(res.models);
-          this.googleSyncedFeedback.innerText = `${res.models.length} modelos Google sincronizados diretamente da API!`;
-          this.googleSyncedFeedback.className = 'google-synced-msg success';
-          this.googleSyncedFeedback.classList.remove('hidden');
-          this.audio.playCompletionChime();
-          this.logTerminal(`[GOOGLE API]: ${res.models.length} modelos sincronizados com sucesso.`, 'sys');
-        } else {
-          this.googleSyncedFeedback.innerText = 'Não foi possível sincronizar da API. Verifique sua chave no .env ou no campo de sessão abaixo.';
-          this.googleSyncedFeedback.className = 'google-synced-msg error';
-          this.googleSyncedFeedback.classList.remove('hidden');
-          this.audio.playToolBeep();
-        }
-      });
-    }
-
-    // Eventos nos chips fixos de Google Gemini
-    this.bindGeminiChips();
-
-    // Fechar modal ao clicar fora
-    this.dossierModal.addEventListener('click', (e) => {
-      if (e.target === this.dossierModal) {
-        this.dossierModal.classList.add('hidden');
-      }
+  /** Pede de novo a imagem da skin em uso já com o cache offline ligado: sem internet ela não vira imagem quebrada. */
+  guardarSkinOffline() {
+    navigator.serviceWorker?.ready.then(() => {
+      this.reactor.el.querySelectorAll('img').forEach((img) => fetch(img.currentSrc || img.src).catch(() => {}));
     });
   }
 
-  updateMicBtnState() {
-    const isListening = this.audio ? this.audio.isListening : false;
+  /* ==========================================================================
+     MOSTRAR A TELA (VISÃO MULTIMODAL)
+     ========================================================================== */
 
-    if (this.micBtn) {
-      this.micBtn.classList.toggle('active', isListening);
-      this.micBtn.classList.toggle('listening', isListening);
-      this.micBtn.classList.toggle('recording', isListening);
-      const label = document.getElementById('mic-btn-label');
-      if (label) {
-        const busyBig = !isListening && this.audio && this.atomBusy();
-        label.innerText = isListening ? 'OUVINDO... TOQUE PARA MANDAR' : busyBig ? 'PARAR E FALAR' : 'FALAR COM O ATOM';
-      }
-    }
-
-    const stopBtn = document.getElementById('composer-stop-btn');
-    if (stopBtn && this.audio) {
-      const active = this.liveOn || isListening || this.audio.isTranscribing || this.atomBusy();
-      stopBtn.classList.toggle('hidden', !active);
-    }
-
-    if (this.composerMicBtn) {
-      const busy = !isListening && this.audio && this.atomBusy();
-      const icon = document.getElementById('composer-mic-icon');
-      if (icon) icon.setAttribute('href', busy ? '#i-parar' : '#i-microfone');
-      this.composerMicBtn.classList.toggle('atom-busy', busy);
-      this.composerMicBtn.classList.toggle('active', isListening);
-      this.composerMicBtn.classList.toggle('listening', isListening);
-      this.composerMicBtn.classList.toggle('recording', isListening);
-      this.composerMicBtn.title = isListening
-        ? 'Ouvindo. Toque para mandar o que você falou'
-        : busy ? 'Parar o Atom e falar' : 'Toque para falar (para sozinho quando você se cala) ou segure para falar';
-    }
-
-    if (this.statusText) {
-      this.statusText.innerText = isListening ? 'ESCUTANDO VOZ...' : 'SISTEMAS PRONTOS';
-    }
-  }
-
-  setupKeyboardShortcuts() {
-    window.addEventListener('keydown', (e) => {
-      // 1. ATALHO PRINCIPAL SOLICITADO: TECLA NUMLOCK
-      const isNumLock = e.code === 'NumLock' || e.key === 'NumLock' || e.keyCode === 144;
-      if (isNumLock) {
-        e.preventDefault();
-        if (this.liveOn) { this.liveBlockedNotice(); return; }
-        this.logTerminal(`[TECLADO]: Tecla NumLock pressionada -> Alternando microfone...`, 'cmd');
-        if (this.audio) {
-          this.audio.toggleListening();
-          this.updateMicBtnState();
-        }
-        return;
-      }
-    });
-  }
-
-  /**
-   * Alterna compartilhamento de tela com o Atom (Visão Multimodal)
-   */
   async toggleScreenShare() {
-    if (this.isScreenSharing) {
-      this.stopScreenShare();
-    } else {
-      await this.startScreenShare();
-    }
+    if (this.isScreenSharing) this.stopScreenShare();
+    else await this.startScreenShare();
   }
 
   async startScreenShare() {
+    if (!PODE_MOSTRAR_TELA) return;
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        alert("Seu navegador não suporta compartilhamento de tela via getDisplayMedia.");
-        return;
-      }
-
       this.screenStream = await navigator.mediaDevices.getDisplayMedia({
         video: {
-          cursor: "always",
+          cursor: 'always',
           frameRate: { ideal: 5, max: 15 }
         },
         audio: false
@@ -781,178 +606,61 @@ class JarvisApp {
 
       this.isScreenSharing = true;
       this.reactor.setSeeing(true);
-
-      // Atualizar UI
-      if (this.screenShareBtn) {
-        this.screenShareBtn.classList.add('active');
-        if (this.screenBtnLabel) this.screenBtnLabel.innerText = "TELA CONECTADA";
-      }
-      if (this.screenPreviewBadge) {
-        this.screenPreviewBadge.classList.remove('hidden');
-      }
-      const livePreview = document.getElementById('screen-live-preview');
-      if (livePreview) {
-        livePreview.srcObject = this.screenStream;
-        livePreview.play().catch(() => {});
-        livePreview.onclick = () => livePreview.classList.toggle('expanded');
-      }
+      el('screen-preview-badge').classList.remove('hidden');
+      const livePreview = el('screen-live-preview');
+      livePreview.srcObject = this.screenStream;
+      livePreview.play().catch(() => {});
+      livePreview.onclick = () => livePreview.classList.toggle('expanded');
 
       // Detectar quando o usuário encerra o compartilhamento pela barra do SO/navegador
       const track = this.screenStream.getVideoTracks()[0];
       if (track) {
         track.onended = () => {
           const wasHidden = !!this.screenHiddenAt;
-          this.stopScreenShare();
-          if (wasHidden && this.screenBtnLabel) {
-            this.screenBtnLabel.innerText = 'RECONECTAR TELA';
-            this.logTerminal('[VISÃO DE TELA]: O sistema encerrou a captura enquanto você estava fora do navegador. Toque em RECONECTAR TELA para ligar de novo.', 'sys');
-          }
           this.screenHiddenAt = null;
+          this.stopScreenShare();
+          if (wasHidden) this.mostrarFala('Parei de ver a sua tela quando você saiu do navegador.', ['Mostrar de novo', () => this.startScreenShare()]);
         };
       }
 
-      this.requestScreenWakeLock();
+      telaAcesa('tela', true);
+      this.pintarBotoes();
       this.audio.playToolBeep();
-      this.logTerminal('[VISÃO DE TELA]: Transmissão iniciada. o Atom agora enxerga a tela.', 'sys');
-      if (/iPhone|iPad|Android/i.test(navigator.userAgent)) {
-        this.logTerminal('[VISÃO DE TELA]: No celular, sair do navegador pausa/encerra a captura (limite do iPhone/Android). Use FLUTUAR na prévia e mantenha esta página aberta; ao voltar, ela retoma ou pede reconectar.', 'sys');
-      }
+      this.logTerminal('[VISÃO DE TELA]: Transmissão iniciada. O Atom agora enxerga a tela.', 'sys');
     } catch (err) {
-      console.warn("Compartilhamento de tela cancelado ou negado:", err);
+      console.warn('Compartilhamento de tela cancelado ou negado:', err);
       this.stopScreenShare();
     }
   }
 
-  /** Celular: Atom fixo no topo. As abas e os modos ficam em modos.js. */
-  initMobileTabs() {
-    // Atom grande no topo (opção do menu Mais), lembrada no aparelho
-    const grandeBtn = document.getElementById('atom-grande-toggle');
-    const grandeState = document.getElementById('atom-grande-state');
-    const applyGrande = (on) => {
-      document.documentElement.classList.toggle('atom-grande', on);
-      if (grandeState) grandeState.textContent = on ? 'ativado' : 'desligado';
-    };
-    let grande = false;
-    try { grande = localStorage.getItem('atom_mobile_grande') === '1'; } catch (e) {}
-    applyGrande(grande);
-    grandeBtn?.addEventListener('click', () => {
-      grande = !grande;
-      applyGrande(grande);
-      try { localStorage.setItem('atom_mobile_grande', grande ? '1' : '0'); } catch (e) {}
-    });
-  }
-
-  /** Painel lateral (telemetria, comandos, terminal): escondido por padrão
-   *  para deixar a tela limpa; o botão do topo mostra ou esconde. */
-  initSidePanel() {
-    const btn = document.getElementById('side-panel-btn');
-    const apply = (open) => {
-      document.body.classList.toggle('side-panel-open', open);
-      if (btn) {
-        btn.classList.toggle('active', open);
-        btn.setAttribute('aria-pressed', open ? 'true' : 'false');
-        btn.title = open ? 'Esconder telemetria, comandos e terminal' : 'Mostrar telemetria, comandos e terminal';
-      }
-    };
-    let open = false;
-    try { open = localStorage.getItem('atom_side_panel') === '1'; } catch (e) {}
-    apply(open);
-    btn?.addEventListener('click', () => {
-      open = !open;
-      apply(open);
-      try { localStorage.setItem('atom_side_panel', open ? '1' : '0'); } catch (e) {}
-    });
-    document.querySelectorAll('[data-proxy-click]').forEach((el) => {
-      el.addEventListener('click', () => document.getElementById(el.getAttribute('data-proxy-click'))?.click());
-    });
-  }
-
-  /** Menu ⋯ do celular: extras fora da tela, sem perder função. */
-  initMobileMenu() {
-    const btn = document.getElementById('mobile-menu-btn');
-    const sheet = document.getElementById('mobile-menu-sheet');
-    if (!btn || !sheet) return;
-    const refreshStates = () => {
-      sheet.querySelectorAll('[data-state-for]').forEach((el) => {
-        const target = document.getElementById(el.getAttribute('data-state-for'));
-        const on = target && (target.checked === true || target.classList.contains('active') ||
-          /ATIVAD|CONECTADA|LIVE/i.test(target.textContent || ''));
-        el.textContent = on ? 'ativado' : 'desligado';
-      });
-    };
-    btn.addEventListener('click', () => {
-      refreshStates();
-      sheet.classList.toggle('hidden');
-    });
-    sheet.querySelectorAll('[data-proxy]').forEach((item) => {
-      item.addEventListener('click', () => {
-        sheet.classList.add('hidden');
-        // depois do clique atual terminar: senão o "clicar fora" fecha o Vestiário/Tema na hora
-        setTimeout(() => document.getElementById(item.getAttribute('data-proxy'))?.click(), 0);
-      });
-    });
-    document.addEventListener('click', (e) => {
-      if (!sheet.classList.contains('hidden') &&
-          !sheet.contains(e.target) && e.target !== btn &&
-          !e.target.closest?.('[data-mobile-tab="mais"]')) {
-        sheet.classList.add('hidden');
-      }
-    });
-  }
-
-  async requestScreenWakeLock() {
-    try {
-      if ('wakeLock' in navigator && !this.screenWakeLock) {
-        this.screenWakeLock = await navigator.wakeLock.request('screen');
-        this.screenWakeLock.addEventListener('release', () => { this.screenWakeLock = null; });
-      }
-    } catch (e) {}
-  }
-
   async floatScreenPreview() {
-    const livePreview = document.getElementById('screen-live-preview');
-    if (!livePreview) return;
+    const livePreview = el('screen-live-preview');
     try {
       if (livePreview.requestPictureInPicture) await livePreview.requestPictureInPicture();
       else if (livePreview.webkitSetPresentationMode) livePreview.webkitSetPresentationMode('picture-in-picture');
-      else this.logTerminal('[VISÃO DE TELA]: Este navegador não tem janela flutuante para a prévia.', 'sys');
+      else throw new Error('sem janela flutuante');
     } catch (e) {
-      this.logTerminal('[VISÃO DE TELA]: Não deu para flutuar a prévia aqui; mantenha esta página aberta.', 'sys');
+      this.mostrarFala('Este navegador não deixa soltar a janela. Mantenha esta página aberta.');
+      setTimeout(() => this.mostrarFala(null), 4000);
     }
   }
 
   stopScreenShare() {
-    try { this.screenWakeLock?.release(); } catch (e) {}
-    this.screenWakeLock = null;
-    if (this.screenStream) {
-      try {
-        this.screenStream.getTracks().forEach(track => track.stop());
-      } catch (e) {}
-      this.screenStream = null;
-    }
-    if (this.screenVideo) {
-      try {
-        this.screenVideo.srcObject = null;
-      } catch (e) {}
-      this.screenVideo = null;
-    }
+    telaAcesa('tela', false);
+    this.screenStream?.getTracks().forEach((track) => track.stop());
+    this.screenStream = null;
+    if (this.screenVideo) this.screenVideo.srcObject = null;
+    this.screenVideo = null;
+    const estava = this.isScreenSharing;
     this.isScreenSharing = false;
     this.reactor.setSeeing(false);
 
-    if (this.screenShareBtn) {
-      this.screenShareBtn.classList.remove('active');
-      if (this.screenBtnLabel) this.screenBtnLabel.innerText = "ENXERGAR TELA";
-    }
-    if (this.screenPreviewBadge) {
-      this.screenPreviewBadge.classList.add('hidden');
-    }
-    const livePreview = document.getElementById('screen-live-preview');
-    if (livePreview) {
-      livePreview.srcObject = null;
-      livePreview.classList.remove('expanded');
-    }
-
-    this.logTerminal('[VISÃO DE TELA]: Transmissão de tela encerrada.', 'sys');
+    el('screen-preview-badge').classList.add('hidden');
+    const livePreview = el('screen-live-preview');
+    livePreview.srcObject = null;
+    livePreview.classList.remove('expanded');
+    this.pintarBotoes();
+    if (estava) this.logTerminal('[VISÃO DE TELA]: Transmissão de tela encerrada.', 'sys');
   }
 
   captureScreenFrame() {
@@ -984,284 +692,25 @@ class JarvisApp {
     return canvas.toDataURL('image/jpeg', 0.75);
   }
 
+  /* ==========================================================================
+     COMEÇO, MODELOS E CHAVES
+     ========================================================================== */
+
   async bootSystem() {
     this.audio.playStartupSFX();
     this.logTerminal('[SISTEMA] Atom pronto. Arquitetura híbrida pronta (Visão + Nuvem + SO).', 'sys');
 
     // Registrar Service Worker para PWA se suportado
-    if ('serviceWorker' in navigator) {
-      try {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-      } catch (e) {}
-    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-    await this.detectEnvironment();
-    await this.loadModels();
+    this.pintarEstado();
+    this.comeco = this.detectEnvironment().then(() => this.loadModels());
+    await this.comeco;
     await this.updateTelemetry();
     await this.loadResearches();
 
     // Iniciar loop de telemetria a cada 3 segundos
     this.pollTelemetryTimer = setInterval(() => this.updateTelemetry(), 3000);
-  }
-
-  async loadModels() {
-    const data = await JarvisAPI.getModels();
-    this.localModels = data.local_models || data.models || [];
-    this.apiModels = data.api_models || [];
-    this.defaultModel = data.default_model;
-    this.liveModels = this.liveModels || {};
-    this.renderModelSelect();
-    this.logTerminal(`[MODELOS]: ${this.localModels.length} locais (Ollama) e ${this.apiModels.length} em nuvem (API) carregados.`, 'sys');
-    this.renderApiModelsCatalog();
-
-    // Provedores com chave (na sessão ou na Vercel/.env): mostra todos os modelos que a chave libera
-    const providers = new Set(['google', 'openai', 'groq', 'openrouter', 'deepseek', 'claude', 'xai', 'mistral', 'nvidia'].filter((p) => {
-      try { if (sessionStorage.getItem('jarvis_key_' + p)) return true; } catch (e) {}
-      return false;
-    }));
-    this.apiModels.filter((m) => m.has_env_key).forEach((m) => providers.add(m.provider));
-    await Promise.all([...providers].map((p) => this.loadLiveModels(p, true)));
-  }
-
-  /** Busca todos os modelos que a chave do provedor libera e coloca no seletor. */
-  async loadLiveModels(provider, silent = false) {
-    let key = null;
-    try { key = sessionStorage.getItem('jarvis_key_' + provider); } catch (e) {}
-    const res = await JarvisAPI.listProviderModels(provider, key);
-    const list = (res && res.models) || [];
-    this.liveModels = this.liveModels || {};
-    if (list.length) this.liveModels[provider] = list;
-    else delete this.liveModels[provider];
-    this.renderModelSelect();
-    if (!silent) {
-      this.logTerminal(`[MODELOS]: ${list.length} modelos de ${provider.toUpperCase()} liberados pela chave.`, 'sys');
-    }
-    return list.length;
-  }
-
-  /** Provedor de um id de modelo (catálogo, lista da chave ou prefixo api:provedor:). */
-  providerOf(modelId) {
-    const inCatalog = (this.apiModels || []).find((m) => m.id === modelId);
-    if (inCatalog) return inCatalog.provider;
-    for (const [prov, list] of Object.entries(this.liveModels || {})) {
-      if (list.some((m) => m.id === modelId)) return prov;
-    }
-    const m = /^api:([a-z]+):/.exec(modelId || '');
-    return m ? m[1] : null;
-  }
-
-  /** O provedor tem chave (na Vercel/.env ou colada nesta aba)? Sem chave, os modelos dele não aparecem. */
-  hasKeyFor(provider) {
-    try { if (sessionStorage.getItem('jarvis_key_' + provider)) return true; } catch (e) {}
-    return (this.apiModels || []).some((m) => m.provider === provider && m.has_env_key);
-  }
-
-  /** Modelos do catálogo que dá para usar agora (o provedor tem chave). */
-  usableCatalog() {
-    return (this.apiModels || []).filter((m) => this.hasKeyFor(m.provider));
-  }
-
-  renderModelSelect() {
-    // Modo Live só existe no Gemini: sem chave do Google, o botão some
-    document.documentElement.classList.toggle('sem-live', !this.hasKeyFor('google'));
-    const sel = this.modelSelect;
-    const previous = this.currentModel;
-    sel.innerHTML = '';
-    const names = { google: 'Google Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', deepseek: 'DeepSeek', claude: 'Claude (Anthropic)', xai: 'xAI (Grok)', mistral: 'Mistral', nvidia: 'NVIDIA (Nemotron)', custom: 'Custom' };
-    const add = (group, value, text) => {
-      const opt = document.createElement('option');
-      opt.value = value;
-      opt.textContent = text;
-      group.appendChild(opt);
-    };
-    const shown = new Set();
-
-    if (this.localModels && this.localModels.length) {
-      const g = document.createElement('optgroup');
-      g.label = 'Modelos locais (Ollama, no seu PC)';
-      this.localModels.forEach((m) => { add(g, m.name, `${m.name} (${m.size_gb ? m.size_gb + ' GB' : 'local'})`); shown.add(m.name); });
-      sel.appendChild(g);
-    }
-
-    // Versão do nome (gemini-3.8-flash > gemini-3.6-pro), apelidos "latest" primeiro
-    const rank = (id) => {
-      if (/latest/.test(id)) return 1000;
-      const v = /(\d+(?:\.\d+)?)/.exec(id);
-      return v ? parseFloat(v[1]) : 0;
-    };
-    Object.entries(this.liveModels || {}).forEach(([prov, list]) => {
-      const g = document.createElement('optgroup');
-      g.label = `${names[prov] || prov} · todos os modelos da sua chave (${list.length})`;
-      [...list].sort((a, b) => rank(b.model_id) - rank(a.model_id) || a.model_id.localeCompare(b.model_id))
-        .forEach((m) => { add(g, m.id, m.model_id); shown.add(m.id); });
-      sel.appendChild(g);
-    });
-
-    const rest = this.usableCatalog().filter((m) => !shown.has(m.id));
-    if (rest.length) {
-      const g = document.createElement('optgroup');
-      g.label = 'Modelos na nuvem (catálogo)';
-      rest.forEach((m) => { add(g, m.id, `${m.name} [${m.provider.toUpperCase()}]`); shown.add(m.id); });
-      sel.appendChild(g);
-    }
-
-    if (previous && !shown.has(previous)) add(sel, previous, previous.replace(/^api:[a-z]+:/, '') + ' (manual)');
-    if (!previous) {
-      if (this.localModels && this.localModels.length) this.currentModel = this.defaultModel || this.localModels[0].name;
-      else if (this.usableCatalog().length) this.currentModel = this.usableCatalog()[0].id;
-    }
-    sel.value = this.currentModel;
-    if (this.engineModelTag) this.engineModelTag.innerText = this.currentModel || '';
-  }
-
-  renderApiModelsCatalog() {
-    if (!this.apiModelsCatalog) return;
-    this.apiModelsCatalog.innerHTML = '';
-
-    // Só aparece o que a chave libera; provedores sem chave ficam escondidos até você colar a chave deles
-    const usable = this.usableCatalog();
-    const hidden = [...new Set((this.apiModels || []).filter((m) => !this.hasKeyFor(m.provider)).map((m) => m.provider))];
-    if (usable.length === 0) {
-      this.apiModelsCatalog.innerHTML = '<div class="catalog-empty">Nenhuma chave de API ativa. Cole uma chave abaixo para liberar os modelos dela.</div>';
-    }
-    if (hidden.length) {
-      const note = document.createElement('div');
-      note.className = 'catalog-empty';
-      note.textContent = `Sem chave: ${hidden.map((p) => p.toUpperCase()).join(', ')}. Os modelos ${hidden.length > 1 ? 'deles' : 'dele'} só aparecem quando você colar a chave.`;
-      this.apiModelsCatalog.appendChild(note);
-    }
-
-    usable.forEach((m) => {
-      const card = document.createElement('div');
-      card.className = 'api-model-item';
-
-      const sessionKey = sessionStorage.getItem('jarvis_key_' + m.provider);
-      let statusBadge = '';
-      if (m.has_env_key) {
-        statusBadge = '<span class="status-chip env" title="Chave configurada em variável de ambiente (.env)">ENV ATIVA</span>';
-      } else if (sessionKey) {
-        statusBadge = '<span class="status-chip session" title="Chave ativa apenas nesta sessão do navegador">SESSÃO ATIVA</span>';
-      } else {
-        statusBadge = '<span class="status-chip pending" title="Defina no .env ou no campo de sessão abaixo">CHAVE PENDENTE</span>';
-      }
-
-      card.innerHTML = `
-        <div class="api-model-info">
-          <div class="api-model-top">
-            <span class="api-model-name">${m.name}</span>
-            <span class="api-provider-tag ${m.provider}">${m.provider.toUpperCase()}</span>
-            ${statusBadge}
-          </div>
-          <div class="api-model-meta">
-            <code>${m.model_id}</code> &bull; Env: <code>${m.env_var || 'API_KEY'}</code>
-          </div>
-        </div>
-        <button class="delete-model-btn" title="Remover modelo do catálogo" data-id="${m.id}">${ic('fechar')}</button>
-      `;
-
-      const delBtn = card.querySelector('.delete-model-btn');
-      delBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (confirm(`Remover '${m.name}' do catálogo de modelos?`)) {
-          await JarvisAPI.deleteApiModel(m.id);
-          this.logTerminal(`[CATÁLOGO API]: Modelo '${m.name}' removido.`, 'sys');
-          await this.loadModels();
-        }
-      });
-
-      this.apiModelsCatalog.appendChild(card);
-    });
-  }
-
-  showKeyFeedback(msg, type = 'info') {
-    if (!this.keyTestFeedback) return;
-    this.keyTestFeedback.className = `key-feedback-msg ${type}`;
-    this.keyTestFeedback.innerText = msg;
-    this.keyTestFeedback.classList.remove('hidden');
-  }
-
-  setCustomModel(modelString) {
-    const raw = modelString.trim();
-    if (!raw) return;
-
-    // Detectar provedor inteligentemente
-    let provider = 'google';
-    let cleanId = raw;
-    let displayName = raw;
-
-    if (raw.toLowerCase().startsWith('gemini-') || raw.toLowerCase().includes('gemini')) {
-      provider = 'google';
-      cleanId = raw.replace(/^(api:google:|google:)/i, '');
-      displayName = `Google ${cleanId}`;
-    } else if (raw.toLowerCase().startsWith('gpt-') || raw.toLowerCase().startsWith('o1') || raw.toLowerCase().startsWith('o3')) {
-      provider = 'openai';
-      cleanId = raw.replace(/^(api:openai:|openai:)/i, '');
-      displayName = `OpenAI ${cleanId}`;
-    } else if (raw.toLowerCase().startsWith('llama-') || raw.toLowerCase().startsWith('groq:')) {
-      provider = 'groq';
-      cleanId = raw.replace(/^(api:groq:|groq:)/i, '');
-      displayName = `Groq ${cleanId}`;
-    }
-
-    const fullId = `api:${provider}:${cleanId}`;
-
-    // Verificar se já existe no select
-    let existingOpt = Array.from(this.modelSelect.options).find(o => o.value === fullId || o.value === cleanId);
-    if (!existingOpt) {
-      const customOpt = document.createElement('option');
-      customOpt.value = fullId;
-      customOpt.textContent = `${displayName} (manual)`;
-      this.modelSelect.prepend(customOpt);
-    }
-
-    // Registrar no catálogo em memória para este cliente
-    if (!this.apiModels.some(m => m.id === fullId)) {
-      this.apiModels.unshift({
-        id: fullId,
-        name: displayName,
-        provider: provider,
-        model_id: cleanId,
-        env_var: provider === 'google' ? 'GEMINI_API_KEY' : provider === 'groq' ? 'GROQ_API_KEY' : 'OPENAI_API_KEY'
-      });
-    }
-
-    this.modelSelect.value = fullId;
-    this.currentModel = fullId;
-    this.engineModelTag.innerText = cleanId;
-
-    this.logTerminal(`[MODELO ATIVO]: Alternado para modelo manual: ${displayName} (${cleanId})`, 'sys');
-    this.audio.playToolBeep();
-    this.renderApiModelsCatalog();
-  }
-
-  bindGeminiChips() {
-    document.querySelectorAll('.gemini-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        const modelId = chip.getAttribute('data-model');
-        this.setCustomModel(modelId);
-        
-        // Destaque visual no chip ativo
-        document.querySelectorAll('.gemini-chip').forEach(c => c.classList.remove('active-chip'));
-        chip.classList.add('active-chip');
-      });
-    });
-  }
-
-  renderGoogleChips(modelsList) {
-    const container = document.getElementById('quick-gemini-chips');
-    if (!container) return;
-    container.innerHTML = '';
-
-    modelsList.forEach(m => {
-      const btn = document.createElement('button');
-      btn.className = 'gemini-chip';
-      btn.setAttribute('data-model', m.model_id);
-      btn.title = m.description || m.name;
-      btn.innerText = m.model_id;
-      container.appendChild(btn);
-    });
-
-    this.bindGeminiChips();
   }
 
   /** Web (Vercel) ou local (PC)? O servidor confirma; até lá vale o palpite feito no <head>. */
@@ -1270,101 +719,234 @@ class JarvisApp {
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
       const data = await res.json();
-      if (data && data.environment && typeof data.environment.is_cloud === 'boolean') {
+      if (typeof data?.environment?.is_cloud === 'boolean') {
         html.dataset.ambiente = data.environment.is_cloud ? 'web' : 'local';
+        try { localStorage.setItem('atom_ambiente', html.dataset.ambiente); } catch (e) {}
       }
+      this.ollamaAberto = !!data?.ollama_connected;
     } catch (e) {}
     this.isWeb = html.dataset.ambiente !== 'local';
-    const label = this.isWeb ? 'WEB' : 'LOCAL';
-    const tag = document.getElementById('env-tag');
-    const name = document.getElementById('env-name');
-    if (tag) tag.textContent = label;
-    if (name) name.textContent = label;
-    if (this.isWeb && this.autonomousToggle) this.autonomousToggle.checked = false;
+    if (this.isWeb) el('autonomous-toggle').checked = false;
   }
 
-  /** Painel da versão web: só o que faz sentido medir na nuvem. */
+  /** Os modelos do PC e os que cada chave libera. Sem resposta do servidor, tenta de novo sozinho. */
+  loadModels() {
+    clearTimeout(this.tentarDeNovo);
+    this.carregando ??= this.buscarModelos().finally(() => { this.carregando = null; });
+    return this.carregando;
+  }
+
+  async buscarModelos() {
+    const data = await JarvisAPI.getModels();
+    if (!data.success) {
+      const espera = ESPERAS[Math.min(this.tentativas++, ESPERAS.length - 1)];
+      this.tentarDeNovo = setTimeout(() => this.loadModels(), espera * 1000);
+      this.pintarEstado();
+      return false;
+    }
+    this.tentativas = 0;
+    this.localModels = data.local_models || [];
+    this.apiModels = data.api_models || [];
+    this.defaultModel = data.default_model;
+    this.chavesDoServidor = data.env_providers || [];
+    this.limitePorHora = data.limite_por_hora || 0;
+    if (this.localModels.length) this.ollamaAberto = true;
+    // O modelo da última vez já pode ser usado enquanto as listas chegam
+    const salvo = ler('modelo');
+    if (!this.servicosProntos().length) { this.preparando = false; this.escolherPrimeiro(); }
+    else if (!this.currentModel && this.hasKeyFor(partesDoModelo(salvo).servico)) this.currentModel = salvo;
+    this.modelosMudaram();
+
+    await Promise.all(this.servicosComChave().map((s) => this.loadLiveModels(s)));
+    this.preparando = false;
+    this.escolherPrimeiro();
+    this.modelosMudaram();
+    this.logTerminal(`[MODELOS]: ${this.localModels.length} no PC (Ollama) e ${Object.values(this.liveModels).flat().length} na nuvem.`, 'sys');
+    return true;
+  }
+
+  /** Os modelos que a chave deste serviço libera de verdade. */
+  async loadLiveModels(provider) {
+    this.guardarLista(provider, await JarvisAPI.listProviderModels(provider, chaveDe(provider)));
+    this.modelosMudaram();
+  }
+
+  guardarLista(provider, res) {
+    if (!res.success) { this.problemas[provider] = res; return; }
+    delete this.problemas[provider];
+    this.liveModels[provider] = res.models;
+    this.recomendados[provider] = res.recommended || res.models[0]?.id || '';
+  }
+
+  /** Modelo, chave ou lista mudou: atualiza tudo que mostra isso. */
+  modelosMudaram() {
+    // O Ao vivo só existe no Gemini: sem chave do Google, o botão some
+    document.documentElement.classList.toggle('sem-live', !this.hasKeyFor('google'));
+    this.engineModelTag.textContent = this.currentModel && !partesDoModelo(this.currentModel).servico ? `Em uso: ${this.nomeDoAtual()}` : '';
+    this.pintarEstado();
+    this.ajustes.pintar();
+  }
+
+  /** Serviços prontos para usar: chave colada nesta aba, no .env ou no site. Google primeiro. */
+  servicosComChave() {
+    return Object.keys(SERVICOS).filter((s) => s !== 'ollama' && (chaveDe(s) || this.chavesDoServidor.includes(s)));
+  }
+
+  /** Os de cima e o servidor da própria pessoa (LM Studio, llama.cpp), que só existe na Python e não pede chave. */
+  servicosProntos() {
+    const prontos = this.servicosComChave();
+    const temServidor = !this.isWeb && this.meusModelos().some((m) => m.provider === 'custom');
+    return temServidor && !prontos.includes('custom') ? [...prontos, 'custom'] : prontos;
+  }
+
+  hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
+
+  precisaDeChave() { return !this.preparando && !this.localModels.length && !this.servicosProntos().length; }
+
+  meusModelos() { return this.isWeb ? ler('meus_modelos') : this.apiModels.filter((m) => m.mine); }
+
+  /** A lista da chave mais os que a pessoa cadastrou para este serviço. */
+  modelosDe(provider) {
+    const lista = this.liveModels[provider] || [];
+    const meus = this.meusModelos().filter((m) => m.provider === provider && !lista.some((x) => x.id === m.id));
+    return [...meus.map((m) => ({ ...m, titulo: m.name })), ...lista];
+  }
+
+  modelosDoPc() {
+    return this.localModels.map((m) => ({
+      id: m.name, model_id: m.name, name: m.name, provider: 'ollama', titulo: nomeDoModelo(m.name),
+      detalhe: m.size_gb ? `${String(m.size_gb).replace('.', ',')} GB` : ''
+    }));
+  }
+
+  nomeDoAtual() {
+    if (!this.currentModel) return '';
+    return this.meusModelos().find((m) => m.id === this.currentModel)?.name || nomeDoModelo(this.currentModel);
+  }
+
+  escolherModelo(id) {
+    if (!id) return;
+    this.currentModel = id;
+    guardar('modelo', id);
+    this.logTerminal(`[MODELO ATIVO]: ${id}`, 'sys');
+    this.modelosMudaram();
+  }
+
+  /** Ao abrir, ou quando a chave do modelo em uso saiu. Não muda o que a pessoa escolheu. */
+  escolherPrimeiro() {
+    this.currentModel = modeloInicial({
+      salvo: this.currentModel || ler('modelo'),
+      servicosComChave: this.servicosProntos(),
+      recomendados: this.recomendados,
+      locais: this.localModels,
+      padraoLocal: this.defaultModel,
+      meus: this.meusModelos()
+    });
+  }
+
+  /** Confere a chave com o serviço. Só guarda se ele aceitar, e já troca para o melhor modelo dela. */
+  async conectarChave(provider, chave) {
+    const res = await JarvisAPI.listProviderModels(provider, chave, { check: true });
+    if (!res.success) return res;
+    guardarChave(provider, chave);
+    delete this.ajustes.testes[provider]; // o resultado do botão Testar era da chave antiga
+    this.guardarLista(provider, res);
+    if (this.recomendados[provider]) this.escolherModelo(this.recomendados[provider]);
+    this.modelosMudaram();
+    if (!this.resolveu()) this.mensagens.tirarAvisos();
+    this.reactor.flash('feliz', 1500);
+    this.audio.playCompletionChime();
+    this.logTerminal(`[CHAVES]: chave ${servico(provider, 'd')} ligada só nesta aba do navegador.`, 'sys');
+    return res;
+  }
+
+  removerChave(provider) {
+    tirarChave(provider);
+    delete this.liveModels[provider];
+    delete this.recomendados[provider];
+    delete this.problemas[provider];
+    if (this.liveOn && provider === 'google') this.stopLive();
+    if (partesDoModelo(this.currentModel).servico === provider && !this.hasKeyFor(provider)) this.currentModel = '';
+    this.escolherPrimeiro();
+    this.modelosMudaram();
+    if (this.hasKeyFor(provider)) this.loadLiveModels(provider); // sobrou a do site ou a do .env
+  }
+
+  /** Na web fica guardado neste navegador; na Python, no PC. */
+  async cadastrarModelo({ provider, model_id, name, base_url }) {
+    if (this.isWeb) {
+      const id = `api:${provider}:${model_id}`;
+      guardar('meus_modelos', [...this.meusModelos().filter((m) => m.id !== id), { id, name, provider, model_id }]);
+      this.modelosMudaram();
+      return { success: true };
+    }
+    const res = await JarvisAPI.addApiModel({ provider, model_id, name, base_url: base_url || null });
+    if (res.success) await this.loadModels();
+    return res;
+  }
+
+  async apagarModelo(id) {
+    const res = this.isWeb ? { success: true } : await JarvisAPI.deleteApiModel(id);
+    if (!res.success) return res;
+    // Era o modelo em uso e só existia porque ela cadastrou: volta para o primeiro da lista
+    if (this.currentModel === id && !Object.values(this.liveModels).flat().some((m) => m.id === id)) { this.currentModel = ''; guardar('modelo', ''); }
+    if (this.isWeb) guardar('meus_modelos', this.meusModelos().filter((m) => m.id !== id));
+    else await this.loadModels();
+    this.modelosMudaram();
+    return res;
+  }
+
+  /* ==========================================================================
+     PAINEL: medidores do PC (Python) ou o resumo da versão web
+     ========================================================================== */
+
   updateWebTelemetry() {
-    const set = (id, txt) => { const el = document.getElementById(id); if (el && el.textContent !== txt) { el.textContent = txt; el.title = txt; } };
-    const opt = this.modelSelect && this.modelSelect.selectedOptions ? this.modelSelect.selectedOptions[0] : null;
-    set('web-model', (opt && opt.textContent.trim()) || this.currentModel || 'nenhum');
-    const prov = this.providerOf(this.currentModel);
-    let session = false;
-    try { session = !!(prov && sessionStorage.getItem('jarvis_key_' + prov)); } catch (e) {}
-    const env = prov && (this.apiModels || []).some((m) => m.provider === prov && m.has_env_key);
-    set('web-key', session ? 'sua, nesta aba' : env ? 'do Atom (Vercel)' : prov ? 'falta a chave' : '...');
+    const set = (id, txt) => { const e = el(id); if (e.textContent !== txt) { e.textContent = txt; e.title = txt; } };
+    set('web-model', this.nomeDoAtual() || 'nenhum');
+    const prov = partesDoModelo(this.currentModel).servico;
+    set('web-key', !prov ? 'nenhuma' : chaveDe(prov) ? 'sua, nesta aba' : this.hasKeyFor(prov) ? 'deste site' : 'falta a chave');
     const a = this.audio;
-    set('web-voice', !a.ttsEnabled ? 'desligada' : a.voiceEngine === 'natural' ? `${a.geminiVoice} (Gemini)` : 'do navegador');
-    const n = (this.messages || []).length;
+    set('web-voice', !a.ttsEnabled ? 'desligada' : a.voiceEngine === 'natural' ? a.geminiVoice : 'do navegador');
+    const n = this.messages.length;
     set('web-msgs', `${n} ${n === 1 ? 'mensagem' : 'mensagens'}`);
-    if (this.lastLatency) set('web-latency', `${(this.lastLatency / 1000).toFixed(1)} s até a 1ª palavra`);
+    if (this.lastLatency) set('web-latency', `${(this.lastLatency / 1000).toFixed(1).replace('.', ',')} s até a 1ª palavra`);
   }
 
   async updateTelemetry() {
     if (this.isWeb) { this.updateWebTelemetry(); return; }
     const data = await JarvisAPI.getTelemetry();
     if (!data || !data.success) return;
+    const pt = (n, casas = 1) => Number(n || 0).toFixed(casas).replace('.', ',');
+    const por = (n) => `${Math.min(100, Math.max(0, n || 0))}%`;
 
-    // 1. CPU do JARVIS em relação ao computador
-    const jarvisCpu = data.jarvis_cpu_percent !== undefined ? Number(data.jarvis_cpu_percent) : Number(data.cpu_percent || 0);
-    const pcCpu = data.pc_cpu_total !== undefined ? Number(data.pc_cpu_total) : 0;
-    this.cpuVal.innerText = `${jarvisCpu.toFixed(1)}%`;
-    // Escala dinâmica da barra para feedback visual claro mesmo com baixo uso
-    const cpuBarFill = Math.min(Math.max(jarvisCpu * 3, jarvisCpu > 0 ? 5 : 0), 100);
-    this.cpuBar.style.width = `${cpuBarFill}%`;
-    if (this.cpuSubinfo) {
-      this.cpuSubinfo.innerText = `Impacto no PC: ${jarvisCpu.toFixed(1)}%`;
-    }
-    if (this.cpuPcTotal) {
-      this.cpuPcTotal.innerText = `Total PC: ${pcCpu}%`;
-    }
+    // As barras do Atom crescem 3 a 4 vezes mais rápido que o número: ele gasta pouco e a barra ficaria sempre vazia
+    this.cpuVal.textContent = `${pt(data.jarvis_cpu_percent)}%`;
+    this.cpuBar.style.width = por(data.jarvis_cpu_percent * 3);
+    this.cpuSubinfo.textContent = 'Usado pelo Atom';
+    this.cpuPcTotal.textContent = `PC todo: ${pt(data.pc_cpu_total, 0)}%`;
 
-    // 2. RAM do JARVIS em relação ao computador
-    const jarvisRamMb = data.jarvis_ram_mb !== undefined ? Number(data.jarvis_ram_mb) : (data.ram_used_gb ? data.ram_used_gb * 1024 : 0);
-    const pcRamTotal = data.pc_ram_total_gb || data.ram_total_gb || 0;
-    const pcRamUsed = data.pc_ram_used_gb || 0;
-    const ramPercentOfPc = data.jarvis_ram_percent !== undefined ? Number(data.jarvis_ram_percent) : 0;
+    const mb = data.jarvis_ram_mb || 0;
+    this.ramVal.textContent = mb >= 1024 ? `${pt(mb / 1024)} GB` : `${Math.round(mb)} MB`;
+    this.ramBar.style.width = por(data.jarvis_ram_percent * 4);
+    this.ramSubinfo.textContent = 'Usada pelo Atom';
+    this.ramPcTotal.textContent = `PC todo: ${pt(data.pc_ram_used_gb)} de ${pt(data.pc_ram_total_gb, 0)} GB`;
 
-    if (jarvisRamMb >= 1024) {
-      this.ramVal.innerText = `${(jarvisRamMb / 1024).toFixed(2)} GB`;
-    } else {
-      this.ramVal.innerText = `${Math.round(jarvisRamMb)} MB`;
-    }
-    // Barra de preenchimento proporcional à RAM total da máquina
-    const ramBarFill = Math.min(Math.max(ramPercentOfPc * 4, ramPercentOfPc > 0 ? 6 : 0), 100);
-    this.ramBar.style.width = `${ramBarFill}%`;
-    if (this.ramSubinfo) {
-      this.ramSubinfo.innerText = `${ramPercentOfPc.toFixed(1)}% da RAM do PC`;
-    }
-    if (this.ramPcTotal) {
-      this.ramPcTotal.innerText = `PC: ${pcRamUsed} / ${pcRamTotal} GB`;
-    }
+    this.diskVal.textContent = `${pt(data.project_mb)} MB`;
+    this.diskBar.style.width = por(data.disk_percent);
+    this.diskSubinfo.textContent = `${pt(data.disk_free_gb, 0)} GB livres no PC`;
 
-    // 3. Armazenamento do Projeto e Disco
-    const projectMb = data.project_mb !== undefined ? data.project_mb : 0;
-    const diskFree = data.disk_free_gb || 0;
-    this.diskVal.innerText = `${projectMb} MB`;
-    this.diskBar.style.width = `${Math.min(data.disk_percent || 0, 100)}%`;
-    if (this.diskSubinfo) {
-      this.diskSubinfo.innerText = `PC: ${diskFree} GB livres`;
-    }
-
-    // 4. Status e Consumo do Ollama
-    if (data.ollama_connected) {
-      this.ollamaStatus.innerText = 'CONECTADO';
-      this.ollamaStatus.className = 'badge-status online';
-    } else {
-      this.ollamaStatus.innerText = 'DESCONECTADO';
-      this.ollamaStatus.className = 'badge-status offline';
-    }
-    if (this.ollamaSubinfo) {
-      if (data.ollama_ram_mb && data.ollama_ram_mb > 0) {
-        this.ollamaSubinfo.innerText = `RAM IA: ${Math.round(data.ollama_ram_mb)} MB`;
-      } else {
-        this.ollamaSubinfo.innerText = data.ollama_connected ? 'RAM IA: Em Espera' : 'RAM IA: Inativo';
-      }
-    }
+    // Ollama. Abriu depois do Atom? Busca os modelos dele.
+    const abriu = data.ollama_connected && !this.ollamaAberto;
+    this.ollamaAberto = !!data.ollama_connected;
+    if (abriu) this.loadModels();
+    this.ollamaStatus.textContent = this.ollamaAberto ? 'Aberto' : 'Fechado';
+    this.ollamaStatus.className = `badge-status ${this.ollamaAberto ? 'online' : 'offline'}`;
+    this.ollamaSubinfo.textContent = data.ollama_ram_mb > 0 ? `Memória: ${Math.round(data.ollama_ram_mb)} MB` : '';
   }
+
+  /* ==========================================================================
+     ARQUIVOS E LEITURA
+     ========================================================================== */
 
   /** Guarda o arquivo Markdown no navegador, com a conversa de onde ele veio. */
   rememberFile({ filename, title, content }) {
@@ -1383,50 +965,38 @@ class JarvisApp {
   async loadResearches() {
     // Arquivos do navegador (valem online e local) + os da pasta do PC quando roda local
     const items = Arquivos.list().map((a) => ({ ...a, local: true }));
-    let res = null;
-    try { res = await JarvisAPI.getResearches(); } catch (e) {}
-    if (res && res.success && Array.isArray(res.items)) {
+    const res = await JarvisAPI.getResearches();
+    if (res.success && Array.isArray(res.items)) {
       res.items.forEach((it) => {
         if (!items.some((a) => a.filename === it.filename)) items.push({ ...it, local: false });
       });
     }
 
-    this.researchCountBadge.innerText = items.length;
-    this.researchCountBadge.closest('button')?.setAttribute('data-count', String(items.length));
-    this.researchesList.innerHTML = '';
-
-    if (items.length === 0) {
-      this.researchesList.innerHTML = `
-        <div class="empty-dossier-state">Nenhum arquivo Markdown salvo ainda. Peça ao Atom: <em>"Salve um arquivo Markdown sobre IA"</em></div>
-      `;
-      return;
-    }
+    el('toggle-researches-btn').dataset.count = String(items.length);
+    this.researchesList.innerHTML = items.length ? ''
+      : '<div class="empty-dossier-state">Nenhum arquivo ainda. Peça ao Atom: <em>"Salve um arquivo Markdown sobre IA"</em></div>';
 
     items.forEach((item) => {
       const card = document.createElement('div');
       card.className = 'dossier-card';
-      const when = item.local
-        ? new Date(item.created).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-        : (item.modified || '');
-      const preview = item.local
-        ? String(item.content).replace(/^---[\s\S]*?---/, '').replace(/[#|*`>-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
-        : (item.preview || 'Sem pré-visualização');
+      const texto = item.local ? item.content : item.preview;
+      const { titulo } = lerArquivo(texto, item.filename);
       const conv = item.local && item.convId ? Conversas.get(item.convId) : null;
       const convLine = item.local
         ? (conv
-          ? `<button type="button" class="dossier-conv" title="Abrir a conversa de onde veio">${ic('livro')} Da conversa: ${this.escapeHtml(conv.title)}</button>`
-          : `<span class="dossier-conv off">Da conversa: ${this.escapeHtml(item.convTitle || 'apagada')}${item.convTitle ? ' (apagada)' : ''}</span>`)
-        : `<span class="dossier-conv off">Salvo na pasta do PC</span>`;
+          ? `<button type="button" class="dossier-conv" title="Abrir a conversa de onde veio">${ic('livro')} Da conversa: ${escapar(conv.title)}</button>`
+          : `<span class="dossier-conv off">Da conversa: ${escapar(item.convTitle || 'apagada')}${item.convTitle ? ' (apagada)' : ''}</span>`)
+        : '<span class="dossier-conv off">Salvo na pasta do PC</span>';
       card.innerHTML = `
         <div class="dossier-head">
-          <span class="dossier-title">${ic('arquivo')} ${this.escapeHtml(item.title || item.filename)}</span>
+          <button type="button" class="dossier-title">${ic('arquivo')} ${escapar(titulo)}</button>
           <div class="research-item-actions">
-            <span class="dossier-date">${when}</span>
-            <button type="button" class="research-download-icon-btn dl" title="Baixar arquivo (.md)">${ic('baixar')}</button>
-            ${item.local ? `<button type="button" class="research-download-icon-btn del" title="Apagar este arquivo">${ic('lixeira')}</button>` : ''}
+            <span class="dossier-date">${dataPorExtenso(item.local ? item.created : item.modified, true)}</span>
+            <button type="button" class="research-download-icon-btn dl" title="Baixar arquivo (.md)" aria-label="Baixar ${escapar(titulo)}">${ic('baixar')}</button>
+            ${item.local ? `<button type="button" class="research-download-icon-btn del" title="Apagar este arquivo" aria-label="Apagar ${escapar(titulo)}">${ic('lixeira')}</button>` : ''}
           </div>
         </div>
-        <p class="dossier-preview">${this.escapeHtml(preview || 'Sem pré-visualização')}</p>
+        <p class="dossier-preview">${escapar(comecoDoArquivo(texto) || 'Arquivo vazio')}</p>
         ${convLine}
       `;
       card.querySelector('.dl').addEventListener('click', (e) => { e.stopPropagation(); this.downloadFile(item.filename); });
@@ -1437,7 +1007,7 @@ class JarvisApp {
       });
       card.querySelector('button.dossier-conv')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.researchesDrawer.classList.remove('open');
+        this.fecharGavetas();
         this.openConversation(item.convId);
       });
       card.addEventListener('click', () => this.openDossierModal(item.filename));
@@ -1459,66 +1029,50 @@ class JarvisApp {
     this.logTerminal(`[DOWNLOAD]: Baixando ${filename}...`, 'sys');
   }
 
+  /** Janela de leitura: só o título, a data e o texto. Os dados técnicos do arquivo ficam de fora. */
   async openDossierModal(filename) {
     const saved = Arquivos.get(filename);
-    const res = saved ? { success: true, filename, content: saved.content } : await JarvisAPI.getResearchContent(filename);
-    if (!res || !res.success) return;
+    const res = saved ? { success: true, content: saved.content } : await JarvisAPI.getResearchContent(filename);
+    const { titulo, data, texto } = res.success ? lerArquivo(res.content, filename)
+      : { titulo: 'Não consegui abrir este arquivo', data: '', texto: this.avisoDe(res).texto };
 
-    this.modalDossierTitle.innerText = res.filename;
-    
-    // Renderizar com Marked
-    if (window.marked) {
-      this.modalDossierContent.innerHTML = window.marked.parse(res.content);
-    } else {
-      this.modalDossierContent.innerText = res.content;
-    }
-
-    if (this.modalDownloadBtn) {
-      this.modalDownloadBtn.onclick = () => this.downloadFile(filename);
-    }
-
-    this.modalOpenWinBtn.onclick = () => {
+    el('modal-dossier-title').textContent = titulo;
+    el('leitura-data').textContent = dataPorExtenso(saved?.created || data);
+    el('modal-dossier-content').innerHTML = this.renderMarkdown(texto);
+    el('modal-download-btn').hidden = !res.success;
+    el('modal-download-btn').onclick = () => this.downloadFile(filename);
+    el('modal-open-win-btn').hidden = !res.success;
+    el('modal-open-win-btn').onclick = () => {
       JarvisAPI.openResearch(filename);
       this.logTerminal(`[SISTEMA]: Abrindo ${filename} no Windows...`, 'cmd');
     };
 
-    this.dossierModal.classList.remove('hidden');
+    this.leitura.classList.remove('hidden');
+    el('leitura-corpo').scrollTop = 0;
+    el('leitura-corpo').focus({ preventScroll: true });
     this.audio.playToolBeep();
   }
 
-  async handlePullModel() {
-    const modelName = this.pullModelInput.value.trim();
-    if (!modelName) return;
+  fecharLeitura() { this.leitura.classList.add('hidden'); }
 
-    this.pullProgressBox.classList.remove('hidden');
-    this.pullStatusText.innerText = `Conectando ao repositório para ${modelName}...`;
-    this.pullBarFill.style.width = '0%';
-    this.pullPercentText.innerText = '0%';
-    this.pullModelBtn.disabled = true;
+  /* ==========================================================================
+     CONVERSA: MANDAR A PERGUNTA E RECEBER A RESPOSTA
+     ========================================================================== */
 
-    this.logTerminal(`[OLLAMA PULL]: Iniciando download do modelo '${modelName}'...`, 'cmd');
+  ajustarCaixa() {
+    this.chatInput.style.height = 'auto';
+    this.chatInput.style.height = `${Math.min(this.chatInput.scrollHeight, 220)}px`;
+  }
 
-    await JarvisAPI.pullModel(modelName, (progress) => {
-      if (progress.status === 'error') {
-        this.pullStatusText.innerText = `Erro: ${progress.error}`;
-        this.pullModelBtn.disabled = false;
-        this.logTerminal(`[ERRO PULL]: ${progress.error}`, 'sys');
-      } else {
-        this.pullStatusText.innerText = progress.status || 'Baixando...';
-        if (progress.percent !== undefined) {
-          this.pullPercentText.innerText = `${progress.percent}%`;
-          this.pullBarFill.style.width = `${progress.percent}%`;
-        }
+  escreverNaCaixa(texto) {
+    this.chatInput.value = texto;
+    this.ajustarCaixa();
+  }
 
-        if (progress.done) {
-          this.pullStatusText.innerText = 'Download concluído com sucesso!';
-          this.pullModelBtn.disabled = false;
-          this.loadModels();
-          this.audio.playCompletionChime();
-          this.logTerminal(`[OLLAMA]: Modelo ${modelName} pronto para uso!`, 'sys');
-        }
-      }
-    });
+  /** Botão Enviar e Enter. Se estava ouvindo, manda o que a pessoa falou. */
+  enviar() {
+    if (this.audio.isListening) { this.audio.holdToTalk = false; this.audio.stopListening(); return; }
+    this.handleUserSubmit();
   }
 
   handleSpeechInput(text) {
@@ -1529,69 +1083,18 @@ class JarvisApp {
     const bare = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
       .replace(/^(atom|atomo|ei atom|ok atom) /, '');
     if (/^(para|pare|parar|para tudo|chega|cancela|cancelar|esquece|silencio|stop|fica quieto|cala a boca|ja deu)$/.test(bare)) {
-      this.chatInput.value = '';
+      this.escreverNaCaixa('');
       this.logTerminal(`[VOZ]: "${clean}" entendido como ordem de parar.`, 'sys');
       this.interruptJarvis();
       return;
     }
 
-    // 1. Escrever visivelmente no campo de entrada do chat
-    this.chatInput.value = clean;
-    this.chatInput.style.height = 'auto';
-    this.chatInput.style.height = `${Math.min(this.chatInput.scrollHeight, 220)}px`;
-    // sem focar o campo: assim o Espaço continua sendo o botão de falar
-
+    // Escreve no campo e espera um instante, para a pessoa ver a frase antes de ela ir.
+    // Sem focar o campo: assim o Espaço continua sendo o botão de falar.
+    this.escreverNaCaixa(clean);
     this.logTerminal(`[COMANDO DE VOZ]: "${clean}" -> Enviando ordem...`, 'cmd');
-
-    // 2. Pequeno delay de 350ms para que o usuário veja a frase escrita no chat antes de despachar
-    setTimeout(() => {
-      this.handleUserSubmit();
-    }, 350);
+    setTimeout(() => this.handleUserSubmit(), 350);
   }
-
-
-
-  toggleDrawer(id) {
-    const drawer = document.getElementById(id);
-    const isOpen = drawer.classList.contains('open');
-
-    this.fecharGavetas();
-
-    if (!isOpen) {
-      drawer.classList.add('open');
-      if (id === 'researches-drawer') {
-        this.loadResearches();
-      }
-      if (id === 'vault-drawer') this.vault.show();
-    }
-    this.syncFocusDrawerScrim();
-    this.focus?.onDrawerVisibilityChange();
-    this.audio.playToolBeep();
-  }
-
-  fecharGavetas() {
-    this.toggleHistory(false);
-    [this.researchesDrawer, this.settingsDrawer, this.focusDrawer, this.vaultDrawer].forEach((d) => d?.classList.remove('open'));
-    this.syncFocusDrawerScrim();
-  }
-
-  syncFocusDrawerScrim() {
-    const scrim = document.getElementById('focus-drawer-scrim');
-    if (!scrim) return;
-    scrim.classList.toggle('hidden', !this.focusDrawer?.classList.contains('open'));
-  }
-
-  logTerminal(text, type = 'out') {
-    const line = document.createElement('div');
-    line.className = `log-line ${type}`;
-    line.innerText = text;
-    this.terminalOutput.appendChild(line);
-    this.terminalOutput.scrollTop = this.terminalOutput.scrollHeight;
-  }
-
-  /* ==========================================================================
-     SUBMISSÃO DO USUÁRIO & PROCESSAMENTO STREAMING
-     ========================================================================== */
 
   /** `ouvinte` = quem recebe a resposta no lugar do chat (modo Gestos): { nota, instrucao, aoReceber, aoResponder }. */
   async handleUserSubmit(ouvinte = null) {
@@ -1600,101 +1103,113 @@ class JarvisApp {
     const text = this.chatInput.value.trim();
     if (!text) return;
 
-    // No modo Live, o que você escreve vai para a mesma conversa de voz
+    // No Ao vivo, o que você escreve vai para a mesma conversa de voz
     if (this.liveOn) {
-      this.chatInput.value = '';
-      this.chatInput.style.height = 'auto';
-      this.appendMessage('user', text);
+      this.escreverNaCaixa('');
+      this.mensagens.pessoa(text);
       this.messages.push({ role: 'user', content: text });
       this.saveConversation();
       this.live.sendText(text);
       return;
     }
 
-    this.chatInput.value = '';
-    this.chatInput.style.height = 'auto';
-
-    // Capturar frame da tela se visão multimodal estiver ativa
-    let imageBase64 = null;
-    if (this.isScreenSharing) {
-      imageBase64 = this.captureScreenFrame();
-      if (imageBase64) {
-        this.logTerminal('[VISÃO DE TELA]: Capturado frame JPEG otimizado da interface (visão ativa).', 'cmd');
+    // Ainda preparando: a pergunta espera na caixa e vai sozinha assim que der
+    if (this.preparando && !this.currentModel) {
+      await this.comeco;
+      await this.carregando;
+      if (this.isGenerating || this.chatInput.value.trim() !== text) return; // apertou Enter de novo enquanto esperava
+    }
+    // Sem chave, a pergunta fica na caixa e a tela mostra como conectar
+    if (!this.currentModel) {
+      const erro = this.precisaDeChave() ? { code: 'sem_chave', provider: 'google' }
+        : Object.values(this.problemas)[0] || { code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' };
+      const { texto } = this.avisoDe(erro);
+      if (ouvinte) { this.escreverNaCaixa(''); ouvinte.aoResponder('', texto); return; }
+      if (document.body.classList.contains('primeira-vez')) {
+        this.modos.ir('conversa');
+        el('boas-vindas').querySelector('input').focus();
+      } else {
+        this.mensagens.tirarAvisos(); // um só, mesmo que a pessoa insista
+        this.avisar(erro);
       }
+      return;
     }
 
-    // 1. Renderizar mensagem do usuário (com indicador visual de tela se houver imagem)
-    this.appendMessage('user', text, !!imageBase64);
+    this.escreverNaCaixa('');
+    this.fecharQuadro();
+    this.mensagens.aposentarAvisos();
+    this.falhou = null;
+    // Se a tela está sendo mostrada, um quadro dela vai junto
+    const imagem = this.captureScreenFrame();
+    this.mensagens.pessoa(text, { comTela: !!imagem });
     this.messages.push({ role: 'user', content: text });
     this.saveConversation();
+    this.pintarEstado();
+    await this.responder({ ouvinte, imagem });
+  }
+
+  /** Pede a resposta da última pergunta. `comando` = a pessoa acabou de aprovar um comando no PC. */
+  async responder({ ouvinte = null, imagem = null, comando = null } = {}) {
+    const pergunta = this.messages[this.messages.length - 1].content;
+    const provider = partesDoModelo(this.currentModel).servico;
+    const resposta = this.resposta = { balao: this.mensagens.chegando(), texto: '', ouvinte, controle: new AbortController() };
+    const { balao } = resposta;
+    const { signal } = resposta.controle;
+    let esperandoSim = false;
 
     this.isGenerating = true;
     this.sendAt = performance.now();
-    this.updateMicBtnState();
     this.reactor.setState('THINKING');
     this.audio.playToolBeep();
-
-    // 2. Criar card da resposta do A.T.O.M. com streaming
-    const assistantMsg = this.appendStreamingMessage();
-    let fullResponse = '';
-
-    const temperature = parseFloat(this.tempSlider.value) || 0.7;
-    const autonomous = this.isWeb ? false : this.autonomousToggle.checked; // abrir apps só existe no modo local
-
-    // Resolver chave de sessão volátil se for um modelo de API
-    let sessionKey = null;
-    const selectedProvider = this.providerOf(this.currentModel);
-    if (selectedProvider) {
-      sessionKey = sessionStorage.getItem('jarvis_key_' + selectedProvider);
-    }
-
-    // Criar controlador de aborto para permitir interrupção imediata via [-]
-    this.currentAbortController = new AbortController();
+    this.pintarBotoes();
 
     // Notas do vault que têm a ver com a pergunta (ou a nota presa à conversa)
-    const signal = this.currentAbortController.signal;
-    let vaultContext = null;
+    let notas = null;
     try {
-      vaultContext = await this.vault.contextFor(text, ouvinte?.nota);
-      if (ouvinte) vaultContext = { paths: [], ...vaultContext, text: `${vaultContext?.text || ''}\n${ouvinte.instrucao}` };
-      if (vaultContext?.paths.length) this.logTerminal(`[VAULT]: Usando ${vaultContext.paths.join(', ')}`, 'cmd');
+      notas = await this.vault.contextFor(pergunta, ouvinte?.nota);
+      if (ouvinte) notas = { paths: [], ...notas, text: `${notas?.text || ''}\n${ouvinte.instrucao}` };
+      if (notas?.paths.length) this.logTerminal(`[VAULT]: Usando ${notas.paths.join(', ')}`, 'cmd');
     } catch (e) {
       this.logTerminal(`[VAULT]: ${e.message}`, 'sys');
-      vaultContext = { paths: [], text: `(Não foi possível abrir as notas agora: ${e.message} Avise a pessoa.)` };
+      notas = { paths: [], text: `(Não foi possível abrir as notas agora: ${e.message} Avise a pessoa.)` };
     }
     if (signal.aborted) return; // apertou parar enquanto procurava
 
     await JarvisAPI.chatStream({
       messages: this.messages,
       model: this.currentModel,
-      temperature: temperature,
-      autonomous: autonomous,
-      session_key: sessionKey,
-      image_base64: imageBase64,
-      vault_context: vaultContext?.text || null,
+      temperature: ler('criatividade'),
+      autonomous: !this.isWeb && el('autonomous-toggle').checked, // comandos só existem no PC
+      session_key: provider ? chaveDe(provider) : null,
+      image_base64: imagem,
+      vault_context: notas?.text || null,
+      command_id: comando,
       signal,
 
       onToken: (token) => {
-        if (!fullResponse) {
+        if (!resposta.texto) {
+          this.ferramenta = '';
           this.reactor.setState('SPEAKING');
           // Com voz ligada a boca fica fechada enquanto o texto chega e só mexe quando o som sai
           if (this.audio.ttsEnabled) this.reactor.setAudioLevel(0);
-          this.lastLatency = Math.round(performance.now() - (this.sendAt || performance.now()));
+          this.lastLatency = Math.round(performance.now() - this.sendAt);
         }
-        fullResponse += token;
-        assistantMsg.updateContent(fullResponse);
-        ouvinte?.aoReceber(fullResponse);
-        this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+        resposta.texto += token;
+        balao.escrever(resposta.texto);
+        ouvinte?.aoReceber(resposta.texto);
       },
 
       onToolStart: (toolEvent) => {
-        this.showToolBanner(toolEvent.label, toolEvent.details);
+        this.ferramenta = toolEvent.label;
+        this.pintarEstado();
         this.logTerminal(`[FERRAMENTA INICIADA]: ${toolEvent.label} (${toolEvent.tool})`, 'cmd');
-        assistantMsg.appendToolBadge(toolEvent);
+        balao.ferramenta(toolEvent);
       },
 
       onToolEnd: (toolEvent) => {
-        this.hideToolBanner();
+        this.ferramenta = '';
+        this.pintarEstado();
+        balao.ferramentaPronta();
         this.logTerminal(`[FERRAMENTA CONCLUÍDA]: ${toolEvent.tool}`, 'sys');
         if (toolEvent.tool === 'os_command' && toolEvent.data) {
           const out = toolEvent.data.stdout || toolEvent.data.stderr || '(sem saída)';
@@ -1703,108 +1218,179 @@ class JarvisApp {
       },
 
       onClientAction: (actionEvent) => {
-        if (actionEvent.action === 'open_url' && actionEvent.url) {
-          window.open(actionEvent.url, '_blank');
+        if (actionEvent.action === 'open_url' && linkSeguro(actionEvent.url)) {
+          window.open(actionEvent.url, '_blank', 'noopener');
           this.logTerminal(`[AÇÃO CLIENTE]: Aberto link no navegador: ${actionEvent.url}`, 'sys');
         }
       },
 
-      onReportCreated: (reportEvent) => {
-        const filename = reportEvent.filename;
-        // Online, o servidor pode ser outro na hora do download: baixa direto do conteúdo recebido
-        const downloadUrl = reportEvent.content
-          ? URL.createObjectURL(new Blob([reportEvent.content], { type: 'text/markdown;charset=utf-8' }))
-          : JarvisAPI.getDownloadUrl(filename);
-        assistantMsg.appendReportCreatedCard(filename, downloadUrl);
-        this.rememberFile({ filename, title: reportEvent.title, content: reportEvent.content });
-        this.loadResearches();
-        this.logTerminal(`[RELATÓRIO GERADO]: ${filename} (Download disponível)`, 'sys');
+      onConfirmCommand: ({ id, command }) => {
+        esperandoSim = true;
+        this.logTerminal(`[PERMISSÃO]: esperando o seu sim para rodar "${command}"`, 'cmd');
+        balao.permissao({ comando: command, aoRodar: () => this.rodarAprovado(id), aoNao: () => this.naoRodar() });
       },
 
-      onFileCreated: (fileData) => {
+      // O modelo escolhido saiu do ar: o servidor já respondeu com o recomendado da chave
+      onModelChanged: ({ provider: de, from, to }) => {
+        this.escolherModelo(`api:${de}:${to}`);
+        balao.nota(`${nomeDoModelo(`api:${de}:${from}`)} não existe mais. Troquei para ${nomeDoModelo(`api:${de}:${to}`)}`);
+      },
+
+      onReportCreated: ({ filename, title, content }) => {
+        this.rememberFile({ filename, title, content });
+        balao.arquivo(this.dadosDoArquivo(filename, title));
         this.loadResearches();
-        assistantMsg.appendFileCreatedCard(fileData);
-        this.logTerminal(`[ARQUIVO MARKDOWN SALVO]: ${fileData.filename} (${fileData.size} bytes)`, 'sys');
+        this.logTerminal(`[ARQUIVO SALVO]: ${filename}`, 'sys');
       },
 
       onDone: (finalContent) => {
-        this.isGenerating = false;
-        this.updateMicBtnState();
-        this.currentAbortController = null;
-        this.hideToolBanner();
-        this.reactor.setState('IDLE');
+        const final = finalContent || resposta.texto;
+        this.terminarResposta();
+        balao.fechar(final);
         this.audio.playCompletionChime();
-
-        if (finalContent) {
-          this.messages.push({ role: 'assistant', content: finalContent });
+        if (final) {
+          this.messages.push({ role: 'assistant', content: final });
           this.saveConversation();
           this.reactor.flash('feliz', 1500);
-          // Falar resposta se TTS estiver ativado; sem voz, a conversa contínua volta a ouvir já
-          if (ouvinte) ouvinte.aoResponder(finalContent);
-          else if (!this.audio.speak(finalContent)) { this.reactor.setAudioLevel(null); this.resumeListeningSoon(); }
-        } else {
+        }
+        if (ouvinte) {
+          if (!final) this.reactor.setAudioLevel(null);
+          ouvinte.aoResponder(final, esperandoSim ? 'Preciso do seu sim para rodar um comando no PC. O pedido está na Conversa.' : '');
+        } else if (esperandoSim) {
+          this.reactor.setAudioLevel(null); // quem responde agora é a pessoa: não volta a ouvir sozinho
+        } else if (!final || !this.audio.speak(final)) {
+          // Sem voz, a conversa contínua volta a ouvir já
           this.reactor.setAudioLevel(null);
-          if (ouvinte) ouvinte.aoResponder('');
-          else this.resumeListeningSoon();
+          this.resumeListeningSoon();
         }
       },
 
-      onError: (errMsg) => {
-        ouvinte?.aoResponder('');
-        this.isGenerating = false;
+      onError: (erro) => {
+        this.guardarPedaco(resposta);
+        this.terminarResposta();
+        this.falhou = { parcial: resposta.texto ? balao.el : null };
         this.reactor.setAudioLevel(null);
         this.conversaPaused = true;
-        this.updateMicBtnState();
-        this.currentAbortController = null;
-        this.hideToolBanner();
-        this.reactor.setState('IDLE');
         this.reactor.flash('confuso', 3500);
-        assistantMsg.updateContent(`**Algo deu errado:** ${errMsg}`);
-        this.logTerminal(`[ERRO]: ${errMsg}`, 'sys');
+        this.logTerminal(`[ERRO]: ${erro.code}${erro.error ? ` (${erro.error})` : ''}`, 'sys');
+        const { texto } = this.avisar(erro);
+        ouvinte?.aoResponder('', texto);
       }
     });
   }
 
-  /**
-   * BOTÃO [-]: Interrompe completamente o A.T.O.M.
-   * Cancela geração em tempo real, fala vocal (TTS) e microfone imediatamente.
-   */
-  interruptJarvis() {
-    // 1. Cancelar requisição SSE ativa
-    if (this.currentAbortController) {
-      try {
-        this.currentAbortController.abort();
-      } catch (e) {}
-      this.currentAbortController = null;
-    }
+  /** Mostra na conversa o que deu errado, com o botão que resolve. Trocar o modelo ou a chave por ele já refaz a pergunta. */
+  avisar(erro) {
+    const aviso = this.avisoDe(erro);
+    this.mensagens.aviso(aviso, (acao) => {
+      this.agir(acao);
+      this.refazer = !!this.falhou && ['modelo', 'chaves'].includes(acao);
+    });
+    return aviso;
+  }
 
-    // 2. Cancelar fala de áudio TTS (e pausar a conversa contínua até o próximo toque no microfone)
+  /** A pessoa trocou o modelo ou a chave que tinha falhado: volta para a conversa e pergunta de novo. */
+  resolveu() {
+    if (!this.refazer) return false;
+    this.ajustes.fechar();
+    this.repetir();
+    return true;
+  }
+
+  /** Tentar de novo: a mesma pergunta, sem repetir o balão dela. O pedaço que tinha chegado sai. */
+  repetir() {
+    if (this.isGenerating) return;
+    if (!this.falhou) { // nem saiu da caixa: não havia modelo pronto
+      this.mensagens.tirarAvisos();
+      this.loadModels().then(() => this.handleUserSubmit());
+      return;
+    }
+    if (this.falhou.parcial) { this.falhou.parcial.remove(); this.messages.pop(); }
+    this.falhou = null;
+    this.refazer = false;
+    this.mensagens.tirarAvisos();
+    if (this.messages[this.messages.length - 1]?.role !== 'user') return;
+    this.conversaPaused = false;
+    this.responder({ imagem: this.captureScreenFrame() });
+  }
+
+  terminarResposta() {
+    this.resposta = null;
+    this.isGenerating = false;
+    this.ferramenta = '';
+    this.reactor.setState('IDLE');
+    this.pintarBotoes();
+  }
+
+  /** A resposta parou antes do fim: o que já tinha chegado fica na conversa; balão vazio some. */
+  guardarPedaco({ balao, texto }) {
+    balao.fechar(texto);
+    if (!texto) return;
+    this.messages.push({ role: 'assistant', content: texto });
+    this.saveConversation();
+  }
+
+  /** Para a resposta que está chegando. */
+  pararResposta() {
+    const { resposta } = this;
+    if (!resposta) return;
+    resposta.controle.abort();
+    this.guardarPedaco(resposta);
+    this.terminarResposta();
+    this.reactor.setAudioLevel(null);
+  }
+
+  /* ---------- comando no PC: só depois do sim da pessoa ---------- */
+
+  rodarAprovado(id) {
+    if (this.isGenerating) return;
+    this.conversaPaused = false;
+    this.responder({ comando: id });
+  }
+
+  naoRodar() {
+    this.dizerNaConversa('Certo, não rodei o comando.');
+    this.logTerminal('[PERMISSÃO]: comando recusado.', 'sys');
+  }
+
+  /** Fala do Atom que não veio de um modelo, mas faz parte da conversa. */
+  dizerNaConversa(texto) {
+    this.mensagens.atom(texto);
+    this.messages.push({ role: 'assistant', content: texto });
+    this.saveConversation();
+  }
+
+  dadosDoArquivo(filename, titulo) {
+    return {
+      titulo: lerArquivo(Arquivos.get(filename)?.content || `# ${titulo || ''}`, filename).titulo,
+      aoLer: () => this.openDossierModal(filename),
+      aoBaixar: () => this.downloadFile(filename),
+      aoAbrirNoPc: this.isWeb ? null : () => JarvisAPI.openResearch(filename)
+    };
+  }
+
+  /** Para tudo: resposta, fala e microfone. O que foi ouvido não é mandado. */
+  interruptJarvis() {
+    this.pararResposta();
     this.conversaPaused = true;
     clearTimeout(this.resumeTimer);
     this.audio.stopSpeaking();
-
-    // 3. Cancelar microfone se estiver ouvindo: descarta o que foi ouvido, não manda nada
     if (this.audio.isTranscribing) this.audio.dropTranscription = true;
     if (this.audio.isListening) {
       this.audio.discardNext = true;
       this.audio.holdToTalk = false;
-      this.chatInput.value = '';
+      this.escreverNaCaixa('');
       this.audio.stopListening();
-      this.updateMicBtnState();
     }
-
-    // 4. Restaurar estado de interface
-    this.isGenerating = false;
-    this.hideToolBanner();
+    this.mostrarFala(null);
     this.reactor.setState('IDLE');
-
-    // 5. Feedback sonoro e no terminal
+    this.pintarBotoes();
     this.audio.playCancelSFX();
-    this.logTerminal('[COMANDO -]: Atom interrompido pelo operador.', 'sys');
+    this.logTerminal('[COMANDO -]: Atom interrompido.', 'sys');
   }
 
   /* ==========================================================================
-     CONVERSA: tocar, segurar para falar e conversa contínua
+     FALAR: tocar, segurar e continuar ouvindo
      ========================================================================== */
 
   atomBusy() {
@@ -1813,7 +1399,7 @@ class JarvisApp {
 
   /** Apertou o microfone (ou Espaço). */
   talkPress() {
-    if (this.liveOn) return; // no Live o microfone já fica aberto
+    if (this.liveOn) return; // no Ao vivo o microfone já fica aberto
     if (this.spaceDown) return;
     this.spaceDown = true;
     this.pressAt = Date.now();
@@ -1825,7 +1411,7 @@ class JarvisApp {
       this.pressStoppedListening = true;
       this.audio.holdToTalk = false;
       this.audio.stopListening();
-      this.updateMicBtnState();
+      this.pintarBotoes();
       return;
     }
     this.audio.holdToTalk = true;
@@ -1838,109 +1424,92 @@ class JarvisApp {
     this.spaceDown = false;
     if (this.pressStoppedListening) return;
     const held = Date.now() - (this.pressAt || 0);
-    if (held >= 450 && this.audio.isListening) {
-      this.audio.holdToTalk = false;
-      this.audio.stopListening();
-    } else {
-      this.audio.holdToTalk = false;
-    }
-    this.updateMicBtnState();
+    this.audio.holdToTalk = false;
+    if (held >= 450 && this.audio.isListening) this.audio.stopListening();
+    this.pintarBotoes();
+  }
+
+  /** Para o Atom e abre o microfone. */
+  async stopAndListen() {
+    if (this.liveOn) { this.liveBlockedNotice(); return; }
+    this.pararResposta();
+    this.fecharQuadro();
+    this.audio.stopSpeaking();
+    if (!this.audio.isListening) await this.audio.startListening();
+    this.pintarBotoes();
   }
 
   setupConversaMode() {
-    const box = document.getElementById('conversa-toggle');
     try { this.conversa = localStorage.getItem('atom_conversa') === '1'; } catch (e) { this.conversa = false; }
     this.conversaPaused = false;
     this.emptyHeard = 0;
-    if (box) {
-      box.checked = this.conversa;
-      box.addEventListener('change', () => {
-        if (this.liveOn && box.checked) { box.checked = false; this.liveBlockedNotice(); return; }
-        this.conversa = box.checked;
-        try { localStorage.setItem('atom_conversa', this.conversa ? '1' : '0'); } catch (e) {}
-        this.audio.idleLimit = this.conversa ? 600 : 0;
-        this.conversaPaused = false;
-        this.logTerminal(this.conversa
-          ? '[CONVERSA]: contínua ligada. Depois de responder, o Atom volta a ouvir sozinho. Esc pausa.'
-          : '[CONVERSA]: contínua desligada. Toque ou segure o microfone para falar.', 'sys');
-        if (this.conversa && !this.atomBusy() && !this.audio.isListening) this.stopAndListen();
-      });
-    }
+    const pausar = (motivo) => {
+      this.conversaPaused = true;
+      this.mostrarFala(`${motivo} Parei de ouvir.`, ['Voltar a ouvir', () => { this.conversaPaused = false; this.emptyHeard = 0; this.stopAndListen(); }]);
+    };
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
     this.audio.onNothingHeard = () => {
       if (!this.conversa || this.conversaPaused) return;
-      this.emptyHeard = (this.emptyHeard || 0) + 1;
-      if (this.emptyHeard >= 3) {
-        this.conversaPaused = true;
-        this.logTerminal('[CONVERSA]: não entendi nada três vezes seguidas. Pausei; toque no microfone para voltar.', 'sys');
-        return;
-      }
-      this.resumeListeningSoon();
+      this.emptyHeard += 1;
+      if (this.emptyHeard >= 3) pausar('Não entendi nada três vezes.');
+      else this.resumeListeningSoon();
     };
     this.audio.onIdleTimeout = () => {
-      if (!this.conversa) return;
-      this.conversaPaused = true;
-      this.logTerminal('[CONVERSA]: 1 minuto sem ouvir você. Pausei; toque no microfone para voltar.', 'sys');
+      // Espera a escuta fechar de vez: ela apaga a linha de baixo do Atom
+      if (this.conversa) setTimeout(() => pausar('Um minuto sem ouvir você.'), 300);
     };
   }
 
-  /** Na conversa contínua, volta a ouvir depois que o Atom termina. */
+  /** Continuar ouvindo: depois de responder, o Atom volta a ouvir sozinho. */
+  ligarConversa(sim) {
+    if (this.liveOn && sim) { this.liveBlockedNotice(); this.ajustes.pintar(); return; }
+    this.conversa = sim;
+    try { localStorage.setItem('atom_conversa', sim ? '1' : '0'); } catch (e) {}
+    this.audio.idleLimit = sim ? 600 : 0;
+    this.conversaPaused = false;
+    this.pintarBotoes();
+    this.ajustes.pintar();
+    if (sim && !this.atomBusy() && !this.audio.isListening) this.stopAndListen();
+  }
+
+  /** Volta a ouvir depois que o Atom termina. */
   resumeListeningSoon() {
     if (this.liveOn || !this.conversa || this.conversaPaused) return;
     clearTimeout(this.resumeTimer);
     this.resumeTimer = setTimeout(() => {
       if (!this.conversa || this.conversaPaused || this.atomBusy() || this.audio.isListening || this.audio.isTranscribing) return;
       this.audio.holdToTalk = false;
-      this.audio.startListening().then(() => this.updateMicBtnState());
+      this.audio.startListening().then(() => this.pintarBotoes());
     }, 400);
   }
 
   /* ==========================================================================
-     MODO LIVE (Gemini Live): voz em tempo real, você interrompe falando
+     AO VIVO (Gemini Live): voz em tempo real, você interrompe falando
      ========================================================================== */
 
   setupLive() {
     this.liveOn = false;
-    this.liveBtn = document.getElementById('live-toggle-btn');
-    if (this.liveBtn) this.liveBtn.addEventListener('click', () => this.toggleLive());
-    const banner = () => document.getElementById('speech-banner');
-    const say = (txt) => { const t = document.getElementById('speech-transcript'); if (t) t.innerText = txt; const b = banner(); if (b) b.classList.remove('hidden'); };
     this.live = new AtomLive({
       onState: (st) => {
         if (!this.liveOn) return;
-        if (st === 'CONNECTING') { this.reactor.setState('THINKING'); say('Conectando no Gemini Live...'); }
-        else if (st === 'LISTENING') { this.reactor.setState('LISTENING'); }
-        else if (st === 'SPEAKING') { this.reactor.setState('SPEAKING'); }
-        this.updateLiveUi();
+        this.ferramenta = st === 'CONNECTING' ? 'Conectando' : '';
+        this.reactor.setState({ CONNECTING: 'THINKING', LISTENING: 'LISTENING', SPEAKING: 'SPEAKING' }[st] || 'IDLE');
       },
-      onUserText: (txt) => say(`Você: "${txt}"`),
-      onAtomText: (txt) => say(`Atom: ${txt}`),
+      onUserText: (txt) => this.mostrarFala(`Você: "${txt}"`),
+      onAtomText: (txt) => this.mostrarFala(`Atom: ${txt}`),
       onTurn: (u, a) => {
-        if (u) { this.appendMessage('user', u); this.messages.push({ role: 'user', content: u }); }
-        if (a) { this.appendMessage('assistant', a); this.messages.push({ role: 'assistant', content: a }); }
+        if (u) { this.mensagens.pessoa(u); this.messages.push({ role: 'user', content: u }); }
+        if (a) { this.mensagens.atom(a); this.messages.push({ role: 'assistant', content: a }); }
         this.saveConversation();
       },
       onToolCall: (calls) => this.runLiveTools(calls),
       onMouth: (v) => this.reactor.setAudioLevel(v),
-      onMicLevel: (v) => {
-        const t = document.getElementById('speech-transcript');
-        if (t && this.liveOn && !this.live.playing && /^Live/.test(t.innerText)) t.innerText = `Live ligado, pode falar [Vol: ${v}%]`;
-        this.liveLevel = v;
-      },
-      onError: (msg) => {
-        this.logTerminal(`[LIVE]: ${msg}`, 'sys');
-        say(msg);
-        if (!this.live.active) this.stopLive(true);
-      },
-      onFallback: (msg) => {
-        this.logTerminal(`[LIVE]: o modelo com a mesma voz do modo normal não abriu (${msg}). Tentando o de áudio nativo...`, 'sys');
-      },
-      onClose: (reason) => {
-        this.logTerminal(`[LIVE]: ${reason}`, 'sys');
-        this.stopLive(true);
-      }
+      onEnding: () => { this.liveAcabando = true; this.mostrarFala('O Ao vivo desliga em instantes: é o limite de tempo do Google.'); },
+      onFallback: (codigo) => this.logTerminal(`[AO VIVO]: a voz igual à normal não abriu (${codigo}). Tentando a nativa...`, 'sys'),
+      onError: (erro) => this.caiuOAoVivo(erro, 'Não consegui ligar o Ao vivo.'),
+      onClose: (erro) => this.caiuOAoVivo(erro, this.liveAcabando ? 'O Ao vivo chegou ao limite de tempo.' : 'O Ao vivo caiu.')
     });
   }
 
@@ -1968,7 +1537,7 @@ class JarvisApp {
       list.push(
         f('abrir_aplicativo_no_pc', 'Abre um aplicativo do Windows (calculadora, bloco de notas, vscode, explorer, paint...).', { nome: S('Nome do aplicativo') }, ['nome']),
         f('telemetria_do_pc', 'Mostra uso de CPU, memória e disco do PC.'),
-        f('executar_comando_no_pc', 'Executa um comando no PowerShell/CMD do PC (comandos perigosos pedem confirmação).', { comando: S('Comando') }, ['comando'])
+        f('executar_comando_no_pc', 'Executa um comando no PowerShell/CMD do PC. A pessoa confirma na tela antes de ele rodar.', { comando: S('Comando') }, ['comando'])
       );
     }
     return list;
@@ -1977,48 +1546,68 @@ class JarvisApp {
   /** Roda as funções pedidas pelo Live no servidor e devolve o resultado. */
   async runLiveTools(calls) {
     const labels = {
-      procurar_nas_notas: 'Procurando nas suas notas', buscar_artigos: 'Buscando artigos no arXiv', pesquisar_web: 'Pesquisando na web', ler_pagina: 'Lendo a página',
-      salvar_arquivo_markdown: 'Salvando arquivo Markdown', abrir_site: 'Abrindo site', abrir_aplicativo_no_pc: 'Abrindo aplicativo',
-      telemetria_do_pc: 'Lendo a telemetria do PC', executar_comando_no_pc: 'Executando comando'
+      procurar_nas_notas: 'Procurando nas suas notas', buscar_artigos: 'Procurando artigos no arXiv', pesquisar_web: 'Pesquisando na internet', ler_pagina: 'Lendo a página',
+      salvar_arquivo_markdown: 'Salvando o arquivo', abrir_site: 'Abrindo o site', abrir_aplicativo_no_pc: 'Abrindo o aplicativo',
+      telemetria_do_pc: 'Olhando os medidores do PC', executar_comando_no_pc: 'Preparando o comando'
     };
-    let sessionKey = null;
-    try { sessionKey = sessionStorage.getItem('jarvis_key_google'); } catch (e) {}
     const responses = await Promise.all(calls.map(async (c) => {
       const label = labels[c.name] || c.name;
-      this.logTerminal(`[LIVE · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
-      try { this.showToolBanner(label, 'modo Live'); } catch (e) {}
-      let result;
+      this.logTerminal(`[AO VIVO · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
+      this.ferramenta = label;
+      this.pintarEstado();
       if (c.name === 'procurar_nas_notas') {
         return { id: c.id, name: c.name, response: { result: await this.vault.liveTool(c.args) } };
       }
+      let result;
       try {
         const res = await fetch('/api/live/tool', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: c.name, args: c.args || {}, session_key: sessionKey, autonomous: !!(this.autonomousToggle && this.autonomousToggle.checked) })
+          body: JSON.stringify({ name: c.name, args: c.args || {}, session_key: chaveDe('google'), autonomous: !this.isWeb && el('autonomous-toggle').checked })
         });
         result = await res.json();
       } catch (e) {
         result = { ok: false, erro: 'Falha de conexão com o servidor do Atom.' };
       }
       // Efeitos no navegador
-      if (result && result.client_action === 'open_url' && result.url) window.open(result.url, '_blank', 'noopener');
-      if (c.name === 'salvar_arquivo_markdown' && result && result.ok) {
-        const url = result.content
-          ? URL.createObjectURL(new Blob([result.content], { type: 'text/markdown;charset=utf-8' }))
-          : result.download_url;
-        const holder = this.appendStreamingMessage();
-        holder.updateContent(`Arquivo Markdown salvo: **${result.titulo || result.arquivo}**`);
-        try { holder.appendReportCreatedCard(result.arquivo, url); } catch (e) {}
-        this.logTerminal(`[ARQUIVO MARKDOWN SALVO]: ${result.arquivo}`, 'sys');
+      if (result?.client_action === 'open_url' && linkSeguro(result.url)) window.open(result.url, '_blank', 'noopener');
+      if (result?.requires_confirmation) {
+        this.pedirSimNoAoVivo(result);
+        result = { ok: false, aguardando: 'O pedido apareceu na tela. Diga para a pessoa tocar em Rodar se quiser mesmo. O resultado chega depois.' };
+      }
+      if (c.name === 'salvar_arquivo_markdown' && result?.ok) {
         this.rememberFile({ filename: result.arquivo, title: result.titulo, content: result.content });
+        const balao = this.mensagens.chegando();
+        balao.arquivo(this.dadosDoArquivo(result.arquivo, result.titulo));
+        balao.fechar('');
+        this.logTerminal(`[ARQUIVO SALVO]: ${result.arquivo}`, 'sys');
         this.loadResearches();
         delete result.content; // não precisa mandar o arquivo inteiro de volta para o Gemini
       }
       return { id: c.id, name: c.name, response: { result } };
     }));
-    try { this.hideToolBanner(); } catch (e) {}
+    this.ferramenta = '';
+    this.pintarEstado();
     this.live.sendToolResponse(responses);
+  }
+
+  /** Comando pedido por voz: o mesmo cartão da conversa. O Gemini fica sabendo do resultado depois do sim. */
+  pedirSimNoAoVivo({ confirm_id: id, command }) {
+    const contar = (paraOGemini, paraAConversa) => {
+      if (this.liveOn) this.live.sendText(paraOGemini); else this.dizerNaConversa(paraAConversa);
+    };
+    const balao = this.mensagens.chegando();
+    balao.permissao({
+      comando: command,
+      aoRodar: async () => {
+        const res = await JarvisAPI.runCommand(id);
+        const saida = String(res.stdout || res.stderr || res.error || 'O comando não mostrou nada.').trim().slice(0, 1500);
+        this.logTerminal(`[SAÍDA]: ${saida.slice(0, 160)}`, 'out');
+        contar(`Eu confirmei o comando "${command}" e ele rodou. Resultado: ${saida}. Me conte o resultado em uma frase.`, `Rodei o comando. Resultado:\n\n\`\`\`\n${saida}\n\`\`\``);
+      },
+      aoNao: () => contar('Não quero rodar esse comando.', 'Certo, não rodei o comando.')
+    });
+    balao.fechar('');
   }
 
   toggleLive() {
@@ -2027,7 +1616,7 @@ class JarvisApp {
   }
 
   liveSystemPrompt() {
-    const recent = (this.messages || []).slice(-8)
+    const recent = this.messages.slice(-8)
       .map((m) => `${m.role === 'user' ? 'Operador' : 'Atom'}: ${String(m.content).replace(/\s+/g, ' ').slice(0, 400)}`)
       .join('\n');
     return [
@@ -2044,365 +1633,68 @@ class JarvisApp {
   }
 
   async startLive() {
-    if (this.liveOn) return;
+    if (this.liveOn || !this.hasKeyFor('google')) return;
     // Para o modo normal antes: nada de duas vozes ao mesmo tempo
-    if (this.currentAbortController) { try { this.currentAbortController.abort(); } catch (e) {} this.currentAbortController = null; }
-    this.isGenerating = false;
+    this.pararResposta();
+    this.fecharQuadro();
+    this.mostrarFala(null);
     this.audio.stopSpeaking(true);
     if (this.audio.isListening) { this.audio.discardNext = true; this.audio.stopListening(); }
     this.conversaPaused = true;
     clearTimeout(this.resumeTimer);
 
     this.liveOn = true;
-    this.audio.blocked = true; // trava a fala normal enquanto o Live estiver ligado
+    this.liveAcabando = false;
+    this.audio.blocked = true; // trava a fala normal enquanto o Ao vivo estiver ligado
     document.documentElement.dataset.live = '1';
-    this.updateLiveUi();
-    this.updateMicBtnState();
-    this.logTerminal('[LIVE]: ligando o modo Live (Gemini). Fale à vontade; se você falar, ele para para ouvir. Esc ou L desliga.', 'cmd');
-    let sessionKey = null;
-    try { sessionKey = sessionStorage.getItem('jarvis_key_google'); } catch (e) {}
+    this.pintarBotoes();
+    this.logTerminal('[AO VIVO]: ligando. Fale à vontade; se você falar, ele para para ouvir. Esc ou L desliga.', 'cmd');
     const voice = this.audio.geminiVoice || 'Fenrir';
     let native = false;
     try { native = localStorage.getItem('atom_live_nativo') === '1'; } catch (e) {}
-    await this.live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey, native, functions: this.liveFunctions() });
-    if (!this.liveOn) return;
-    if (this.live.active) {
-      this.logTerminal(`[LIVE]: conectado (${this.live.model}), voz ${voice}${/native-audio/.test(this.live.model || '') ? ' (áudio nativo, soa diferente do modo normal)' : ' (mesma voz do modo normal)'}.`, 'sys');
-      const t = document.getElementById('speech-transcript');
-      if (t) t.innerText = 'Live ligado, pode falar';
-      clearInterval(this.liveFrameTimer);
-      this.liveFrameTimer = setInterval(() => {
-        if (this.liveOn && this.isScreenSharing) this.live.sendFrame(this.captureScreenFrame());
-      }, 1500);
-    }
+    await this.live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), native, functions: this.liveFunctions() });
+    if (!this.liveOn || !this.live.active) return;
+    this.logTerminal(`[AO VIVO]: conectado (${this.live.model}), voz ${voice}.`, 'sys');
+    this.mostrarFala('Pode falar');
+    clearInterval(this.liveFrameTimer);
+    this.liveFrameTimer = setInterval(() => {
+      if (this.liveOn && this.isScreenSharing) this.live.sendFrame(this.captureScreenFrame());
+    }, 1500);
   }
 
-  stopLive(silent = false) {
-    if (!this.liveOn && !silent) return;
+  stopLive() {
+    if (!this.liveOn) return;
     this.liveOn = false;
+    this.ferramenta = '';
     this.audio.blocked = false;
     delete document.documentElement.dataset.live;
     clearInterval(this.liveFrameTimer);
     this.live.stop(true);
+    this.mostrarFala(null);
     this.reactor.setAudioLevel(null);
     this.reactor.setState('IDLE');
-    const b = document.getElementById('speech-banner');
-    if (b && !silent) b.classList.add('hidden');
-    this.updateLiveUi();
-    this.updateMicBtnState();
-    if (!silent) this.logTerminal('[LIVE]: modo Live desligado.', 'sys');
+    this.pintarBotoes();
+    this.logTerminal('[AO VIVO]: desligado.', 'sys');
   }
 
-  updateLiveUi() {
-    if (!this.liveBtn) return;
-    this.liveBtn.classList.toggle('active', this.liveOn);
-    const lbl = document.getElementById('live-btn-label');
-    if (lbl) lbl.textContent = this.liveOn ? 'Live ligado' : 'Modo Live';
+  /** Não ligou ou caiu no meio: desliga tudo e diz o que houve, com Religar. */
+  caiuOAoVivo(erro, frase) {
+    if (!this.liveOn) return;
+    this.stopLive();
+    if (erro.code === 'microfone') { this.mostrarQuadroDoMicrofone(erro.nome, () => this.startLive()); return; }
+    this.reactor.flash('confuso', 2500);
+    const { texto, botoes } = this.avisoDe(erro);
+    const trocarChave = botoes.find(([, acao]) => acao === 'chaves');
+    const motivo = this.liveAcabando || erro.code === 'servico_fora' ? ''
+      : erro.code === 'sem_internet' ? ' Você está sem internet.' : ` ${texto}`;
+    this.mostrarFala(`${frase}${motivo}`, trocarChave ? [trocarChave[0], () => this.agir('chaves')] : ['Religar', () => this.startLive()]);
   }
 
-  /** Lista de atalhos no canto inferior esquerdo (aberta ou fechada fica salva no navegador). */
-  setupShortcutsPanel() {
-    const box = document.getElementById('atom-shortcuts');
-    if (!box) return;
-    try { if (localStorage.getItem('atom_atalhos') === '0') box.open = false; } catch (e) {}
-    let auto = false;
-    box.addEventListener('toggle', () => {
-      if (auto) { auto = false; return; }
-      try { localStorage.setItem('atom_atalhos', box.open ? '1' : '0'); } catch (e) {}
-    });
-    // Se a tela for baixa e a lista encostar nos botões, ela fecha sozinha (o título continua lá para abrir)
-    const keepClear = () => {
-      if (!box.open) return;
-      const bar = document.querySelector('.voice-controls-bar');
-      if (!bar) return;
-      const a = box.getBoundingClientRect();
-      const b = bar.getBoundingClientRect();
-      if (a.top < b.bottom + 6 && a.bottom > b.top && a.left < b.right && a.right > b.left) { auto = true; box.open = false; }
-    };
-    requestAnimationFrame(keepClear);
-    setTimeout(keepClear, 600);
-    window.addEventListener('resize', () => { clearTimeout(this.atalhosTimer); this.atalhosTimer = setTimeout(keepClear, 150); });
-  }
-
-  /**
-   * BOTÃO [+]: Para o JARVIS imediatamente e abre o microfone para escutar o operador.
-   */
   liveBlockedNotice() {
     const now = Date.now();
     if (now - (this.lastLiveNotice || 0) < 3000) return;
     this.lastLiveNotice = now;
-    this.logTerminal('[LIVE]: o modo Live está ligado, então o microfone normal fica travado. Fale direto; para usar o modo normal, desligue o Live (L ou Esc).', 'sys');
-  }
-
-  async stopAndListen() {
-    if (this.liveOn) { this.liveBlockedNotice(); return; }
-    // 1. Interromper geração e fala
-    if (this.currentAbortController) {
-      try {
-        this.currentAbortController.abort();
-      } catch (e) {}
-      this.currentAbortController = null;
-    }
-    this.audio.stopSpeaking();
-    this.isGenerating = false;
-    this.hideToolBanner();
-
-    // 2. Iniciar escuta imediata do microfone
-    if (!this.audio.isListening) {
-      await this.audio.startListening();
-      this.updateMicBtnState();
-    }
-
-    this.audio.playToolBeep();
-    this.logTerminal('[COMANDO +]: Atom interrompido. Escuta ativada: fale agora...', 'cmd');
-  }
-
-  showToolBanner(name, detail) {
-    this.toolBannerName.innerText = name.toUpperCase();
-    this.toolBannerDetail.innerText = detail;
-    this.toolBanner.classList.remove('hidden');
-  }
-
-  hideToolBanner() {
-    this.toolBanner.classList.add('hidden');
-  }
-
-  copyToClipboard(text, btn) {
-    if (!text) return;
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(() => {
-        this.showCopiedState(btn);
-      }).catch(() => {
-        this.fallbackCopy(text, btn);
-      });
-    } else {
-      this.fallbackCopy(text, btn);
-    }
-  }
-
-  fallbackCopy(text, btn) {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.left = '-9999px';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      this.showCopiedState(btn);
-    } catch (e) {
-      console.error('Falha ao copiar:', e);
-    }
-  }
-
-  showCopiedState(btn) {
-    if (!btn) return;
-    const originalHTML = btn.innerHTML;
-    btn.classList.add('copied');
-    btn.innerHTML = ic('ok') + ' Copiado!';
-    setTimeout(() => {
-      btn.classList.remove('copied');
-      btn.innerHTML = originalHTML;
-    }, 2000);
-  }
-
-  /* ==========================================================================
-     APARÊNCIA (CORPO DO ATOM) & TEMAS DO PORTFÓLIO
-     ========================================================================== */
-
-  setupAppearance() {
-    // Menus que abrem ao clicar e fecham ao clicar fora ou com Esc
-    const menus = [];
-    const bindMenu = (btn, pop) => {
-      if (!btn || !pop) return;
-      const toggle = (open) => {
-        pop.classList.toggle('hidden', !open);
-        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      };
-      menus.push(toggle);
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = pop.classList.contains('hidden');
-        menus.forEach((t) => t(false));
-        toggle(willOpen);
-      });
-      pop.addEventListener('click', (e) => e.stopPropagation());
-      pop.querySelector('.atom-pop-close')?.addEventListener('click', () => toggle(false));
-    };
-    document.addEventListener('click', () => menus.forEach((t) => t(false)));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menus.forEach((t) => t(false)); });
-
-    // ---- Vestiário: corpo do Atom (separado do tema do site)
-    const grid = document.getElementById('body-grid');
-    bindMenu(document.getElementById('wardrobe-btn'), document.getElementById('wardrobe-pop'));
-    const reactor = this.reactor;
-    const markBody = () => grid.querySelectorAll('.atom-body-card').forEach((c) => {
-      c.classList.toggle('active', c.dataset.body === reactor.bodyId);
-    });
-    AtomCharacter.bodyCategories.forEach(([cat, label]) => {
-      const list = AtomCharacter.bodies.filter((b) => b.cat === cat);
-      if (!list.length) return;
-      const head = document.createElement('div');
-      head.className = 'atom-body-cat';
-      head.textContent = `${label} · ${list.length}`;
-      grid.appendChild(head);
-      list.forEach((b) => addCard(b));
-    });
-    markBody();
-    function addCard(b) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'atom-body-card';
-      card.dataset.body = b.id;
-      card.innerHTML = `<span class="atom-body-mini"><span class="atom-char s-parado"><span class="ch">${b.html}</span></span></span><span class="atom-body-name">${b.name}</span>`;
-      card.addEventListener('click', () => { reactor.setBody(b.id); markBody(); });
-      grid.appendChild(card);
-    }
-
-    // ---- Tema do site: igual à navbar do portfólio (sol/lua + menu de temas)
-    const html = document.documentElement;
-    const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-    const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-    const modeOf = (dark) => (dark ? 'escuro' : 'claro');
-    const defaults = { escuro: THEMES.find((t) => t.dark).id, claro: THEMES.find((t) => !t.dark).id };
-    const palette = (mode) => {
-      const id = read('atom_pal_' + mode);
-      return THEMES.some((t) => t.id === id && modeOf(t.dark) === mode) ? id : defaults[mode];
-    };
-    const modeBtn = document.getElementById('mode-toggle-btn');
-    const apply = (mode) => {
-      const id = palette(mode);
-      html.dataset.modo = mode;
-      html.dataset.tema = id;
-      store('atom_modo', mode);
-      const t = THEMES.find((x) => x.id === id);
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta && t) meta.setAttribute('content', t.bg);
-      if (modeBtn) {
-        const label = mode === 'claro' ? 'Mudar para o tema escuro' : 'Mudar para o tema claro';
-        modeBtn.title = label;
-        modeBtn.setAttribute('aria-label', label);
-        modeBtn.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${mode === 'claro' ? 'lua' : 'sol'}"/></svg>`;
-      }
-      document.querySelectorAll('.atom-theme-item').forEach((el) => {
-        const on = el.dataset.tema === id && el.dataset.modo === mode;
-        el.classList.toggle('active', on);
-        el.setAttribute('aria-checked', on ? 'true' : 'false');
-      });
-    };
-    THEMES.forEach((t) => {
-      const mode = modeOf(t.dark);
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'atom-theme-item';
-      item.setAttribute('role', 'menuitemradio');
-      item.dataset.tema = t.id;
-      item.dataset.modo = mode;
-      item.innerHTML = `<span class="atom-theme-swatch" aria-hidden="true"><span style="background:${t.bg}"></span><span style="background:${t.line}"></span><span class="red"></span></span><span class="atom-theme-name">${t.name}</span><span class="atom-theme-dot" aria-hidden="true">●</span>`;
-      item.addEventListener('click', () => { store('atom_pal_' + mode, t.id); apply(mode); });
-      document.getElementById(t.dark ? 'theme-dark' : 'theme-light').appendChild(item);
-    });
-    bindMenu(document.getElementById('theme-menu-btn'), document.getElementById('theme-menu'));
-    modeBtn?.addEventListener('click', () => apply(html.dataset.modo === 'claro' ? 'escuro' : 'claro'));
-    apply(html.dataset.modo === 'claro' ? 'claro' : 'escuro');
-  }
-
-  /* ==========================================================================
-     VOZES DO ATOM (NATURAL DO GEMINI OU DO NAVEGADOR)
-     ========================================================================== */
-
-  setupVoices() {
-    const VOICES = [
-      ['Fenrir', 'empolgada (padrão)'],
-      ['Charon', 'grave e tranquila'],
-      ['Puck', 'animada'],
-      ['Kore', 'firme e clara'],
-      ['Orus', 'firme, mais grave'],
-      ['Aoede', 'leve'],
-      ['Zephyr', 'clara e brilhante'],
-      ['Leda', 'jovem'],
-      ['Achird', 'amigável'],
-      ['Sulafat', 'calorosa'],
-      ['Algenib', 'rouca'],
-      ['Enceladus', 'suave, quase sussurro'],
-    ];
-    const grid = document.getElementById('natural-voices');
-    const browserGroup = document.getElementById('browser-voice-group');
-    const pitchRow = document.getElementById('voice-pitch-row');
-    const desc = document.getElementById('voice-engine-desc');
-    if (!grid) return;
-    const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-
-    VOICES.forEach(([name, note]) => {
-      const card = document.createElement('div');
-      card.className = 'atom-voice-card';
-      card.dataset.voice = name;
-      card.innerHTML = `<button type="button" class="atom-voice-pick"><span class="atom-voice-name">${name}</span><span class="atom-voice-note">${note}</span></button><button type="button" class="atom-voice-play" title="Ouvir ${name}" aria-label="Ouvir ${name}">${ic('tocar')}</button>`;
-      card.querySelector('.atom-voice-pick').addEventListener('click', () => {
-        this.audio.geminiVoice = name;
-        store('atom_voz_gemini', name);
-        mark();
-      });
-      card.querySelector('.atom-voice-play').addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        btn.classList.add('loading');
-        try { await this.audio.previewVoice('natural', name); }
-        catch (err) { this.showVoiceError(err); }
-        btn.classList.remove('loading');
-      });
-      grid.appendChild(card);
-    });
-
-    const mark = () => {
-      const natural = this.audio.voiceEngine === 'natural';
-      document.querySelectorAll('.atom-seg-btn[data-engine]').forEach((b) => {
-        const on = b.dataset.engine === this.audio.voiceEngine;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-checked', on ? 'true' : 'false');
-      });
-      grid.classList.toggle('hidden', !natural);
-      if (browserGroup) browserGroup.classList.toggle('hidden', natural);
-      if (pitchRow) pitchRow.classList.toggle('hidden', natural);
-      if (desc) desc.innerText = natural
-        ? 'Vozes do Gemini, bem menos robóticas. Usam a sua chave do Google (a da Vercel ou a ativada na sessão). Se falhar, o Atom usa a voz do navegador.'
-        : 'Vozes instaladas no seu navegador. As marcadas como "mais natural" costumam soar melhor (no Edge, as "Online (Natural)").';
-      grid.querySelectorAll('.atom-voice-card').forEach((c) => c.classList.toggle('active', c.dataset.voice === this.audio.geminiVoice));
-    };
-    document.querySelectorAll('.atom-seg-btn[data-engine]').forEach((b) => b.addEventListener('click', () => {
-      this.audio.voiceEngine = b.dataset.engine;
-      store('atom_voz_motor', b.dataset.engine);
-      mark();
-    }));
-    mark();
-
-    // Voz no modo Live: o modelo de áudio nativo interpreta a voz do jeito dele
-    // (a Fenrir soa diferente); o modelo "meio a meio" fica mais perto da voz do modo normal.
-    const liveDesc = document.getElementById('live-voice-desc');
-    const markLive = () => {
-      let nativo = false;
-      try { nativo = localStorage.getItem('atom_live_nativo') === '1'; } catch (e) {}
-      document.querySelectorAll('.atom-seg-btn[data-live-nativo]').forEach((b) => {
-        const on = (b.dataset.liveNativo === '1') === nativo;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-checked', on ? 'true' : 'false');
-      });
-      if (liveDesc) liveDesc.innerText = nativo
-        ? 'Modelo de áudio nativo: responde mais rápido e com mais emoção, mas recria a voz do jeito dele, então a Fenrir fica diferente da do modo normal.'
-        : 'Usa um modelo Live que fala com as mesmas vozes do Gemini do modo normal, então a Fenrir soa igual. Vale a partir da próxima vez que ligar o Live.';
-    };
-    document.querySelectorAll('.atom-seg-btn[data-live-nativo]').forEach((b) => b.addEventListener('click', () => {
-      store('atom_live_nativo', b.dataset.liveNativo);
-      markLive();
-      if (this.liveOn) this.logTerminal('[LIVE]: a voz nova vale quando você ligar o Live de novo.', 'sys');
-    }));
-    markLive();
-  }
-
-  showVoiceError(err) {
-    const msg = (err && err.message) || String(err);
-    this.logTerminal(`[VOZ]: ${msg}`, 'sys');
-    this.showKeyFeedback(`A voz natural não respondeu: ${msg}. Ative uma chave do Google acima ou use a voz do navegador.`, 'error');
+    this.mostrarFala('O Ao vivo já está ouvindo: é só falar.');
   }
 
   /* ==========================================================================
@@ -2410,284 +1702,139 @@ class JarvisApp {
      ========================================================================== */
 
   setupConversations() {
-    this.historyPanel = document.getElementById('history-panel');
-    this.historyList = document.getElementById('history-list');
-    this.historyBtn = document.getElementById('history-btn');
-    this.historyCount = document.getElementById('history-count');
-
-    document.getElementById('new-chat-btn')?.addEventListener('click', () => {
-      if (this.isGenerating) this.interruptJarvis();
-      this.startNewConversation();
-      this.audio.playToolBeep();
-    });
-    this.historyBtn?.addEventListener('click', () => this.toggleHistory());
-    document.getElementById('history-close-btn')?.addEventListener('click', () => this.toggleHistory(false));
-
+    el('history-close-btn').addEventListener('click', () => this.toggleHistory(false));
     const saved = Conversas.get(Conversas.currentId());
     if (saved) this.openConversation(saved.id, true);
-    else this.startNewConversation(null, true);
+    else this.startNewConversation(true);
   }
 
-  welcomeHtml(text) {
-    const msg = text || 'Oi! Sou o Atom, assistente do Rubens Mota. Posso pesquisar na web, buscar artigos no arXiv, salvar arquivos Markdown e, se você deixar, enxergar a sua tela. Como posso ajudar?';
-    return `
-      <div class="chat-msg atom-msg jarvis-msg">
-        <div class="msg-avatar"><span class="atom-av" aria-hidden="true"><i></i><i></i></span></div>
-        <div class="msg-body">
-          <div class="msg-meta">
-            <span class="msg-sender">Atom</span>
-            <span class="msg-time">AGORA</span>
-          </div>
-          <div class="msg-content">${this.escapeHtml(msg)}</div>
-        </div>
-      </div>`;
+  novaConversa() {
+    this.pararResposta();
+    this.startNewConversation();
+    this.audio.playToolBeep();
   }
 
-  escapeHtml(t) {
-    return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-
-  startNewConversation(welcomeText = null, silent = false) {
+  startNewConversation(silent = false) {
     this.conversationId = Conversas.newId();
     Conversas.setCurrent(this.conversationId);
     this.messages = [];
-    this.chatMessages.innerHTML = this.welcomeHtml(welcomeText);
-    this.renderHistory();
-    this.toggleHistory(false);
+    this.mostrarConversa();
     if (!silent) this.reactor.flash('feliz', 1200);
   }
 
   openConversation(id, silent = false) {
     const conv = Conversas.get(id);
     if (!conv) return;
-    if (this.isGenerating) this.interruptJarvis();
+    this.pararResposta();
     this.conversationId = conv.id;
     Conversas.setCurrent(conv.id);
     this.messages = conv.messages.map((m) => ({ role: m.role, content: m.content }));
-    this.chatMessages.innerHTML = this.welcomeHtml();
-    this.messages.forEach((m) => this.appendMessage(m.role === 'user' ? 'user' : 'assistant', m.content));
-    this.renderHistory();
-    this.toggleHistory(false);
+    this.mostrarConversa();
     if (!silent) this.audio.playToolBeep();
+  }
+
+  mostrarConversa() {
+    this.falhou = null;
+    this.mensagens.limpar();
+    this.mensagens.saudacao(SAUDACAO);
+    this.messages.forEach((m) => (m.role === 'user' ? this.mensagens.pessoa(m.content, { hora: false }) : this.mensagens.atom(m.content, { hora: false })));
+    this.toggleHistory(false);
+    this.fecharQuadro();
+    this.pintarConversas();
   }
 
   saveConversation() {
     Conversas.save(this.conversationId, this.messages);
-    this.renderHistory();
+    this.pintarConversas();
   }
 
-  toggleHistory(open) {
-    if (!this.historyPanel) return;
-    const willOpen = open === undefined ? this.historyPanel.classList.contains('hidden') : open;
-    this.historyPanel.classList.toggle('hidden', !willOpen);
-    this.historyBtn?.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-    if (willOpen) {
-      // uma gaveta por vez
-      this.researchesDrawer?.classList.remove('open');
-      this.settingsDrawer?.classList.remove('open');
-      this.focusDrawer?.classList.remove('open');
-      this.syncFocusDrawerScrim();
+  /** O nome da conversa no topo e, se estiver aberto, o Histórico. */
+  pintarConversas() {
+    this.pintarEstado();
+    document.body.classList.toggle('sem-historico', !Conversas.list().length);
+    // Está escrevendo um nome novo ou decidindo se apaga: não mexe na lista debaixo da mão da pessoa
+    const mexendo = el('history-list').querySelector('input, .is-main');
+    if (!mexendo && !el('history-panel').classList.contains('hidden')) this.renderHistory();
+  }
+
+  toggleHistory(open = el('history-panel').classList.contains('hidden')) {
+    const painel = el('history-panel');
+    if (open === !painel.classList.contains('hidden')) return;
+    if (open) {
+      this.fecharGavetas(); // uma por vez
       this.renderHistory();
-      this.focus?.onDrawerVisibilityChange();
     }
+    painel.classList.toggle('hidden', !open);
+    el('history-btn').setAttribute('aria-expanded', String(open));
   }
 
   renderHistory() {
-    if (!this.historyList) return;
+    const lista = el('history-list');
     const all = Conversas.list();
-    if (this.historyCount) this.historyCount.innerText = all.length;
-    if (all.length === 0) {
-      this.historyList.innerHTML = '<div class="atom-history-empty">Nenhuma conversa salva ainda. Elas aparecem aqui assim que você manda a primeira mensagem.</div>';
+    if (!all.length) {
+      lista.innerHTML = '<p class="nota">Nenhuma conversa ainda. Elas aparecem aqui quando você manda a primeira mensagem.</p>';
       return;
     }
-    this.historyList.innerHTML = '';
-    all.forEach((c) => {
-      const row = document.createElement('div');
-      row.className = 'atom-history-item' + (c.id === this.conversationId ? ' active' : '');
-      const when = new Date(c.updated).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      const n = c.messages.filter((m) => m.role === 'user').length;
-      row.innerHTML = `
-        <button type="button" class="atom-history-open">
-          <span class="atom-history-title">${this.escapeHtml(c.title)}</span>
-          <span class="atom-history-meta">${when} · ${n} ${n === 1 ? 'pergunta' : 'perguntas'}</span>
-        </button>
-        <button type="button" class="atom-history-del atom-history-ren" title="Renomear esta conversa">${ic('editar')}</button>
-        <button type="button" class="atom-history-del" data-del="1" title="Apagar esta conversa">${ic('lixeira')}</button>`;
-      row.querySelector('.atom-history-open').addEventListener('click', () => this.openConversation(c.id));
-      row.querySelector('.atom-history-ren').addEventListener('click', () => {
-        const titleEl = row.querySelector('.atom-history-title');
-        const input = document.createElement('input');
-        input.className = 'atom-history-input';
-        input.value = c.title;
-        input.maxLength = 80;
-        input.setAttribute('aria-label', 'Novo nome da conversa');
-        titleEl.replaceWith(input);
-        input.focus(); input.select();
-        let done = false;
-        const finish = (ok) => {
-          if (done) return; done = true;
-          if (ok) Conversas.rename(c.id, input.value);
-          this.renderHistory();
-          if (this.researchesDrawer && this.researchesDrawer.classList.contains('open')) this.loadResearches();
-        };
-        input.addEventListener('click', (e) => e.stopPropagation());
-        input.addEventListener('keydown', (e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-          if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-        });
-        input.addEventListener('blur', () => finish(true));
-      });
-      row.querySelector('[data-del]').addEventListener('click', () => {
-        Conversas.remove(c.id);
-        if (c.id === this.conversationId) this.startNewConversation(null, true);
-        else this.renderHistory();
-      });
-      this.historyList.appendChild(row);
-    });
+    lista.replaceChildren(...all.map((c) => this.linhaDoHistorico(c)));
   }
 
-  appendMessage(role, content, hasScreenFrame = false) {
-    const msgEl = document.createElement('div');
-    msgEl.className = `chat-msg ${role === 'user' ? 'user-msg' : 'atom-msg jarvis-msg'}`;
-
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const avatar = role === 'user' ? ic('pessoa') : '<span class="atom-av" aria-hidden="true"><i></i><i></i></span>';
-    const sender = role === 'user' ? 'OPERADOR' : 'Atom';
-
-    const screenBadgeHtml = hasScreenFrame ? `
-      <div class="atom-label" style="margin-bottom: 6px; font-size: 10px; color: var(--accent-red); display: flex; align-items: center; gap: 4px;">
-        ${ic('olho')} TELA ENVIADA JUNTO
-      </div>
-    ` : '';
-
-    msgEl.innerHTML = `
-      <div class="msg-avatar">${avatar}</div>
-      <div class="msg-body">
-        <div class="msg-meta">
-          <span class="msg-sender">${sender}</span>
-          <span class="msg-time">${now}</span>
-          <button class="copy-msg-btn" title="Copiar mensagem">${ic('copiar')} Copiar</button>
-        </div>
-        ${screenBadgeHtml}
-        <div class="msg-content">${this.renderMarkdown(content)}</div>
-      </div>
-    `;
-
-    const copyBtn = msgEl.querySelector('.copy-msg-btn');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
-        this.copyToClipboard(content, copyBtn);
-      });
-    }
-
-    this.chatMessages.appendChild(msgEl);
-    this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
+  linhaDoHistorico(c) {
+    const row = document.createElement('div');
+    row.className = `historico-item${c.id === this.conversationId ? ' is-ativa' : ''}`;
+    const n = c.messages.filter((m) => m.role === 'user').length;
+    row.innerHTML = `
+      <button type="button" class="historico-abrir"><span>${escapar(c.title)}</span><small>${dataPorExtenso(c.updated, true)} <em>· ${n} ${n === 1 ? 'pergunta' : 'perguntas'}</em></small></button>
+      <div class="historico-botoes"></div>`;
+    row.querySelector('.historico-abrir').addEventListener('click', () => this.openConversation(c.id));
+    const botoes = row.querySelector('.historico-botoes');
+    botoes.append(
+      botao('Renomear', () => this.renomearConversa(row, c)),
+      botao('Apagar', () => perguntarNaLinha(botoes, 'Apagar esta conversa?', () => this.apagarConversa(c.id), () => this.renderHistory()))
+    );
+    return row;
   }
 
-  appendStreamingMessage() {
-    const msgEl = document.createElement('div');
-    msgEl.className = 'chat-msg atom-msg jarvis-msg';
-
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    msgEl.innerHTML = `
-      <div class="msg-avatar"><span class="atom-av" aria-hidden="true"><i></i><i></i></span></div>
-      <div class="msg-body">
-        <div class="msg-meta">
-          <span class="msg-sender">Atom</span>
-          <span class="msg-time">${now}</span>
-          <button class="copy-msg-btn" title="Copiar resposta">${ic('copiar')} Copiar</button>
-        </div>
-        <div class="msg-tools-container"></div>
-        <div class="msg-content"><span class="streaming-cursor">█</span></div>
-      </div>
-    `;
-
-    this.chatMessages.appendChild(msgEl);
-    this.chatMessages.scrollTop = this.chatMessages.scrollHeight;
-
-    const contentDiv = msgEl.querySelector('.msg-content');
-    const toolsContainer = msgEl.querySelector('.msg-tools-container');
-    const copyBtn = msgEl.querySelector('.copy-msg-btn');
-
-    let currentRawMarkdown = '';
-    if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
-        const textToCopy = currentRawMarkdown || contentDiv.innerText || '';
-        this.copyToClipboard(textToCopy, copyBtn);
-      });
-    }
-
-    return {
-      updateContent: (rawMarkdown) => {
-        currentRawMarkdown = rawMarkdown;
-        contentDiv.innerHTML = this.renderMarkdown(rawMarkdown);
-      },
-      appendToolBadge: (toolEvent) => {
-        const badge = document.createElement('div');
-        const toolTypeClass = toolEvent.tool.includes('search') ? 'search' : toolEvent.tool.includes('command') ? 'cmd' : 'dossier';
-        badge.className = `tool-execution-card ${toolTypeClass}`;
-        badge.innerHTML = `
-          <div class="tool-header-line">${ic('raio')} ${toolEvent.label}</div>
-          <div>${toolEvent.details}</div>
-        `;
-        toolsContainer.appendChild(badge);
-      },
-      appendReportCreatedCard: (filename, downloadUrl) => {
-        const card = document.createElement('div');
-        card.className = 'chat-report-card';
-        card.innerHTML = `
-          <div class="report-card-info">
-            <span class="report-card-tag">ARQUIVO MARKDOWN PRONTO</span>
-            <span class="report-card-title">${ic('arquivo')} ${filename}</span>
-          </div>
-          <div class="report-card-actions">
-            <a href="${downloadUrl}" download="${filename}" class="chat-report-download-btn" title="Baixar relatório em Markdown">${ic('baixar')} BAIXAR (.MD)</a>
-            <button class="hud-btn-subtle read-dossier-btn" style="padding: 5px 8px; font-size: 11px; cursor: pointer;">${ic('livro')} LER</button>
-          </div>
-        `;
-        const readBtn = card.querySelector('.read-dossier-btn');
-        if (readBtn) {
-          readBtn.addEventListener('click', () => {
-            this.openDossierModal(filename);
-          });
-        }
-        toolsContainer.appendChild(card);
-      },
-      appendFileCreatedCard: (fileData) => {
-        const card = document.createElement('div');
-        card.className = 'tool-execution-card dossier';
-        const downloadUrl = JarvisAPI.getDownloadUrl(fileData.filename);
-        card.innerHTML = `
-          <div class="tool-header-line">${ic('arquivo')} ARQUIVO MARKDOWN SALVO</div>
-          <div style="margin: 4px 0;"><strong>${fileData.title || fileData.filename}</strong></div>
-          <div style="font-size: 10px; color: #a3a3a3;">${fileData.filename} (${fileData.size || 0} bytes)</div>
-          <div style="display: flex; gap: 8px; margin-top: 6px;">
-            <a href="${downloadUrl}" download="${fileData.filename}" class="chat-report-download-btn" style="font-size: 10px; padding: 3px 8px;">${ic('baixar')} Baixar (.md)</a>
-            <button class="hud-btn-subtle" style="margin-top: 0; padding: 3px 8px; font-size: 10px; cursor: pointer;">${ic('pasta')} Abrir no Windows</button>
-          </div>
-        `;
-        const btn = card.querySelector('button');
-        btn.addEventListener('click', () => {
-          JarvisAPI.openResearch(fileData.filename);
-        });
-        toolsContainer.appendChild(card);
-      }
+  renomearConversa(row, c) {
+    const input = document.createElement('input');
+    input.className = 'campo';
+    input.value = c.title;
+    input.maxLength = 80;
+    input.setAttribute('aria-label', 'Novo nome da conversa');
+    row.querySelector('.historico-abrir').replaceWith(input);
+    row.querySelector('.historico-botoes').remove();
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      if (ok) Conversas.rename(c.id, input.value);
+      this.renderHistory();
+      this.pintarConversas();
     };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  apagarConversa(id) {
+    const atual = id === this.conversationId;
+    if (atual) this.pararResposta(); // antes de apagar: parar guarda o pedaço que já chegou
+    Conversas.remove(id);
+    this.audio.playToolBeep();
+    if (atual) {
+      this.startNewConversation(true);
+      this.toggleHistory(true);
+    } else {
+      this.renderHistory();
+      this.pintarConversas();
+    }
   }
 
   renderMarkdown(text) {
-    if (!text) return '';
-    if (window.marked) {
-      try {
-        return window.marked.parse(text);
-      } catch (e) {
-        console.error("Erro no parse de Markdown:", e);
-      }
-    }
-    // Fallback básico
-    return text.replace(/\n/g, '<br>');
+    return markdownSeguro(text);
   }
 }
 

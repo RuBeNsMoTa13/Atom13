@@ -7,6 +7,7 @@ import {
   acharNota, vaultsPrimeiro, obsidianParaMarkdown, semPropriedades, emFrases,
   secaoMuda, tituloDeQuadro, limparFala, encaixes, pedacoDaNota
 } from './vault-texto.js';
+import { escapar, markdownSeguro } from './texto-seguro.js';
 
 const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const NOTAS_NO_CHAT = 3;
@@ -17,36 +18,6 @@ const REPOS_SEM_BUSCA = 8;
 const ENCAIXES_MAX = 12;
 const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
 const DIAGRAMA = /^\s*(---[\s\S]*?---\s*)?(%%.*\n\s*)*(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|timeline|journey|quadrantChart|xychart|gitGraph)\b/;
-
-const TAGS_OK = new Set(('A P BR HR H1 H2 H3 H4 H5 H6 UL OL LI BLOCKQUOTE PRE CODE STRONG EM B I DEL S SUP SUB ' +
-  'TABLE THEAD TBODY TR TH TD DIV SPAN IMG').split(' '));
-const TAGS_FORA = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'SVG', 'MATH', 'NOSCRIPT']);
-
-/** Uma nota pode trazer HTML colado da internet: só passa formatação, nunca código. */
-export function limparHtml(html) {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  [...doc.body.querySelectorAll('*')].forEach((el) => {
-    const tag = el.tagName.toUpperCase();
-    if (TAGS_FORA.has(tag)) { el.remove(); return; }
-    if (!TAGS_OK.has(tag)) { el.replaceWith(...el.childNodes); return; }
-    if (tag === 'IMG') {
-      const src = el.getAttribute('src') || '';
-      if (!/^(https:\/\/|\/img\/gestos\/[a-z]+\.svg$)/i.test(src)) { el.remove(); return; } // só links e os desenhos do próprio Atom
-      const [alt, largura] = (el.getAttribute('alt') || '').split(/\|(?=\d+(?:x\d+)?$)/); // Obsidian: ![texto|350](…)
-      [...el.attributes].forEach((a) => el.removeAttribute(a.name));
-      Object.entries({ src, alt, loading: 'lazy', referrerpolicy: 'no-referrer' }).forEach(([k, v]) => el.setAttribute(k, v));
-      if (largura) el.setAttribute('width', parseInt(largura, 10));
-      return;
-    }
-    const href = tag === 'A' ? el.getAttribute('href') || '' : '';
-    [...el.attributes].forEach((a) => el.removeAttribute(a.name));
-    if (/^(https?:\/\/|mailto:|#nota:)/i.test(href)) {
-      el.setAttribute('href', href);
-      if (!href.startsWith('#')) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
-    }
-  });
-  return doc.body.innerHTML;
-}
 
 export class VaultController {
   constructor(app) {
@@ -192,7 +163,7 @@ export class VaultController {
   get ready() { return !!(this.status?.connected && this.status.repo && this.status.folders?.length); }
 
   // ---------- TELAS ----------
-  esc(text) { return this.app.escapeHtml(String(text ?? '')); }
+  esc(text) { return escapar(text); }
 
   paint(html) {
     this.view.innerHTML = html;
@@ -429,7 +400,7 @@ export class VaultController {
 
   noteHtml(path, text) {
     return `<h2 class="vault-note-title">${this.esc(nomeDaNota(path))}</h2>
-      <div class="vault-note-body">${limparHtml(this.app.renderMarkdown(this.markdownFor(path, text)))}</div>`;
+      <div class="vault-note-body">${markdownSeguro(this.markdownFor(path, text), { notas: true })}</div>`;
   }
 
   decode(text) { try { return decodeURIComponent(text); } catch (e) { return text; } }

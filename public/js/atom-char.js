@@ -8,19 +8,6 @@ import { ATOM_BODIES as BODIES, ATOM_CATEGORIES } from './atom-cubo.js';
 const BODY_KEY = 'atom_corpo_v2';
 const SLEEP_AFTER_MS = 90 * 1000;
 
-const LABELS = {
-  parado:   ['ONLINE', 'ATOM'],
-  ouvindo:  ['MIC ATIVO', 'OUVINDO'],
-  pensando: ['PROCESSANDO', 'PENSANDO'],
-  falando:  ['RESPONDENDO', 'FALANDO'],
-  vendo:    ['VISÃO ATIVA', 'VENDO A TELA'],
-  focado:   ['MODO FOCO', 'ESTUDANDO'],
-  alerta:   ['ATENÇÃO', 'DISTRAÍDO'],
-  feliz:    ['PRONTO', 'FEITO'],
-  dormindo: ['EM ESPERA', 'DORMINDO'],
-  confuso:  ['ALGO DEU ERRADO', 'HMM?'],
-};
-
 function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
@@ -33,6 +20,7 @@ export class AtomCharacter {
     this.focusState = null;
     this.flashTimer = null;
     this.sleepTimer = null;
+    this.aoMudarRosto = null; // avisa o app, que escreve a frase do estado
     if (!this.el) return;
 
     const saved = safeGet(BODY_KEY);
@@ -117,13 +105,7 @@ export class AtomCharacter {
     this.face = face;
     if (!this.el) return;
     this.el.className = 'atom-char s-' + face;
-    const [sub, title] = LABELS[face] || LABELS.parado;
-    const subEl = document.getElementById('core-state-subtitle');
-    const titleEl = document.getElementById('core-state-title');
-    if (subEl) subEl.innerText = sub;
-    if (titleEl) titleEl.innerText = title;
-    const waveEl = document.getElementById('audio-waves');
-    if (waveEl) waveEl.style.opacity = (face === 'ouvindo' || face === 'falando') ? '1' : '0.35';
+    if (this.aoMudarRosto) this.aoMudarRosto(face);
   }
 
   /**
