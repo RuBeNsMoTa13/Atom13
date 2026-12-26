@@ -157,7 +157,9 @@ export class GestosController {
   }
 
   aplicarLuz() {
-    this.palco.style.setProperty('--luz', luzDaImagem(this.luz, this.brilho ?? 62 / 0.7).toFixed(2));
+    const luz = luzDaImagem(this.luz, this.brilho ?? 62 / 0.7).toFixed(2);
+    this.palco.style.setProperty('--luz', luz);
+    el('gestos-ajustes-luz').textContent = `Agora: ${Math.round(luz * 100)}% da imagem da câmera`;
   }
 
   confianca() {

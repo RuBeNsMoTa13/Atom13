@@ -188,6 +188,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .gestos-niveis, .gestos-ajustes-fim { display: flex; gap: 10px; }
 .gestos-auto { margin-bottom: 10px; }
 .gestos-opcoes { margin-bottom: 22px; }
+.gestos-ajustes .gestos-niveis small { display: block; font-size: 12px; font-weight: 400; line-height: 1.1; }
 .gestos-ajustes .modo-btn { flex: 1; min-width: 0; min-height: 48px; padding: 0 8px; font-size: 18px; }
 .gestos-ajustes .modo-btn[aria-pressed="true"] { border: 2px solid var(--accent-red); color: var(--text-primary); background: color-mix(in srgb, var(--accent-red) 22%, transparent); }
 .gestos-ajustes .modo-btn.is-escolhido { transform: none; background: var(--accent-red); color: #fff; }
