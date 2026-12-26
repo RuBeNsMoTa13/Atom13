@@ -6,7 +6,7 @@
 import { carregarMediaPipe } from './focus-vision.js';
 import {
   nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
+  simOuNao, contarItens, luzDaImagem, LUZES, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from './gestos-logica.js';
 import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
@@ -51,6 +51,8 @@ export class GestosController {
     this.vozBtn = el('gestos-voz-btn');
     this.sensibilidade = this.guardado('atom_gestos_sensibilidade') in SENSIBILIDADES ? Number(this.guardado('atom_gestos_sensibilidade')) : 3;
     this.firmeza = this.guardado('atom_gestos_firmeza') in FIRMEZAS ? Number(this.guardado('atom_gestos_firmeza')) : 3;
+    this.luz = this.guardado('atom_gestos_luz') in LUZES ? Number(this.guardado('atom_gestos_luz')) : 'auto';
+    this.acompanhar = this.lembrar('atom_gestos_acompanhar') ?? true;
     this.maoFirme = new MaoFirme(FIRMEZAS[this.firmeza]);
     this.gesto = new GestoFirme();
     this.contagem = new Contagem();
@@ -71,12 +73,7 @@ export class GestosController {
     this.lerBtn.addEventListener('click', () => this.alternarLeitura());
     el('gestos-voltar-btn').addEventListener('click', () => this.voltar());
     this.vozBtn.classList.toggle('hidden', !Reconhecimento);
-    this.vozBtn.addEventListener('click', () => {
-      this.vozLigada = !this.vozLigada;
-      try { localStorage.setItem('atom_gestos_voz', this.vozLigada ? '1' : '0'); } catch (e) {}
-      if (this.vozLigada) this.ouvir(); else this.pararDeOuvir();
-      this.dicas();
-    });
+    this.vozBtn.addEventListener('click', () => this.ligarVoz(!this.vozLigada));
     this.esteira = new Esteira(this);
     this.prepararAjustes();
     new ResizeObserver(() => { if (this.tela === 'roda') this.posicionar(); }).observe(this.palco);
@@ -90,11 +87,27 @@ export class GestosController {
 
   lembrar(chave) { const v = this.guardado(chave); return v === null ? null : v === '1'; }
 
+  ligarVoz(ligada) {
+    if (ligada === this.vozLigada) return;
+    this.vozLigada = ligada;
+    try { localStorage.setItem('atom_gestos_voz', ligada ? '1' : '0'); } catch (e) {}
+    if (ligada && this.tela !== 'fora') this.ouvir(); else this.pararDeOuvir();
+    this.marcarAjustes();
+    this.dicas();
+  }
+
   // ---------- AJUSTES ----------
   prepararAjustes() {
     el('gestos-ajustes-btn').addEventListener('click', () => this.abrirAjustes(this.ajustes.hidden));
     el('gestos-ajustes-ok').addEventListener('click', () => this.abrirAjustes(false));
-    el('gestos-ajustes-padrao').addEventListener('click', () => this.ajustar({ sensibilidade: 3, firmeza: 3 }));
+    el('gestos-ajustes-padrao').addEventListener('click', () => this.ajustar({ sensibilidade: 3, firmeza: 3, luz: 'auto', acompanhar: true }));
+    this.ajustes.querySelectorAll('[data-luz]').forEach((b) =>
+      b.addEventListener('click', () => this.ajustar({ luz: b.dataset.luz === 'auto' ? 'auto' : Number(b.dataset.luz) })));
+    this.ajustes.querySelectorAll('[data-acompanhar]').forEach((b) =>
+      b.addEventListener('click', () => this.ajustar({ acompanhar: b.dataset.acompanhar === '1' })));
+    this.ajustes.querySelectorAll('[data-voz]').forEach((b) =>
+      b.addEventListener('click', () => this.ligarVoz(b.dataset.voz === '1')));
+    el('gestos-ajustes-voz').hidden = !Reconhecimento;
     this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) =>
       b.addEventListener('click', () => this.ajustar({ sensibilidade: Number(b.dataset.sensibilidade) })));
     this.ajustes.querySelectorAll('[data-firmeza]').forEach((b) =>
@@ -117,18 +130,34 @@ export class GestosController {
     return true;
   }
 
-  ajustar({ sensibilidade = this.sensibilidade, firmeza = this.firmeza }) {
+  ajustar({ sensibilidade = this.sensibilidade, firmeza = this.firmeza, luz = this.luz, acompanhar = this.acompanhar }) {
     if (sensibilidade !== this.sensibilidade) this.achou = null; // a medida recomeça no nível novo
-    Object.assign(this, { sensibilidade, firmeza });
+    Object.assign(this, { sensibilidade, firmeza, luz, acompanhar });
     this.maoFirme.corte = FIRMEZAS[firmeza];
     try {
       localStorage.setItem('atom_gestos_sensibilidade', sensibilidade);
       localStorage.setItem('atom_gestos_firmeza', firmeza);
+      localStorage.setItem('atom_gestos_luz', luz);
+      localStorage.setItem('atom_gestos_acompanhar', acompanhar ? '1' : '0');
     } catch (e) {}
     this.detector?.setOptions(this.confianca()).catch((e) => console.warn('[GESTOS]', e));
-    this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.sensibilidade) === sensibilidade)));
-    this.ajustes.querySelectorAll('[data-firmeza]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.firmeza) === firmeza)));
+    this.aplicarLuz();
+    this.marcarAjustes();
     this.dicas();
+  }
+
+  marcarAjustes() {
+    const atual = {
+      sensibilidade: String(this.sensibilidade), firmeza: String(this.firmeza), luz: String(this.luz),
+      acompanhar: this.acompanhar ? '1' : '0', voz: this.vozLigada ? '1' : '0'
+    };
+    for (const [nome, valor] of Object.entries(atual)) {
+      this.ajustes.querySelectorAll(`[data-${nome}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[nome] === valor)));
+    }
+  }
+
+  aplicarLuz() {
+    this.palco.style.setProperty('--luz', luzDaImagem(this.luz, this.brilho ?? 62 / 0.7).toFixed(2));
   }
 
   confianca() {
@@ -216,7 +245,7 @@ export class GestosController {
 
     if (!this.ajustes.hidden) {
       el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
-      el('gestos-dica-voz').textContent = 'Toque nos botões ou aponte por 1 segundo.';
+      el('gestos-dica-voz').textContent = 'Toque ou aponte por 1 segundo. Junte os dedos e puxe para rolar.';
       return;
     }
     if (Date.now() < this.focoPausadoAte) {
@@ -434,7 +463,7 @@ export class GestosController {
       const { el: bloco, text } = leitura.blocos[leitura.indice];
       this.nota.querySelector('.is-reading')?.classList.remove('is-reading');
       bloco.classList.add('is-reading');
-      if (performance.now() > (this.sossegoAte || 0)) bloco.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (this.acompanhar && performance.now() > (this.sossegoAte || 0)) bloco.scrollIntoView({ block: 'center', behavior: 'smooth' });
       const terminou = await this.app.vault.speakBlock(text, valendo);
       if (!valendo()) return;
       if (!terminou) { leitura.pausada = true; this.dicas(); return; } // Esc ou outra fala interrompeu
@@ -616,7 +645,7 @@ export class GestosController {
     let soma = 0;
     for (let i = 0; i < data.length; i += 4) soma += data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
     this.brilho = soma / (data.length / 4);
-    this.palco.style.setProperty('--luz', luzDaCamera(this.brilho).toFixed(2));
+    this.aplicarLuz();
   }
 
   /** Acende o botão debaixo do dedo, até `folga` px fora da borda, e o devolve. */

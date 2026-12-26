@@ -137,6 +137,13 @@ export function luzDaCamera(media) {
   return Math.max(0.55, Math.min(2.4, 62 / Math.max(media, 1)));
 }
 
+/** Luz da imagem escolhida nos Ajustes: 'auto' ou de 1 (mais escura) a 5 (mais clara). O 3 deixa a imagem como a câmera manda. */
+export const LUZES = { 1: 0.55, 2: 0.75, 3: 1, 4: 1.5, 5: 2.2 };
+
+export function luzDaImagem(escolha, media) {
+  return LUZES[escolha] ?? luzDaCamera(media);
+}
+
 const JUNTAR_MS = 90;
 
 /** Diz que gesto a mão está fazendo: 'aponta', 'pinca', 'palma' ou null (mão relaxada). */

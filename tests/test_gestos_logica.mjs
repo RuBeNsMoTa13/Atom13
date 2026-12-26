@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
-  simOuNao, contarItens, luzDaCamera, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
+  simOuNao, contarItens, luzDaCamera, luzDaImagem, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from '../public/js/gestos-logica.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
@@ -212,4 +212,11 @@ test('pinça não clica e a contagem só volta meio segundo depois de soltar', (
   assert.equal(segura(c, 950, 4000, 'a', { gesto: 'pinca' }), 0);
   assert.equal(segura(c, 4050, 5400, 'a'), 0);
   assert.equal(segura(c, 5450, 5600, 'a'), 1);
+});
+
+test('luz da imagem: automática segue o ambiente; escolhida fica fixa', () => {
+  assert.equal(luzDaImagem('auto', 20), luzDaCamera(20));
+  assert.equal(luzDaImagem(3, 20), 1);
+  assert.equal(luzDaImagem(3, 200), 1);
+  assert.ok(luzDaImagem(1, 20) < 1 && luzDaImagem(5, 200) > 2);
 });
