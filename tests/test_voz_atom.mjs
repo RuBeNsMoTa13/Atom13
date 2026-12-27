@@ -1,8 +1,9 @@
 // A voz do Atom: os arquivos conferem e o texto é falado inteiro, uma vez só, mesmo chegando aos pedaços.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { ARQUIVOS, TOTAL, emFrasesCurtas, emMB, atePontoFinal } from '../public/js/voz-atom.js';
+import { emCodigos, paraLer } from '../public/voz/leitura.js';
 
 globalThis.window ??= { location: { origin: '' } };
 globalThis.document ??= { getElementById: () => null };
@@ -47,4 +48,27 @@ test('falando aos pedaços, sai o mesmo texto de quando fala tudo no fim', () =>
   assert.ok(partes.length > 5);
   assert.doesNotMatch(inteiro, /---|let x|\*/);
   assert.match(inteiro, /^As fases\. 1\. N1: cochilo leve\. 2\. N2: o corpo desacelera\. /);
+});
+
+test('o texto vira os mesmos códigos de som usados no treino da voz', async () => {
+  const criaSons = (await import('../public/voz/sons.js')).default;
+  const m = await criaSons({ wasmBinary: readFileSync(new URL('../public/voz/sons.wasm', import.meta.url)) });
+  assert.equal(m.ccall('comecar', 'number', [], []), 0);
+  // Respostas do piper-tts 1.9.2 em Python, sem o começo, o fim e os zeros entre um som e outro
+  const certos = [
+    ["Leia um trecho.", '24 120 18 74 119 50 3 33 141 26 3 32 92 120 18 96 100 10'],
+    ["Quer dizer que eu tive dois dias bons?", '23 120 61 92 3 17 108 21 38 120 18 92 3 23 74 119 3 120 18 100 3 32 96 121 21 34 74 3 17 120 27 74 38 3 17 108 120 21 119 50 38 3 15 120 27 141 26 31 13'],
+    ["Fale assim, com esse jeito, e olhe para mim!", '19 120 14 24 21 119 3 14 31 120 21 141 25 8 3 23 27 141 44 3 121 18 31 74 3 108 120 18 74 32 100 8 3 21 119 3 120 54 104 74 3 28 121 14 92 50 3 25 120 21 141 25 4'],
+  ];
+  for (const [frase, certo] of certos) {
+    const codigos = emCodigos(m.ccall('sons', 'string', ['string'], [frase]));
+    assert.deepEqual([codigos[0], codigos.at(-1)], [1, 2]);
+    assert.equal(codigos.slice(2, -1).filter((_, i) => i % 2 === 0).join(' '), certo, frase);
+  }
+});
+
+test('dinheiro é lido como se fala', () => {
+  assert.equal(paraLer('O preço é R$ 25,90 por mês.'), 'O preço é 25 reais e 90 centavos por mês.');
+  assert.equal(paraLer('R$ 1.234,56, R$ 1 e R$0,05'), '1234 reais e 56 centavos, 1 real e 5 centavos');
+  assert.equal(paraLer('R$ 5 milhões, R$ 2,5 mil e R$ 1.500.'), '5 milhões de reais, 2,5 mil reais e 1500 reais.');
 });

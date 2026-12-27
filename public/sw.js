@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v70';
+const CACHE_NAME = 'atom-v71';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -32,7 +32,8 @@ const STATIC_ASSETS = [
   '/js/voz-atom.js',
   '/voz/trabalho.js',
   '/voz/ort.js',
-  '/voz/fonemas.js',
+  '/voz/sons.js',
+  '/voz/leitura.js',
   '/js/live.js',
   '/js/atom-char.js',
   '/js/atom-cubo.js',

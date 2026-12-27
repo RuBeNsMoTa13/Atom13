@@ -1,12 +1,14 @@
 // Gera a voz do Atom fora da tela principal, para nada travar. Recebe frases e devolve o som em pedaços.
 import * as ort from './ort.js';
-import criaFonemas from './fonemas.js';
+import criaSons from './sons.js';
+import { emCodigos, paraLer } from './leitura.js';
 
 const PASSO = 256, JANELA = 128, BORDA = 12; // cada pedaço tem cerca de 1,2 segundo; a borda evita estalo na emenda
-let leitura, gerador, motorFonemas, dadosFonemas, pedidoAtual = 0, fila = Promise.resolve();
+let leitura, gerador, programaDeSons, pedidoAtual = 0, fila = Promise.resolve();
 
-async function prepara({ fala, som, ort: motor, fonemas, dados }) {
-  motorFonemas = fonemas; dadosFonemas = dados;
+async function prepara({ fala, som, ort: motor, sons }) {
+  programaDeSons = await criaSons({ wasmBinary: sons });
+  if (programaDeSons.ccall('comecar', 'number', [], [])) throw new Error('o programa de sons não abriu');
   ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error'; ort.env.wasm.wasmBinary = motor;
   leitura = await ort.InferenceSession.create(new Uint8Array(fala), { executionProviders: ['wasm'] });
   gerador = await ort.InferenceSession.create(new Uint8Array(som), { executionProviders: ['webgpu'] });
@@ -20,15 +22,8 @@ async function prepara({ fala, som, ort: motor, fonemas, dados }) {
 }
 
 /** Transforma o texto nos códigos de som que a voz entende. */
-async function codigos(texto) {
-  let ids;
-  const m = await criaFonemas({
-    wasmBinary: motorFonemas, getPreloadedPackage: () => dadosFonemas, locateFile: (nome) => new URL(nome, import.meta.url).href,
-    print: (linha) => { ids = JSON.parse(linha).phoneme_ids; }, printErr: () => {}
-  });
-  m.callMain(['-l', 'pt-br', '--input', JSON.stringify([{ text: texto }]), '--espeak_data', '/espeak-ng-data']);
-  if (!ids) throw new Error('não consegui ler este texto');
-  return ids;
+function codigos(texto) {
+  return emCodigos(programaDeSons.ccall('sons', 'string', ['string'], [paraLer(texto)]));
 }
 
 async function gera(z) {
@@ -37,11 +32,12 @@ async function gera(z) {
 }
 
 async function* falar(texto, ritmo) {
-  const ids = await codigos(texto);
+  const ids = codigos(texto);
+  // variação do timbre, duração e variação do ritmo: com mais variação que isto, ela troca mais palavras
   const r = await leitura.run({
     input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
     input_lengths: new ort.Tensor('int64', BigInt64Array.of(BigInt(ids.length)), [1]),
-    scales: new ort.Tensor('float32', Float32Array.of(0.5, 1.1 / ritmo, 0.5), [3])
+    scales: new ort.Tensor('float32', Float32Array.of(0.33, 1.1 / ritmo, 0.3), [3])
   });
   const z = Object.values(r)[0], total = z.dims[2];
   for (let i = 0; i < total;) {

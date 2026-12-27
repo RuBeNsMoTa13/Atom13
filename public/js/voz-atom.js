@@ -5,12 +5,12 @@
 
 /** Arquivos da voz e o tamanho certo de cada um: um download cortado não passa por inteiro. */
 export const ARQUIVOS = {
-  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], fonemas: ['fonemas.wasm', 635212], dados: ['fonemas.bin', 1018643]
+  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], sons: ['sons.wasm', 1261807]
 };
 export const TOTAL = Object.values(ARQUIVOS).reduce((t, [, n]) => t + n, 0);
 export const emMB = (bytes) => Math.round(bytes / 1e6);
 
-/** Trocou algum arquivo da voz: mude o número, e cada aparelho baixa de novo. */
+/** Trocou o conteúdo de um arquivo sem trocar o nome: mude o número, e cada aparelho baixa tudo de novo. */
 const GUARDADO = 'atom-voz-1';
 const TAXA = 22050;
 const RITMO_NORMAL = 1.05; // a velocidade em que ela foi treinada e aprovada
@@ -60,7 +60,9 @@ export class VozDoAtom {
     try {
       for (const nome of await caches.keys()) if (nome.startsWith('atom-voz-') && nome !== GUARDADO) await caches.delete(nome);
       const guardado = await caches.open(GUARDADO);
-      const achados = await Promise.all(Object.values(ARQUIVOS).map(([arquivo]) => guardado.match(`/voz/${arquivo}`)));
+      const atuais = Object.values(ARQUIVOS).map(([arquivo]) => `/voz/${arquivo}`);
+      for (const pedido of await guardado.keys()) if (!atuais.includes(new URL(pedido.url).pathname)) await guardado.delete(pedido);
+      const achados = await Promise.all(atuais.map((caminho) => guardado.match(caminho)));
       if (achados.every(Boolean)) { await this.preparar(); return; }
     } catch (e) {} // sem lugar para guardar (Python aberta pelo IP da rede): baixa a cada visita
     if (this.estado === 'vendo') this.mudar('falta');
