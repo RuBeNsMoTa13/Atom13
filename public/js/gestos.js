@@ -12,6 +12,8 @@ import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
 import { celular, telaAcesa } from './tela.js';
+import { notaDaVozDoAtom, nomeCurtoDaVoz } from './ajustes.js';
+import { avisoDaVoz } from './avisos.js';
 
 const MODELO_MAO = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const OSSOS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -107,6 +109,8 @@ export class GestosController {
       b.addEventListener('click', () => this.ajustar({ acompanhar: b.dataset.acompanhar === '1' })));
     this.ajustes.querySelectorAll('[data-voz]').forEach((b) =>
       b.addEventListener('click', () => this.ligarVoz(b.dataset.voz === '1')));
+    this.ajustes.querySelectorAll('[data-fala]').forEach((b) => b.addEventListener('click', () => this.escolherQuemFala(b.dataset.fala)));
+    el('gestos-fala-trocar').addEventListener('click', () => this.app.ajustes.abrir(this.app.vozDaConversa() === 'natural' ? 'voz-gemini' : 'voz-navegador'));
     el('gestos-ajustes-voz').hidden = !Reconhecimento;
     this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) =>
       b.addEventListener('click', () => this.ajustar({ sensibilidade: Number(b.dataset.sensibilidade) })));
@@ -116,6 +120,7 @@ export class GestosController {
   }
 
   abrirAjustes(abrir) {
+    this.pintarQuemFala();
     this.ajustes.hidden = !abrir;
     this.palco.classList.toggle('com-ajustes', abrir);
     el('gestos-ajustes-btn').setAttribute('aria-expanded', String(abrir));
@@ -144,6 +149,27 @@ export class GestosController {
     this.aplicarLuz();
     this.marcarAjustes();
     this.dicas();
+  }
+
+  /** A mesma escolha de Ajustes, Voz: "atom", "natural" (Gemini) ou "navegador". Troca e já diz uma frase. */
+  escolherQuemFala(motor) {
+    const { app } = this;
+    if (motor === 'natural' && !app.hasKeyFor('google')) { app.ajustes.abrir('chaves'); return; }
+    app.ajustes.usarMotor(motor);
+    app.ajustes.pintar();
+    this.dizer('Oi, eu sou o Atom. É assim que eu vou ler para você.');
+  }
+
+  pintarQuemFala() {
+    const { app } = this;
+    const { audio } = app;
+    const motor = app.vozDaConversa();
+    this.ajustes.querySelectorAll('[data-fala]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fala === motor)));
+    const nota = motor === 'atom' ? notaDaVozDoAtom(audio.vozAtom)
+      : motor === 'natural' ? (audio.falhaDoGemini ? avisoDaVoz(audio.falhaDoGemini).texto : `Voz do Gemini: ${audio.geminiVoice}`)
+      : `Voz do navegador: ${nomeCurtoDaVoz(audio.selectedVoice?.name)}`;
+    if (el('gestos-fala-nota').textContent !== nota) el('gestos-fala-nota').textContent = nota;
+    el('gestos-fala-trocar').hidden = motor === 'atom';
   }
 
   marcarAjustes() {

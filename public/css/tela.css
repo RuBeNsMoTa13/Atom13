@@ -22,7 +22,7 @@ html[data-modo="claro"] {
 html, body { overflow: hidden; height: 100dvh; font-family: var(--font-hud); }
 [hidden] { display: none !important; }
 html[data-ambiente="web"] .so-local, html[data-ambiente="local"] .so-web { display: none !important; }
-html.sem-live .so-com-live, html:not(.sem-live) .so-sem-live, html.sem-tela :is(.so-com-tela, #screen-share-btn) { display: none !important; }
+html.sem-live .so-com-live, html:not(.sem-live) .so-sem-live, html.sem-voz-navegador .so-com-voz-navegador, html.sem-tela :is(.so-com-tela, #screen-share-btn) { display: none !important; }
 
 /* ---------- Peças ---------- */
 .botao {

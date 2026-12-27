@@ -804,19 +804,23 @@ export class JarvisAudio {
     }
 
     const loadVoices = () => {
-      this.voices = window.speechSynthesis.getVoices();
+      const todas = window.speechSynthesis.getVoices();
+      this.voices = vozesQueServem(todas);
+      // Neste aparelho só há voz feminina ou de outra língua (iPhone): a do navegador sai das opções e fica só de reserva
+      this.semVozDoNavegador = todas.length > 0 && !this.voices.length;
+      this.selectedVoice = null;
+      if (this.semVozDoNavegador && this.voiceEngine === 'navegador') this.voiceEngine = 'atom';
+      if (this.semVozDoNavegador) this.onVozes?.();
       const select = document.getElementById('voice-select');
       if (!select) return;
 
       select.innerHTML = '';
       let defaultIdx = 0;
 
-      // Prefere vozes em português marcadas como naturais (Edge "Online (Natural)", Google, neurais)
+      // Prefere as marcadas como naturais (Edge "Online (Natural)", Google, neurais)
       const score = (v) => {
         const n = v.name.toLowerCase();
         let sc = 0;
-        if (/^pt/i.test(v.lang)) sc += 10;
-        if (/pt-br/i.test(v.lang)) sc += 5;
         if (/natural|online|neural|google|premium|enhanced/.test(n)) sc += 8;
         if (/ant[oô]nio/.test(n)) sc += 4; // a preferida do Rubens, onde o navegador tiver
         return sc;
@@ -825,9 +829,9 @@ export class JarvisAudio {
       this.voices.forEach((v, idx) => {
         const option = document.createElement('option');
         option.value = idx;
-        option.textContent = `${v.name} (${v.lang})`;
+        option.textContent = v.name;
         const sc = score(v);
-        if (sc >= 18) option.textContent += ' (mais natural)';
+        if (sc >= 8) option.textContent += ' (mais natural)';
         if (sc > bestScore) { bestScore = sc; defaultIdx = idx; }
         select.appendChild(option);
       });
@@ -840,6 +844,7 @@ export class JarvisAudio {
       if (this.voices.length > 0) {
         select.value = defaultIdx;
         this.selectedVoice = this.voices[defaultIdx];
+        this.onVozes?.();
       }
     };
 
@@ -1188,3 +1193,9 @@ export class JarvisAudio {
     if (!silent && this.onStateChange) this.onStateChange('IDLE');
   }
 }
+/** O navegador não diz se a voz é de homem ou de mulher: estas são as femininas que Apple, Microsoft e Google trazem em português do Brasil. */
+const VOZ_FEMININA = /luciana|fernanda|joana|flo\b|sandy|shelley|grandma|vov[óo]|maria|francisca|thalita|brenda|elza|giovanna|leila|let[íi]cia|manuela|yara|helo[íi]sa|google portugu|female|feminin/i;
+
+/** Das vozes do navegador, só as masculinas em português do Brasil. */
+export const vozesQueServem = (vozes) => vozes.filter((v) => /^pt[-_]br/i.test(v.lang) && !VOZ_FEMININA.test(v.name));
+

@@ -397,7 +397,7 @@
               <button type="button" class="voz-nome so-com-live" data-ajustes="voz-gemini" id="voz-gemini-nome"></button>
               <button type="button" class="botao so-sem-live" data-ajustes="chaves">Pôr chave</button>
             </div>
-            <div class="linha voz-linha">
+            <div class="linha voz-linha so-com-voz-navegador">
               <button type="button" class="voz-tipo" data-engine="navegador" role="radio"><i class="bolinha"></i><span>Voz do navegador<small>Grátis, sem chave. Soa mais robótica.</small></span></button>
               <button type="button" class="voz-nome" data-ajustes="voz-navegador" id="voz-navegador-nome"></button>
             </div>
@@ -803,6 +803,10 @@
             <h3>Rolar junto com a leitura</h3>
             <p>A nota sobe sozinha para mostrar o trecho que está sendo lido.</p>
             <div class="gestos-niveis gestos-opcoes"><button type="button" class="modo-btn" data-acompanhar="1">Sim</button><button type="button" class="modo-btn" data-acompanhar="0">Não</button></div>
+            <h3>Quem fala</h3>
+            <p>Toque para trocar e ouvir. Vale também nas conversas.</p>
+            <div class="gestos-niveis"><button type="button" class="modo-btn" data-fala="atom">Atom</button><button type="button" class="modo-btn" data-fala="natural">Gemini</button><button type="button" class="modo-btn so-com-voz-navegador" data-fala="navegador">Navegador</button></div>
+            <div class="gestos-fala"><p id="gestos-fala-nota" class="gestos-medida" role="status"></p><button type="button" class="modo-btn" id="gestos-fala-trocar" hidden>Escolher outra</button></div>
             <div id="gestos-ajustes-voz">
               <h3>Comandos por voz</h3>
               <p>Ligado, o Atom obedece ao que você fala.</p>

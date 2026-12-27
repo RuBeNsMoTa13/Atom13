@@ -20,7 +20,7 @@ const lembrado = (chave) => { try { return localStorage.getItem(chave); } catch 
 const comVirgula = (n) => n.toFixed(2).replace('.', ',');
 
 /** "Microsoft Daniel - Portuguese (Brazil)" vira "Daniel"; "Google português do Brasil" vira "Google". */
-const nomeCurtoDaVoz = (nome) => String(nome || 'Padrão').replace(/^(Microsoft|Android)\s+/i, '').split(/\s+-\s+|\s*\(|\s+português|\s+Online/i)[0].trim() || 'Padrão';
+export const nomeCurtoDaVoz = (nome) => String(nome || 'Padrão').replace(/^(Microsoft|Android)\s+/i, '').split(/\s+-\s+|\s*\(|\s+português|\s+Online/i)[0].trim() || 'Padrão';
 
 const PRINCIPAIS = 5; // quantos modelos de cada serviço aparecem antes de "Mostrar todos"
 const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
@@ -33,6 +33,17 @@ const VOZES = [
 
 /** O Ollama conta o andamento em inglês. */
 const ANDAMENTO = [[/manifest/i, 'Procurando o modelo'], [/verifying|sha256/i, 'Conferindo'], [/writing|removing/i, 'Quase pronto'], [/success/i, 'Pronto']];
+
+/** Em que pé está a voz do Atom, para a tela de Voz e os Ajustes do Gestos. */
+export function notaDaVozDoAtom({ estado, baixado, atende }) {
+  return {
+    baixando: atende ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. Até lá, falo com a do navegador.`,
+    abrindo: 'Abrindo. Leva alguns segundos.',
+    indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
+    erro: 'Não consegui abrir a minha voz. Falo com a do navegador.',
+    falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
+  }[estado] || 'Oficial, grátis e sem chave.';
+}
 
 export class AjustesController {
   constructor(app) {
@@ -110,6 +121,7 @@ export class AjustesController {
     this.pintarInicio();
     ({ modelo: () => this.pintarModelo(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
       voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
+    this.app.modos?.gestos.pintarQuemFala();
   }
 
   /* ---------- lista principal ---------- */
@@ -414,15 +426,9 @@ export class AjustesController {
     this.pintarAvisoDaVoz(escolhida === 'natural');
   }
 
-  pintarVozDoAtom({ estado, baixado, atende }, escolhida) {
-    const ate = 'Até lá, falo com a do navegador.';
-    el('voz-atom-nota').textContent = {
-      baixando: atende ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. ${ate}`,
-      abrindo: 'Abrindo. Leva alguns segundos.',
-      indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
-      erro: 'Não consegui abrir a minha voz. Falo com a do navegador.',
-      falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
-    }[estado] || 'Oficial, grátis e sem chave.';
+  pintarVozDoAtom(voz, escolhida) {
+    const { estado } = voz;
+    el('voz-atom-nota').textContent = notaDaVozDoAtom(voz);
     const b = el('voz-atom-botao');
     b.hidden = !['falta', 'erro', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
     b.textContent = { falta: 'Baixar', erro: 'Tentar de novo' }[estado] || 'Ouvir';

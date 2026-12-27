@@ -1493,6 +1493,13 @@ class JarvisApp {
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
     this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
+    this.audio.onVozes = () => {
+      document.documentElement.classList.toggle('sem-voz-navegador', !!this.audio.semVozDoNavegador);
+      if (!this.ajustes) return; // a lista chegou antes do resto da tela
+      this.cuidarDaVoz();
+      this.ajustes.pintar();
+    };
+    this.audio.onVozes();
     this.audio.onFalhaDoGemini = (erro) => {
       if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
       this.ajustes.pintar();

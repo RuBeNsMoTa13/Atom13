@@ -7,7 +7,7 @@ import { emCodigos, paraLer } from '../public/voz/leitura.js';
 
 globalThis.window ??= { location: { origin: '' } };
 globalThis.document ??= { getElementById: () => null };
-const { JarvisAudio } = await import('../public/js/audio.js');
+const { JarvisAudio, vozesQueServem } = await import('../public/js/audio.js');
 const limpar = (t) => JarvisAudio.prototype.cleanForSpeech(t);
 
 test('o tamanho anotado de cada arquivo da voz é o tamanho de verdade', () => {
@@ -71,4 +71,14 @@ test('dinheiro é lido como se fala', () => {
   assert.equal(paraLer('O preço é R$ 25,90 por mês.'), 'O preço é 25 reais e 90 centavos por mês.');
   assert.equal(paraLer('R$ 1.234,56, R$ 1 e R$0,05'), '1234 reais e 56 centavos, 1 real e 5 centavos');
   assert.equal(paraLer('R$ 5 milhões, R$ 2,5 mil e R$ 1.500.'), '5 milhões de reais, 2,5 mil reais e 1500 reais.');
+});
+
+test('do navegador, só as vozes masculinas em português do Brasil', () => {
+  const v = (name, lang = 'pt-BR') => ({ name, lang });
+  const nomes = (l) => vozesQueServem(l).map((x) => x.name);
+  assert.deepEqual(nomes([v('Luciana'), v('Joana', 'pt-PT'), v('Kyoko', 'ja-JP'), v('Thomas', 'fr-FR')]), [], 'iPhone');
+  assert.deepEqual(nomes([v('Felipe'), v('Eddy (Português (Brasil))'), v('Flo (Português (Brasil))'), v('Vovó (Português (Brasil))')]), ['Felipe', 'Eddy (Português (Brasil))'], 'Mac');
+  assert.deepEqual(nomes([v('Microsoft Daniel - Portuguese (Brazil)'), v('Microsoft Maria - Portuguese (Brazil)'), v('Microsoft Antonio Online (Natural) - Portuguese (Brazil)'), v('Microsoft Francisca Online (Natural) - Portuguese (Brazil)'), v('Google português do Brasil')]),
+    ['Microsoft Daniel - Portuguese (Brazil)', 'Microsoft Antonio Online (Natural) - Portuguese (Brazil)'], 'Windows');
+  assert.deepEqual(nomes([v('português Brasil', 'pt_BR')]), ['português Brasil'], 'Android não diz de quem é: fica');
 });
