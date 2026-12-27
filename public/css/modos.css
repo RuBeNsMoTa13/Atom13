@@ -316,15 +316,11 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 /* A nota continua aberta por trás: a câmera volta a ocupar a tela */
 [data-esteira]:not([data-esteira="notas"])[data-tela="lendo"] :is(#gestos-video, #gestos-quadro) { inset: 0; width: 100%; height: 100%; border-radius: 0; z-index: 0; }
 
-.esteira-kmh { font: 700 100px/1 var(--font-hud); letter-spacing: -3px; font-variant-numeric: tabular-nums; }
-.esteira-unidade { font-size: 18px; color: #e2e8f0; }
-.esteira-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: auto; }
-.esteira-numeros div { padding: 14px 4px; border-radius: 14px; background: rgba(8, 12, 22, .84); }
-.esteira-numeros strong { display: block; font: 700 26px/1 var(--font-hud); font-variant-numeric: tabular-nums; }
-.esteira-numeros span { display: block; margin-top: 6px; font-size: 14px; color: #cbd5e1; }
-.esteira-postura { width: 100%; box-sizing: border-box; margin: 8px 0 0; padding: 13px; border-radius: 14px; background: rgba(8, 12, 22, .84); color: #5eead4; font: 600 18px/1.3 var(--font-hud); }
-.esteira-postura.is-alerta { color: #fcd34d; }
-.esteira-botoes { display: flex; gap: 14px; width: 100%; margin-top: 12px; }
+.esteira-kmh { margin-top: 3dvh; font: 700 132px/1 var(--font-hud); letter-spacing: -4px; font-variant-numeric: tabular-nums; }
+.esteira-unidade { font-size: 20px; color: #e2e8f0; }
+.esteira-linha { display: flex; gap: 14px; margin: 18px 0 0; font: 600 24px/1.2 var(--font-hud); font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px rgba(6, 9, 17, .8); }
+.esteira-linha span + span { padding-left: 14px; border-left: 2px solid rgba(255, 255, 255, .4); }
+.esteira-botoes { display: flex; gap: 14px; width: 100%; margin-top: auto; }
 .esteira-botoes .modo-btn { flex: 1; min-height: 72px; padding: 0 8px; font-size: 19px; }
 
 [data-esteira="notas"] .esteira-faixa {
@@ -350,7 +346,13 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 .esteira-corrigir strong { font: 700 30px/1 var(--font-hud); }
 .esteira-corrigir .modo-btn { width: 76px; min-height: 64px; padding: 0; font-size: 30px; }
 .is-curta :is(p, .esteira-corrigir) { display: none; }
-.gestos:has([data-esteira="corrida"]) .esteira-btn { display: none; } /* o Terminar já está nos números */
+/* Correndo, só o Terminar fecha a corrida, e quem fala é o Atom. Voz fica em Ajustes. */
+.gestos:has([data-esteira="corrida"]) :is(.esteira-btn, #gestos-voz-btn, #gestos-sair-btn), .gestos:has([data-esteira="notas"]) #gestos-sair-btn, [data-esteira="corrida"] .gestos-chip { display: none; }
+.gestos:has([data-esteira="corrida"]) .gestos-barra { flex-wrap: nowrap; }
+.gestos:has([data-esteira="corrida"]) .gestos-dica { flex: 1 1 0; }
+.gestos:has([data-esteira="corrida"]) .gestos-botoes { flex: none; width: auto; }
+.gestos:has([data-esteira="corrida"]) .gestos-botoes .modo-btn { padding: 0 18px; }
+.gestos-dica.is-alerta strong { color: var(--alerta); }
 #esteira-pronto-btn { width: 100%; min-height: 64px; margin: 16px 0 auto; font-size: 19px; }
 @media (min-width: 901px) and (min-height: 501px) {
   .esteira-tela > * { max-width: 560px; }
@@ -424,14 +426,12 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 
   /* Esteira: velocidade de um lado; números, postura e botões do outro */
   [data-esteira="corrida"] #esteira-corrida {
-    display: grid; grid-template: "kmh numeros" "kmh postura" "unidade botoes" / minmax(0, .8fr) minmax(0, 1.2fr); align-content: safe center; gap: 8px 18px; padding: 12px 16px;
+    display: grid; grid-template: "kmh botoes" "unidade botoes" "linha botoes" / minmax(0, .8fr) minmax(0, 1.2fr); align-content: safe end; gap: 4px 18px; padding: 12px 16px;
   }
-  .esteira-kmh { grid-area: kmh; align-self: end; font-size: 88px; }
-  .esteira-unidade { grid-area: unidade; align-self: start; }
-  .esteira-numeros { grid-area: numeros; margin: 0; }
-  .esteira-numeros div { padding: 10px 4px; }
-  .esteira-postura { grid-area: postura; margin: 0; padding: 10px; font-size: 17px; }
-  .esteira-botoes { grid-area: botoes; margin: 0; }
+  .esteira-kmh { grid-area: kmh; margin: 0; font-size: 100px; }
+  .esteira-unidade { grid-area: unidade; }
+  .esteira-linha { grid-area: linha; justify-content: center; margin: 6px 0 0; font-size: 20px; }
+  .esteira-botoes { grid-area: botoes; align-self: end; margin: 0; }
   .esteira-botoes .modo-btn { min-height: 64px; }
   [data-esteira="notas"] .esteira-faixa, [data-esteira="notas"][data-tela="lendo"] .esteira-faixa { top: 10px; left: 12px; right: 196px; padding: 8px 4px; }
   [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: 72px; }

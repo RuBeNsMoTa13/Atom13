@@ -3,7 +3,7 @@
  * Duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
  */
 import { carregarMediaPipe } from './focus-vision.js';
-import { Corrida, lerCorpo, relogio, numero } from './esteira-logica.js';
+import { Corrida, CORRENDO, lerCorpo, relogio, numero } from './esteira-logica.js';
 
 const MODELO_CORPO = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const INTERVALO_MS = 100; // 10 leituras por segundo bastam para contar passos e sobra tempo para a mão
@@ -16,6 +16,7 @@ const AVISOS = {
   'ombro-direito': 'Ombro direito caído',
   cabeca: 'Levante a cabeça e solte os ombros'
 };
+const ENSINAR_MS = 8000; // no começo o Atom explica como usar os botões; depois fala da corrida
 const TOQUE_SEM_QUERER_MS = 5000;
 const KM_PARA_CORRIGIR = 0.5; // antes disso, um passo de 0,1 km ensinaria errado
 const GUARDADO = 'atom_esteira_ajuste';
@@ -174,7 +175,7 @@ export class Esteira {
     if (!corrida.passos) return [corrida.movimento ? 'Parado' : 'Pode começar, eu conto sozinho'];
     const { aviso, aprendendo } = corrida.postura;
     if (aviso) return [AVISOS[aviso], true];
-    return [aprendendo ? 'Conhecendo sua postura…' : 'Postura boa'];
+    return [aprendendo ? 'Conhecendo sua postura…' : corrida.passos >= CORRENDO ? 'Correndo' : 'Andando'];
   }
 
   pintar() {
@@ -185,13 +186,10 @@ export class Esteira {
     const passos = String(corrida.passos);
     const tempo = relogio(this.tempo);
     const [texto, alerta = false] = this.situacao();
-    el('esteira-kmh').textContent = kmh;
-    el('esteira-passos').textContent = passos;
+    el('esteira-kmh').textContent = kmh.replace('~', ''); // o resumo avisa que é estimado
     el('esteira-tempo').textContent = tempo;
-    el('esteira-km').textContent = `~${numero(corrida.km, 2)}`;
-    const linha = el('esteira-postura');
-    if (linha.textContent !== texto) linha.textContent = texto;
-    linha.classList.toggle('is-alerta', alerta);
+    el('esteira-km').textContent = `${numero(corrida.km, 2)} km`;
+    if (this.vista === 'corrida') this.gestos.dicas(); // quem fala da postura é o Atom, embaixo
     const [a, b, c] = this.faixa.querySelectorAll('strong');
     a.textContent = tempo;
     b.textContent = kmh;
@@ -214,7 +212,10 @@ export class Esteira {
 
   /** Texto de baixo, ao lado do Atom; null quando quem fala é o Gestos. */
   dica() {
-    if (this.vista === 'corrida') return ['Aponte para o botão por 1 segundo.', 'A corrida conta sozinha.'];
+    if (this.vista === 'corrida') {
+      const [texto, alerta] = this.situacao();
+      return !alerta && this.tempo < ENSINAR_MS ? ['Aponte para o botão por 1 segundo.', ''] : [texto, '', alerta];
+    }
     if (this.vista === 'resumo') return ['Corrida terminada.', 'Bom treino!'];
     return null;
   }

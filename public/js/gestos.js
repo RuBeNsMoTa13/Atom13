@@ -259,6 +259,8 @@ export class GestosController {
     this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
     this.vozBtn.textContent = this.vozLigada ? 'Voz ligada' : 'Voz desligada';
 
+    const daEsteira = this.esteira.dica();
+    el('gestos-dica').parentElement.classList.toggle('is-alerta', !!daEsteira?.[2] && this.ajustes.hidden);
     if (!this.ajustes.hidden) {
       el('gestos-dica').textContent = 'Deixe a mão na frente da câmera e ajuste.';
       el('gestos-dica-voz').textContent = 'Toque ou aponte por 1 segundo. Junte os dedos e puxe para rolar.';
@@ -269,9 +271,10 @@ export class GestosController {
       el('gestos-dica-voz').textContent = 'Quando voltar para ele, toque em Retomar.';
       return;
     }
-    const daEsteira = this.esteira.dica();
     if (daEsteira) {
-      [el('gestos-dica').textContent, el('gestos-dica-voz').textContent] = daEsteira;
+      const [texto, embaixo] = daEsteira;
+      if (el('gestos-dica').textContent !== texto) el('gestos-dica').textContent = texto; // sem mudança, o leitor de tela não repete
+      el('gestos-dica-voz').textContent = embaixo;
       return;
     }
     if (this.pergunta?.item) {
