@@ -5,7 +5,8 @@
 
 /** Arquivos da voz e o tamanho certo de cada um: um download cortado não passa por inteiro. */
 export const ARQUIVOS = {
-  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], sons: ['sons.wasm', 1261807]
+  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], sons: ['sons.wasm', 1261807],
+  fonemas: ['fonemas.wasm', 635212], dados: ['fonemas.bin', 1018643] // só a versão anterior usa
 };
 export const TOTAL = Object.values(ARQUIVOS).reduce((t, [, n]) => t + n, 0);
 export const emMB = (bytes) => Math.round(bytes / 1e6);
@@ -14,6 +15,9 @@ export const emMB = (bytes) => Math.round(bytes / 1e6);
 const GUARDADO = 'atom-voz-1';
 const TAXA = 22050;
 const RITMO_NORMAL = 1.05; // a velocidade em que ela foi treinada e aprovada
+
+const lembrado = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
+const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch (e) {} };
 
 const temLetra = (t) => /[\p{L}\p{N}]/u.test(t);
 
@@ -42,7 +46,17 @@ export class VozDoAtom {
     this.operario = null;
     this.fala = null;
     this.numero = 0;
+    this.guardada = false; // já baixada neste aparelho: falta só abrir
+    this.versao = lembrado('atom_voz_versao') === 'anterior' ? 'anterior' : 'nova';
   }
+
+  usarVersao(versao) {
+    this.versao = versao;
+    lembrar('atom_voz_versao', versao);
+  }
+
+  /** Dá para pedir uma fala? Enquanto ela abre, a fala espera alguns segundos e sai já com a voz certa. */
+  get atende() { return !!this.operario && (this.pronta || this.estado === 'abrindo' || (this.estado === 'baixando' && this.guardada)); }
 
   get pronta() { return this.estado === 'pronta'; }
 
@@ -63,7 +77,8 @@ export class VozDoAtom {
       const atuais = Object.values(ARQUIVOS).map(([arquivo]) => `/voz/${arquivo}`);
       for (const pedido of await guardado.keys()) if (!atuais.includes(new URL(pedido.url).pathname)) await guardado.delete(pedido);
       const achados = await Promise.all(atuais.map((caminho) => guardado.match(caminho)));
-      if (achados.every(Boolean)) { await this.preparar(); return; }
+      this.guardada = achados.every(Boolean);
+      if (this.guardada) { await this.preparar(); return; }
     } catch (e) {} // sem lugar para guardar (Python aberta pelo IP da rede): baixa a cada visita
     if (this.estado === 'vendo') this.mudar('falta');
   }
@@ -72,16 +87,16 @@ export class VozDoAtom {
   async preparar() {
     if (['baixando', 'abrindo', 'pronta', 'indisponivel'].includes(this.estado)) return;
     this.baixado = 0;
+    const operario = this.ligar();
     this.mudar('baixando');
     try {
       const arquivos = {};
       for (const [nome, [arquivo, tamanho]] of Object.entries(ARQUIVOS)) arquivos[nome] = await this.pegar(arquivo, tamanho);
-      if (this.estado !== 'baixando') return; // trocou de voz no meio
+      if (this.operario !== operario) return; // trocou de voz no meio
       this.mudar('abrindo');
-      this.abrir(arquivos);
+      operario.postMessage({ tipo: 'prepara', arquivos, conhecida: lembrado('atom_voz_boa') === GUARDADO }, Object.values(arquivos));
     } catch (e) {
-      console.warn('Voz do Atom:', e.message);
-      if (this.estado === 'baixando') this.mudar('erro');
+      if (this.operario === operario) this.quebrou(e.message);
     }
   }
 
@@ -114,23 +129,23 @@ export class VozDoAtom {
     return dados.buffer;
   }
 
-  abrir(arquivos) {
+  ligar() {
     const operario = this.operario = new Worker('/voz/trabalho.js', { type: 'module' });
     operario.onmessage = ({ data }) => {
-      if (data.tipo === 'pronta') this.mudar('pronta');
-      else if (data.tipo === 'lenta') { this.soltar(); this.mudar('indisponivel'); }
+      if (data.tipo === 'pronta') { lembrar('atom_voz_boa', GUARDADO); this.mudar('pronta'); }
+      else if (data.tipo === 'lenta') this.quebrou('placa lenta', 'indisponivel');
       else if (data.tipo === 'erro') this.quebrou(data.texto);
       else if (data.pedido === this.fala?.pedido) data.tipo === 'som' ? this.fala.chegou(data) : this.fala.falhou(data.texto);
     };
     operario.onerror = (e) => this.quebrou(e.message);
-    operario.postMessage({ tipo: 'prepara', arquivos }, Object.values(arquivos));
+    return operario;
   }
 
-  quebrou(motivo) {
+  quebrou(motivo, estado = 'erro') {
     console.warn('Voz do Atom:', motivo);
     const { fala } = this;
     this.soltar();
-    this.mudar('erro');
+    this.mudar(estado);
     fala?.falhou(motivo);
   }
 
@@ -168,7 +183,7 @@ export class VozDoAtom {
       pedido,
       dizer: (texto) => emFrasesCurtas(texto).forEach((f) => {
         faltam += 1;
-        operario.postMessage({ tipo: 'dizer', pedido, texto: f, ritmo: ritmo / RITMO_NORMAL });
+        operario.postMessage({ tipo: 'dizer', pedido, texto: f, ritmo: ritmo / RITMO_NORMAL, versao: this.versao });
       }),
       fim: () => { fechou = true; acabar(); },
       parar: () => {

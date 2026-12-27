@@ -722,6 +722,7 @@ class JarvisApp {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
     this.pintarEstado();
+    this.cuidarDaVoz(); // ela leva alguns segundos para abrir: começa antes do resto
     this.comeco = this.detectEnvironment().then(() => this.loadModels());
     await this.comeco;
     await this.updateTelemetry();
@@ -827,7 +828,7 @@ class JarvisApp {
   /** Deixa a voz do Atom pronta se for ela que vai falar; senão, devolve a memória do aparelho. */
   async cuidarDaVoz() {
     const { vozAtom, ttsEnabled } = this.audio;
-    if (this.preparando) return;
+    if (this.preparando && this.vozDaConversa() !== 'atom') return; // a do Gemini depende das chaves, que ainda vêm
     if (!ttsEnabled || this.vozDaConversa() !== 'atom') { vozAtom.fechar(); return; }
     await vozAtom.procurar();
     // Baixa uma vez só, ao entrar no site. Com a economia de dados ligada no aparelho, espera a pessoa pedir em Ajustes.
@@ -1491,7 +1492,7 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
-    this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
+    this.audio.vozAtom.aoMudar = () => { this.ajustes.pintar(); this.modos?.gestos?.marcarAjustes(); };
     this.audio.onFalhaDoGemini = (erro) => {
       if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
       this.ajustes.pintar();

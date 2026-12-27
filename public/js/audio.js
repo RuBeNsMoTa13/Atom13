@@ -876,9 +876,9 @@ export class JarvisAudio {
     });
   }
 
-  /** Sem servidor: a voz do Atom se já estiver pronta; senão, a do navegador. */
+  /** Sem servidor: a voz do Atom se já estiver baixada; senão, a do navegador. */
   falarAqui(cleanText) {
-    if (!this.vozAtom.pronta || !this.audioCtx) { this.speakBrowser(cleanText); return; }
+    if (!this.vozAtom.atende || !this.audioCtx) { this.speakBrowser(cleanText); return; }
     const fala = this.abrirFala(() => cleanText);
     fala.dizer(cleanText);
     fala.fim();
@@ -919,7 +919,7 @@ export class JarvisAudio {
 
   /** A resposta ainda está chegando: a voz do Atom já vai falando as frases que fecharam. */
   falarEnquantoChega(textoAteAqui) {
-    if (!this.ttsEnabled || this.blocked || this.voiceEngine !== 'atom' || !this.vozAtom.pronta || !this.audioCtx) return;
+    if (!this.ttsEnabled || this.blocked || this.voiceEngine !== 'atom' || !this.vozAtom.atende || !this.audioCtx) return;
     const limpo = this.cleanForSpeech(atePontoFinal(textoAteAqui));
     if (!limpo) return;
     if (!this.falaCorrida) {
@@ -1124,7 +1124,7 @@ export class JarvisAudio {
     return Promise.resolve();
   }
 
-  speakBrowser(cleanText) {
+  speakBrowser(cleanText, deNovo = false) {
     if (!('speechSynthesis' in window)) { this.isSpeakingNow = false; this.settleAlert(false); return; }
     window.speechSynthesis.cancel();
     if (!cleanText) return;
@@ -1138,7 +1138,18 @@ export class JarvisAudio {
       utterance.voice = this.selectedVoice;
     }
 
+    // No iPhone a fala do navegador às vezes não começa nem avisa: tenta mais uma vez e depois desiste
+    clearTimeout(this.esperandoComecar);
+    this.esperandoComecar = setTimeout(() => {
+      if (token !== this.speechToken) return;
+      utterance.onend = utterance.onerror = null;
+      if (this.voiceEngine === 'atom' && this.vozAtom.atende) this.falarAqui(cleanText);
+      else if (!deNovo) this.speakBrowser(cleanText, true);
+      else { window.speechSynthesis.cancel(); falhou(); }
+    }, 5000);
+
     utterance.onstart = () => {
+      clearTimeout(this.esperandoComecar);
       if (this.onStateChange) this.onStateChange('SPEAKING');
       if (this.onMouth) this.onMouth(0);
     };
@@ -1150,12 +1161,13 @@ export class JarvisAudio {
       this.mouthWordTimer = setTimeout(() => { if (token === this.speechToken) this.onMouth(0.15); }, 140);
     };
 
-    utterance.onend = () => { if (token === this.speechToken) this.stopMouth(); this.finishSpeech(token); };
+    utterance.onend = () => { if (token === this.speechToken) { clearTimeout(this.esperandoComecar); this.stopMouth(); } this.finishSpeech(token); };
 
-    utterance.onerror = () => {
-      if (token === this.speechToken) { this.isSpeakingNow = false; this.settleAlert(false); }
+    const falhou = () => {
+      if (token === this.speechToken) { clearTimeout(this.esperandoComecar); this.isSpeakingNow = false; this.settleAlert(false); }
       if (this.onStateChange) this.onStateChange('IDLE');
     };
+    utterance.onerror = falhou;
 
     window.speechSynthesis.speak(utterance);
   }

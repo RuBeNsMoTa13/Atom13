@@ -414,11 +414,11 @@ export class AjustesController {
     this.pintarAvisoDaVoz(escolhida === 'natural');
   }
 
-  pintarVozDoAtom({ estado, baixado }, escolhida) {
+  pintarVozDoAtom({ estado, baixado, atende }, escolhida) {
     const ate = 'Até lá, falo com a do navegador.';
     el('voz-atom-nota').textContent = {
-      baixando: `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. ${ate}`,
-      abrindo: `Abrindo. ${ate}`,
+      baixando: atende ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. ${ate}`,
+      abrindo: 'Abrindo. Leva alguns segundos.',
       indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
       erro: 'Não consegui abrir a minha voz. Falo com a do navegador.',
       falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`

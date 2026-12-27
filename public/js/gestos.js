@@ -100,13 +100,17 @@ export class GestosController {
   prepararAjustes() {
     el('gestos-ajustes-btn').addEventListener('click', () => this.abrirAjustes(this.ajustes.hidden));
     el('gestos-ajustes-ok').addEventListener('click', () => this.abrirAjustes(false));
-    el('gestos-ajustes-padrao').addEventListener('click', () => this.ajustar({ sensibilidade: 3, firmeza: 3, luz: 'auto', acompanhar: true }));
+    el('gestos-ajustes-padrao').addEventListener('click', () => {
+      this.app.audio.vozAtom.usarVersao('nova');
+      this.ajustar({ sensibilidade: 3, firmeza: 3, luz: 'auto', acompanhar: true });
+    });
     this.ajustes.querySelectorAll('[data-luz]').forEach((b) =>
       b.addEventListener('click', () => this.ajustar({ luz: b.dataset.luz === 'auto' ? 'auto' : Number(b.dataset.luz) })));
     this.ajustes.querySelectorAll('[data-acompanhar]').forEach((b) =>
       b.addEventListener('click', () => this.ajustar({ acompanhar: b.dataset.acompanhar === '1' })));
     this.ajustes.querySelectorAll('[data-voz]').forEach((b) =>
       b.addEventListener('click', () => this.ligarVoz(b.dataset.voz === '1')));
+    this.ajustes.querySelectorAll('[data-versao]').forEach((b) => b.addEventListener('click', () => this.compararVoz(b.dataset.versao)));
     el('gestos-ajustes-voz').hidden = !Reconhecimento;
     this.ajustes.querySelectorAll('[data-sensibilidade]').forEach((b) =>
       b.addEventListener('click', () => this.ajustar({ sensibilidade: Number(b.dataset.sensibilidade) })));
@@ -146,8 +150,18 @@ export class GestosController {
     this.dicas();
   }
 
+  /** Troca a versão da voz do Atom e diz uma frase com ela. */
+  compararVoz(versao) {
+    this.app.audio.vozAtom.usarVersao(versao);
+    this.marcarAjustes();
+    this.dizer('Leia um trecho da nota. Ela gira em torno de si no mesmo tempo em que dá a volta na Terra: pouco mais de 27 dias.');
+  }
+
   marcarAjustes() {
+    const { vozAtom } = this.app.audio;
+    el('gestos-ajustes-versao').hidden = this.app.vozDaConversa() !== 'atom' || !vozAtom.atende; // com outra voz não há o que comparar
     const atual = {
+      versao: vozAtom.versao,
       sensibilidade: String(this.sensibilidade), firmeza: String(this.firmeza), luz: String(this.luz),
       acompanhar: this.acompanhar ? '1' : '0', voz: this.vozLigada ? '1' : '0'
     };

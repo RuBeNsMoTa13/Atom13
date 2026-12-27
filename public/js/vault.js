@@ -496,7 +496,7 @@ export class VaultController {
   /** Fala um trecho inteiro; false = foi interrompido. */
   async speakBlock(text, wanted) {
     const { voiceEngine, falhaDoGemini, vozAtom } = this.app.audio;
-    const inteiro = voiceEngine === 'natural' ? !falhaDoGemini : voiceEngine === 'atom' && vozAtom.pronta;
+    const inteiro = voiceEngine === 'natural' ? !falhaDoGemini : voiceEngine === 'atom' && vozAtom.atende;
     const parts = inteiro ? [text] : emFrases(text);
     for (const part of parts) {
       if (!await this.app.audio.speakAndWait(part) || !wanted()) return false;
