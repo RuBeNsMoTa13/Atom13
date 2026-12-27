@@ -419,8 +419,8 @@ class JarvisApp {
       conversa: this.conversa, tela: this.isScreenSharing, live: aoVivo, voz: this.audio.ttsEnabled,
       efeitos: this.audio.sfxEnabled, 'atom-grande': document.documentElement.classList.contains('atom-grande')
     };
-    document.querySelectorAll('[data-estado]').forEach((e) => { e.textContent = ligados[e.dataset.estado] ? 'ligado' : 'desligado'; });
-    if (!this.hasKeyFor('google')) document.querySelector('[data-estado="live"]').textContent = 'pede chave do Google';
+    document.querySelectorAll('[data-acao] > [data-estado]').forEach((e) => { e.textContent = ligados[e.dataset.estado] ? 'ligado' : 'desligado'; });
+    if (!this.hasKeyFor('google')) document.querySelector('[data-acao] > [data-estado="live"]').textContent = 'pede chave do Google';
   }
 
   /** A linha embaixo do Atom: o que o microfone ouviu ou um aviso curto com um botão. null esconde. */
