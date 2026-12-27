@@ -11,6 +11,7 @@
 import { JarvisAPI } from './api.js';
 import { avisoDoErro } from './avisos.js';
 import { chaveDe, ler } from './preferencias.js';
+import { VozDoAtom, atePontoFinal } from './voz-atom.js';
 
 export class JarvisAudio {
   constructor(onSpeechRecognized, onStateChange) {
@@ -46,15 +47,17 @@ export class JarvisAudio {
     // TTS Config
     this.voiceRate = ler('voz_velocidade');
     this.voicePitch = ler('voz_tom');
-    // Voz: "natural" (Gemini, no servidor) ou "navegador"; escolha salva neste navegador
+    // Voz: "atom" (gerada no aparelho), "natural" (Gemini, no servidor) ou "navegador"; escolha salva neste navegador
+    this.vozAtom = new VozDoAtom();
+    this.falaCorrida = null;     // a resposta que já está sendo falada enquanto chega: { fala, dito }
     this.speechToken = 0;
     this.currentAudio = null;
     try {
-      this.voiceEngine = localStorage.getItem('atom_voz_motor') || 'natural';
+      this.voiceEngine = localStorage.getItem('atom_voz_motor') || 'atom';
       this.geminiVoice = localStorage.getItem('atom_voz_gemini') || 'Fenrir';
       this.liveVoice = localStorage.getItem('atom_voz_aovivo') || this.geminiVoice;
     } catch (e) {
-      this.voiceEngine = 'natural';
+      this.voiceEngine = 'atom';
       this.geminiVoice = 'Fenrir';
       this.liveVoice = 'Fenrir';
     }
@@ -815,6 +818,7 @@ export class JarvisAudio {
         if (/^pt/i.test(v.lang)) sc += 10;
         if (/pt-br/i.test(v.lang)) sc += 5;
         if (/natural|online|neural|google|premium|enhanced/.test(n)) sc += 8;
+        if (/ant[oô]nio/.test(n)) sc += 4; // a preferida do Rubens, onde o navegador tiver
         return sc;
       };
       let bestScore = -1;
@@ -845,7 +849,7 @@ export class JarvisAudio {
     }
   }
 
-  /** Fala a resposta: voz natural do Gemini quando der; senão a voz do navegador. */
+  /** Fala a resposta com a voz escolhida. Se ela não puder, com a do navegador. */
   speak(text) {
     if (!this.ttsEnabled || this.blocked) return false;
     this.stopSpeaking(true);
@@ -858,7 +862,7 @@ export class JarvisAudio {
   }
 
   startSpeech(cleanText) {
-    if (this.voiceEngine !== 'natural') { this.speakBrowser(cleanText); return; }
+    if (this.voiceEngine !== 'natural') { this.falarAqui(cleanText); return; }
     const speaking = this.speakNatural(cleanText, this.geminiVoice);
     const token = this.speechToken;
     speaking.then(() => { this.falhaDoGemini = null; }, (erro) => {
@@ -866,8 +870,83 @@ export class JarvisAudio {
       this.falhaDoGemini = erro;
       if (nova && this.onFalhaDoGemini) this.onFalhaDoGemini(erro);
       // Se mandaram parar enquanto o áudio era buscado, não começa a falar depois
-      if (token === this.speechToken) this.speakBrowser(cleanText);
+      if (token !== this.speechToken) return;
+      if (erro.code === 'sem_chave') this.falarAqui(cleanText);
+      else this.speakBrowser(cleanText);
     });
+  }
+
+  /** Sem servidor: a voz do Atom se já estiver pronta; senão, a do navegador. */
+  falarAqui(cleanText) {
+    if (!this.vozAtom.pronta || !this.audioCtx) { this.speakBrowser(cleanText); return; }
+    const fala = this.abrirFala(() => cleanText);
+    fala.dizer(cleanText);
+    fala.fim();
+  }
+
+  /** Abre uma fala com a voz do Atom. `texto` devolve o que dizer pela voz do navegador se ela falhar sem ter tocado. */
+  abrirFala(texto) {
+    const token = this.speechToken;
+    const meu = () => token === this.speechToken;
+    this.ensureAudioContext();
+    const analisador = this.audioCtx.createAnalyser();
+    analisador.fftSize = 512;
+    analisador.smoothingTimeConstant = 0.2;
+    analisador.connect(this.audioCtx.destination);
+    // No iPhone, sem isto a voz sai muda quando a chave de silencioso está ligada. Com o microfone aberto, não mexe.
+    if (navigator.audioSession && !this.isListening) navigator.audioSession.type = 'playback';
+    return this.vozAtom.comecar(this.audioCtx, analisador, {
+      ritmo: this.voiceRate,
+      aoComecar: () => {
+        if (!meu()) return;
+        if (this.onStateChange) this.onStateChange('SPEAKING');
+        this.seguirBoca(analisador, meu);
+      },
+      aoAcabar: () => { if (!meu()) return; this.soltarSessaoDeAudio(); this.stopMouth(); this.finishSpeech(token); },
+      aoFalhar: (jaTocou) => {
+        if (!meu()) return;
+        this.falaCorrida = null;
+        this.stopMouth();
+        if (jaTocou) this.finishSpeech(token);
+        else this.speakBrowser(texto());
+      }
+    });
+  }
+
+  soltarSessaoDeAudio() {
+    if (navigator.audioSession?.type === 'playback') navigator.audioSession.type = 'auto';
+  }
+
+  /** A resposta ainda está chegando: a voz do Atom já vai falando as frases que fecharam. */
+  falarEnquantoChega(textoAteAqui) {
+    if (!this.ttsEnabled || this.blocked || this.voiceEngine !== 'atom' || !this.vozAtom.pronta || !this.audioCtx) return;
+    const limpo = this.cleanForSpeech(atePontoFinal(textoAteAqui));
+    if (!limpo) return;
+    if (!this.falaCorrida) {
+      this.stopSpeaking(true);
+      this.isSpeakingNow = true;
+      this.isPreview = false;
+      const corrida = this.falaCorrida = { dito: '', token: this.speechToken };
+      corrida.fala = this.abrirFala(() => corrida.dito);
+    }
+    const { dito, fala, token } = this.falaCorrida;
+    if (token !== this.speechToken || limpo.length <= dito.length || !limpo.startsWith(dito)) return;
+    fala.dizer(limpo.slice(dito.length));
+    this.falaCorrida.dito = limpo;
+  }
+
+  /** A resposta chegou inteira: fala só o que falta. false = não havia fala começada. */
+  completarFala(textoInteiro) {
+    const corrida = this.falaCorrida;
+    this.falaCorrida = null;
+    if (!corrida || corrida.token !== this.speechToken) return false;
+    const limpo = this.cleanForSpeech(textoInteiro);
+    if (limpo.startsWith(corrida.dito)) {
+      corrida.fala.dizer(limpo.slice(corrida.dito.length));
+      corrida.dito = limpo;
+    }
+    corrida.fala.fim();
+    return true;
   }
 
   /** Fala alerta do Modo Foco sem acionar conversa contínua e mesmo com TTS do chat desligado. */
@@ -913,8 +992,11 @@ export class JarvisAudio {
     return String(text || '')
       .replace(/\[TOOL:[^\]]+\]/g, '')
       .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/^[ \t|:-]+$/gm, '')        // a linha que separa o título da tabela
+      .replace(/^[ \t]*[-+][ \t]+/gm, '')       // o tracinho da lista
       .replace(/[#*`_~>|]/g, '')
       .replace(/https?:\/\/\S+/g, 'link na web')
+      .replace(/([\p{L}\p{N})"”])[ \t]*\n+/gu, '$1. ') // título ou item sem ponto: faz a pausa
       .replace(/\n+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -996,26 +1078,33 @@ export class JarvisAudio {
       an.smoothingTimeConstant = 0.2;
       src.connect(an);
       an.connect(this.audioCtx.destination);
-      const buf = new Uint8Array(an.fftSize);
-      let level = 0;
-      const tick = () => {
-        if (this.currentAudio !== audio) return;
-        an.getByteTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
-        const rms = Math.sqrt(sum / buf.length);
-        // abre rápido e fecha um pouco mais devagar, como uma boca de verdade
-        const target = Math.min(1, Math.max(0, (rms - 0.02) * 4.5));
-        level = target > level ? level + (target - level) * 0.7 : level + (target - level) * 0.35;
-        this.onMouth(level);
-        this.mouthRaf = requestAnimationFrame(tick);
-      };
-      this.onMouth(0);
-      this.mouthRaf = requestAnimationFrame(tick);
+      this.seguirBoca(an, () => this.currentAudio === audio);
     } catch (e) {
       // Sem análise de áudio: a boca usa a animação automática
       this.onMouth(null);
     }
+  }
+
+  /** A boca segue o volume que passa pelo analisador enquanto `vale()` for verdade. */
+  seguirBoca(an, vale) {
+    if (!this.onMouth) return;
+    cancelAnimationFrame(this.mouthRaf);
+    const buf = new Uint8Array(an.fftSize);
+    let level = 0;
+    const tick = () => {
+      if (!vale()) return;
+      an.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; sum += d * d; }
+      const rms = Math.sqrt(sum / buf.length);
+      // abre rápido e fecha um pouco mais devagar, como uma boca de verdade
+      const target = Math.min(1, Math.max(0, (rms - 0.02) * 4.5));
+      level = target > level ? level + (target - level) * 0.7 : level + (target - level) * 0.35;
+      this.onMouth(level);
+      this.mouthRaf = requestAnimationFrame(tick);
+    };
+    this.onMouth(0);
+    this.mouthRaf = requestAnimationFrame(tick);
   }
 
   stopMouth(keepOpen = false) {
@@ -1030,7 +1119,8 @@ export class JarvisAudio {
     this.stopSpeaking(true);
     this.isPreview = true;
     if (engine === 'natural') return this.speakNatural(sample, voiceName);
-    this.speakBrowser(sample);
+    if (engine === 'atom') this.falarAqui(sample);
+    else this.speakBrowser(sample);
     return Promise.resolve();
   }
 
@@ -1075,6 +1165,9 @@ export class JarvisAudio {
     this.isSpeakingNow = false;
     this.settleAlert(false);
     this.stopMouth();
+    this.falaCorrida = null;
+    this.vozAtom.fala?.parar();
+    this.soltarSessaoDeAudio();
     if (this.currentAudio) {
       try { this.currentAudio.pause(); } catch (e) {}
       this.currentAudio = null;

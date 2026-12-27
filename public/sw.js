@@ -3,7 +3,7 @@
  * Suporta cache estático e instalação como aplicativo autônomo.
  */
 
-const CACHE_NAME = 'atom-v68';
+const CACHE_NAME = 'atom-v69';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -29,6 +29,10 @@ const STATIC_ASSETS = [
   '/js/arquivo-texto.js',
   '/js/api.js',
   '/js/audio.js',
+  '/js/voz-atom.js',
+  '/voz/trabalho.js',
+  '/voz/ort.js',
+  '/voz/fonemas.js',
   '/js/live.js',
   '/js/atom-char.js',
   '/js/atom-cubo.js',
@@ -73,7 +77,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key !== CACHE_NAME && !key.startsWith('atom-voz-')).map((key) => caches.delete(key))
       );
     })
   );
@@ -87,6 +91,8 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (event.request.method !== 'GET') return;
+  // A voz do Atom é grande e quem guarda é voz-atom.js
+  if (/\/voz\/.+\.(onnx|wasm|bin)$/.test(event.request.url)) return;
 
   // Rede primeiro (sempre a versão mais nova do cockpit); cache só quando estiver offline
   event.respondWith(

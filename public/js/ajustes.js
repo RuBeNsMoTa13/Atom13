@@ -6,6 +6,7 @@ import { JarvisAPI } from './api.js';
 import { THEMES } from './themes.js';
 import { SERVICOS, servico, fraseDoModelo, nomeDoModelo, ordenarModelos, procurarModelo } from './modelos.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone } from './avisos.js';
+import { TOTAL, emMB } from './voz-atom.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
@@ -124,7 +125,7 @@ export class AjustesController {
     const servicos = app.servicosComChave();
     const n = app.localModels.length;
     el('valor-chaves').textContent = app.preparando ? '' : servicos.length > 1 ? `${servicos.length} conectadas` : SERVICOS[servicos[0]]?.nome || 'Nenhuma';
-    el('valor-voz').textContent = !app.audio.ttsEnabled ? 'Desligada' : app.falaComGemini() ? app.audio.geminiVoice : 'Do navegador';
+    el('valor-voz').textContent = !app.audio.ttsEnabled ? 'Desligada' : { atom: 'Do Atom', natural: app.audio.geminiVoice, navegador: 'Do navegador' }[app.vozDaConversa()];
     el('valor-aparencia').textContent = THEMES.find((t) => t.id === document.documentElement.dataset.tema)?.name || '';
     el('valor-locais').textContent = app.preparando ? '' : !app.ollamaAberto ? 'Ollama fechado' : n ? `${n} ${n === 1 ? 'baixado' : 'baixados'}` : 'Nenhum';
     el('sfx-toggle').checked = app.audio.sfxEnabled;
@@ -329,19 +330,26 @@ export class AjustesController {
       this.usarMotor('navegador');
       this.pintar();
     });
+    el('voz-atom-botao').addEventListener('click', () => {
+      if (audio.vozAtom.pronta) { this.ouvirVoz('atom'); return; }
+      this.usarMotor('atom');
+      audio.vozAtom.preparar();
+      this.pintar();
+    });
     el('test-voice-btn').addEventListener('click', () => this.ouvirVoz('navegador'));
     this.ligarRegua('voice-rate', () => audio.voiceRate, (v) => { audio.voiceRate = v; guardar('voz_velocidade', v); }, (v) => `${comVirgula(v)}x`);
     this.ligarRegua('voice-pitch', () => audio.voicePitch, (v) => { audio.voicePitch = v; guardar('voz_tom', v); }, comVirgula);
     el('test-mic-hardware-btn').addEventListener('click', () => this.testarMicrofone());
   }
 
-  /** Quem fala nas conversas: "natural" (Gemini) ou "navegador". */
+  /** Quem fala nas conversas: "atom", "natural" (Gemini) ou "navegador". */
   usarMotor(motor) {
     const { audio } = this.app;
     audio.voiceEngine = motor;
     audio.falhaDoGemini = null;
     lembrar('atom_voz_motor', motor);
     this.erroDaVoz = null;
+    this.app.cuidarDaVoz();
   }
 
   /** Escolher uma voz na lista já passa a usar o tipo dela: ninguém troca de voz para continuar ouvindo a outra. */
@@ -386,23 +394,38 @@ export class AjustesController {
   pintarVoz() {
     const { app } = this;
     const { audio } = app;
-    const natural = app.falaComGemini();
-    this.marcar('[data-engine]', (b) => (b.dataset.engine === 'natural') === natural);
+    const escolhida = app.vozDaConversa();
+    this.marcar('[data-engine]', (b) => b.dataset.engine === escolhida);
+    this.pintarVozDoAtom(audio.vozAtom, escolhida === 'atom');
     el('voz-gemini-nota').textContent = app.preparando || app.hasKeyFor('google')
       ? 'Natural. Usa sua chave do Google e fala com qualquer modelo.' : 'Precisa de uma chave do Google.';
     el('voz-gemini-nome').textContent = audio.geminiVoice;
     el('voz-navegador-nome').textContent = nomeCurtoDaVoz(audio.selectedVoice?.name);
     el('voz-aovivo-nome').textContent = audio.liveVoice;
     this.painel.querySelectorAll('[data-vozes]').forEach((lista) => {
-      const escolhida = lista.dataset.vozes === 'aovivo' ? audio.liveVoice : audio.geminiVoice;
+      const atual = lista.dataset.vozes === 'aovivo' ? audio.liveVoice : audio.geminiVoice;
       lista.querySelectorAll('.voz').forEach((c) => {
-        const ativa = c.dataset.voz === escolhida;
+        const ativa = c.dataset.voz === atual;
         c.classList.toggle('is-ativa', ativa);
         c.firstElementChild.setAttribute('aria-pressed', String(ativa));
       });
     });
     if (!el('mic-teste').textContent) this.dizerDoMicrofone('Confere se o Atom consegue ouvir você.');
-    this.pintarAvisoDaVoz(natural);
+    this.pintarAvisoDaVoz(escolhida === 'natural');
+  }
+
+  pintarVozDoAtom({ estado, baixado }, escolhida) {
+    const ate = 'Até lá, falo com a do navegador.';
+    el('voz-atom-nota').textContent = {
+      baixando: `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. ${ate}`,
+      abrindo: `Abrindo. ${ate}`,
+      indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
+      erro: 'Não consegui abrir a minha voz. Falo com a do navegador.',
+      falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
+    }[estado] || 'Oficial, grátis e sem chave.';
+    const b = el('voz-atom-botao');
+    b.hidden = !['falta', 'erro', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
+    b.textContent = { falta: 'Baixar', erro: 'Tentar de novo' }[estado] || 'Ouvir';
   }
 
   /** A voz do Gemini falhou, no teste daqui ou no meio de uma conversa: diz o porquê. */

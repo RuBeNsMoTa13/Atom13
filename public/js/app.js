@@ -20,6 +20,7 @@ import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.
 import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
 import { celular, aoMudarDeTela, telaAcesa } from './tela.js';
 import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
+import { TOTAL, emMB } from './voz-atom.js';
 
 const el = (id) => document.getElementById(id);
 /** Ícone próprio (sprite em index.html). */
@@ -383,6 +384,7 @@ class JarvisApp {
     document.body.classList.toggle('primeira-vez', primeiraVez);
     el('boas-vindas').hidden = !primeiraVez;
     el('palco-ajuda').hidden = !primeiraVez;
+    this.convidarParaVoz();
     el('conversa-titulo').textContent = primeiraVez ? 'Bem-vindo' : Conversas.get(this.conversationId)?.title || 'Conversa nova';
   }
 
@@ -476,6 +478,7 @@ class JarvisApp {
     this.audio.ttsEnabled = sim;
     guardar('voz_ligada', sim);
     if (!sim) this.audio.stopSpeaking();
+    this.cuidarDaVoz();
     this.pintarBotoes();
     this.ajustes.pintar();
   }
@@ -802,6 +805,7 @@ class JarvisApp {
     this.engineModelTag.textContent = this.currentModel && !partesDoModelo(this.currentModel).servico ? `Em uso: ${this.nomeDoAtual()}` : '';
     this.pintarEstado();
     this.ajustes.pintar();
+    this.cuidarDaVoz();
   }
 
   /** Serviços prontos para usar: chave colada nesta aba, no .env ou no site. Google primeiro. */
@@ -816,8 +820,36 @@ class JarvisApp {
     return temServidor && !prontos.includes('custom') ? [...prontos, 'custom'] : prontos;
   }
 
-  /** Nas conversas, a voz que sai é a do Gemini? Sem chave do Google, é a do navegador. */
-  falaComGemini() { return this.audio.voiceEngine === 'natural' && (this.preparando || this.hasKeyFor('google')); }
+  /** A voz das conversas: "atom", "natural" (Gemini) ou "navegador". Gemini sem chave do Google vira a do Atom. */
+  vozDaConversa() {
+    const { voiceEngine } = this.audio;
+    return voiceEngine === 'natural' && !this.preparando && !this.hasKeyFor('google') ? 'atom' : voiceEngine;
+  }
+
+  /** Deixa a voz do Atom pronta se for ela que vai falar; senão, devolve a memória do aparelho. */
+  async cuidarDaVoz() {
+    const { vozAtom, ttsEnabled } = this.audio;
+    if (this.preparando) return;
+    if (!ttsEnabled || this.vozDaConversa() !== 'atom') { vozAtom.fechar(); this.convidarParaVoz(); return; }
+    await vozAtom.procurar();
+    // No celular são muitos dados: quem decide é a pessoa. No PC baixa sozinha.
+    if (vozAtom.estado === 'falta' && !celular() && !navigator.connection?.saveData) vozAtom.preparar();
+    this.convidarParaVoz();
+  }
+
+  /** O convite para baixar a voz, no celular e no começo da conversa. Some quando não faz mais sentido. */
+  convidarParaVoz() {
+    const cabe = this.audio.vozAtom.estado === 'falta' && this.audio.ttsEnabled && this.vozDaConversa() === 'atom'
+      && !ler('voz_depois') && !this.messages.length && !this.precisaDeChave();
+    if (cabe && this.convite?.isConnected) return;
+    this.convite?.remove();
+    this.convite = cabe ? this.mensagens.convite({
+      titulo: 'Quer ouvir a minha voz?',
+      texto: `São ${emMB(TOTAL)} MB, uma vez só. Ela fica guardada no seu aparelho, grátis e sem chave.`,
+      botoes: [['Baixar a voz', () => { this.audio.vozAtom.preparar(); this.mostrarFala('Baixando a minha voz. Pode conversar enquanto isso.'); setTimeout(() => this.mostrarFala(null), 4000); }],
+        ['Agora não', () => guardar('voz_depois', true)]]
+    }) : null;
+  }
 
   hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
 
@@ -926,7 +958,7 @@ class JarvisApp {
     const prov = partesDoModelo(this.currentModel).servico;
     set('web-key', !prov ? 'nenhuma' : chaveDe(prov) ? 'sua, nesta aba' : this.hasKeyFor(prov) ? 'deste site' : 'falta a chave');
     const a = this.audio;
-    set('web-voice', !a.ttsEnabled ? 'desligada' : this.falaComGemini() ? a.geminiVoice : 'do navegador');
+    set('web-voice', !a.ttsEnabled ? 'desligada' : { atom: 'do Atom', natural: a.geminiVoice, navegador: 'do navegador' }[this.vozDaConversa()]);
     const n = this.messages.length;
     set('web-msgs', `${n} ${n === 1 ? 'mensagem' : 'mensagens'}`);
     if (this.lastLatency) set('web-latency', `${(this.lastLatency / 1000).toFixed(1).replace('.', ',')} s até a 1ª palavra`);
@@ -1216,7 +1248,8 @@ class JarvisApp {
         }
         resposta.texto += token;
         balao.escrever(resposta.texto);
-        ouvinte?.aoReceber(resposta.texto);
+        if (ouvinte) ouvinte.aoReceber(resposta.texto);
+        else this.audio.falarEnquantoChega(resposta.texto);
       },
 
       onToolStart: (toolEvent) => {
@@ -1276,7 +1309,11 @@ class JarvisApp {
           if (!final) this.reactor.setAudioLevel(null);
           ouvinte.aoResponder(final, esperandoSim ? 'Preciso do seu sim para rodar um comando no PC. O pedido está na Conversa.' : '');
         } else if (esperandoSim) {
+          this.audio.stopSpeaking(true);
           this.reactor.setAudioLevel(null); // quem responde agora é a pessoa: não volta a ouvir sozinho
+        } else if (final && this.audio.falaCorrida) {
+          this.reactor.setState('SPEAKING'); // já vinha falando enquanto a resposta chegava
+          this.audio.completarFala(final);
         } else if (!final || !this.audio.speak(final)) {
           // Sem voz, a conversa contínua volta a ouvir já
           this.reactor.setAudioLevel(null);
@@ -1287,6 +1324,7 @@ class JarvisApp {
       onError: (erro) => {
         this.guardarPedaco(resposta);
         this.terminarResposta();
+        this.audio.completarFala(resposta.texto);
         this.falhou = { parcial: resposta.texto ? balao.el : null };
         this.reactor.setAudioLevel(null);
         this.conversaPaused = true;
@@ -1354,6 +1392,7 @@ class JarvisApp {
     const { resposta } = this;
     if (!resposta) return;
     resposta.controle.abort();
+    if (this.audio.falaCorrida) this.audio.stopSpeaking(true);
     this.guardarPedaco(resposta);
     this.terminarResposta();
     this.reactor.setAudioLevel(null);
@@ -1469,6 +1508,7 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
+    this.audio.vozAtom.aoMudar = () => { this.convidarParaVoz(); this.ajustes.pintar(); };
     this.audio.onFalhaDoGemini = (erro) => {
       if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
       this.ajustes.pintar();
