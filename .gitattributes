@@ -1,0 +1,4 @@
+# Arquivos da voz: o Windows não pode trocar o fim de linha deles
+*.onnx binary
+*.wasm binary
+public/voz/*.bin binary

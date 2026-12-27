@@ -26,11 +26,11 @@ export function emFrasesCurtas(texto, max = 160) {
 
 /** Do texto que ainda está chegando, só o que já fechou frase. Bloco de código aberto espera. */
 export function atePontoFinal(texto) {
-  const partes = texto.split('```');
-  const seguro = partes.length % 2 ? texto : partes.slice(0, -1).join('```');
-  const fins = [...seguro.matchAll(/(?<!(?:^|\s)\d{1,3})[.!?…]["”)*_]*\s|\n/g)];
+  const fins = [...texto.matchAll(/(?<!(?:^|\s)\d{1,3})[.!?…]["”)*_]*\s|\n/g)];
   const ultimo = fins[fins.length - 1];
-  return ultimo ? seguro.slice(0, ultimo.index + ultimo[0].length) : '';
+  const pronto = ultimo ? texto.slice(0, ultimo.index + ultimo[0].length) : '';
+  const partes = pronto.split('```');
+  return partes.length % 2 ? pronto : partes.slice(0, -1).join('```');
 }
 
 export class VozDoAtom {
