@@ -238,6 +238,7 @@ class JarvisApp {
       if (!e.target.closest('#mobile-menu-sheet, [data-mobile-tab="mais"]')) this.alternarMenuMais(false);
       if (!e.target.closest('#wardrobe-pop, #wardrobe-btn, #mobile-menu-sheet')) this.alternarVestiario(false);
       if (!e.target.closest('#tema-pop, #tema-btn')) this.alternarTema(false);
+      if (!e.target.closest('#balao-live, #live-toggle-btn, [data-acao="live"]')) this.fecharBalaoDoLive();
     });
 
     // Botão clicado com o mouse não fica selecionado: senão o Espaço apertaria ele de novo em vez de falar
@@ -320,7 +321,7 @@ class JarvisApp {
       } else if (e.key === '+') {
         e.preventDefault();
         this.stopAndListen();
-      } else if (/^l$/i.test(e.key) && this.hasKeyFor('google')) {
+      } else if (/^l$/i.test(e.key)) {
         e.preventDefault();
         this.toggleLive();
       } else if (/^f$/i.test(e.key)) {
@@ -346,6 +347,7 @@ class JarvisApp {
   }
 
   fecharAJanelaDeCima() {
+    if (!el('balao-live').hidden) { this.fecharBalaoDoLive(); return true; }
     if (!this.leitura.classList.contains('hidden')) { this.fecharLeitura(); return true; }
     if (!this.vestiario.classList.contains('hidden')) { this.alternarVestiario(false); return true; }
     if (!el('tema-pop').classList.contains('hidden')) { this.alternarTema(false); return true; }
@@ -418,6 +420,7 @@ class JarvisApp {
       efeitos: this.audio.sfxEnabled, 'atom-grande': document.documentElement.classList.contains('atom-grande')
     };
     document.querySelectorAll('[data-estado]').forEach((e) => { e.textContent = ligados[e.dataset.estado] ? 'ligado' : 'desligado'; });
+    if (!this.hasKeyFor('google')) document.querySelector('[data-estado="live"]').textContent = 'pede chave do Google';
   }
 
   /** A linha embaixo do Atom: o que o microfone ouviu ou um aviso curto com um botão. null esconde. */
@@ -544,6 +547,9 @@ class JarvisApp {
   /** Vestiário: corpo do Atom, separado do tema do site. */
   setupVestiario() {
     el('wardrobe-btn').addEventListener('click', () => this.alternarVestiario());
+    el('balao-live-fechar').addEventListener('click', () => this.fecharBalaoDoLive());
+    el('balao-live-chave').addEventListener('click', () => { this.fecharBalaoDoLive(); this.ajustes.abrir('chaves'); });
+    window.addEventListener('resize', () => this.posicionarBalaoDoLive());
     el('tema-btn').addEventListener('click', () => this.alternarTema());
     el('tema-fechar').addEventListener('click', () => this.alternarTema(false));
     el('wardrobe-close').addEventListener('click', () => this.alternarVestiario(false));
@@ -1660,9 +1666,48 @@ class JarvisApp {
   }
 
   toggleLive() {
-    if (this.liveOn) this.stopLive();
-    else this.startLive();
+    if (this.preparando) return;
+    const aberto = !el('balao-live').hidden;
+    this.fecharBalaoDoLive();
+    if (this.liveOn) { this.stopLive(); return; }
+    if (!this.hasKeyFor('google')) { if (!aberto) this.abrirBalaoDoLive(true); return; }
+    this.startLive();
+    if (!ler('live_explicado')) { guardar('live_explicado', true); this.abrirBalaoDoLive(false); }
   }
+
+  /** Balão que sai do botão Ao vivo: diz o que falta para ligar ou, na primeira vez, o que o modo faz. */
+  abrirBalaoDoLive(semChave) {
+    const balao = el('balao-live');
+    el('balao-live-titulo').textContent = semChave ? 'O Ao vivo só funciona com a chave do Google' : 'Você está no Ao vivo';
+    el('balao-live-texto').textContent = semChave
+      ? 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.'
+      : 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.';
+    el('balao-live-chave').hidden = !semChave;
+    balao.classList.toggle('is-falta', semChave);
+    balao.hidden = false;
+    this.posicionarBalaoDoLive();
+    el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
+  }
+
+  /** Em cima do botão no PC, embaixo dele no topo do celular; a ponta sempre mira o botão. */
+  posicionarBalaoDoLive() {
+    const balao = el('balao-live');
+    if (balao.hidden) return;
+    const botao = [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')].find((b) => b.offsetParent);
+    balao.classList.toggle('sem-ponta', !botao);
+    const { offsetWidth: w, offsetHeight: h } = balao;
+    const r = botao?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: (innerHeight + h) / 2, bottom: 0 };
+    const meio = r.left + r.width / 2;
+    const x = Math.max(16, Math.min(meio - w / 2, innerWidth - w - 24));
+    const embaixo = r.top - h - 40 < 0;
+    balao.classList.toggle('is-embaixo', embaixo);
+    balao.classList.toggle('x-na-esquerda', embaixo && meio > x + w - 60); // a ponta não pode cair em cima do X
+    balao.style.left = `${x}px`;
+    balao.style.top = `${embaixo ? r.bottom + 16 : r.top - h - 16}px`;
+    balao.style.setProperty('--ponta', `${meio - x}px`);
+  }
+
+  fecharBalaoDoLive() { el('balao-live').hidden = true; }
 
   liveSystemPrompt() {
     const recent = this.messages.slice(-8)

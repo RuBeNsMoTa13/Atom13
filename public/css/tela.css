@@ -116,8 +116,34 @@ body.side-panel-open .hud-cockpit { grid-template-columns: 312px minmax(0, 1fr) 
 .palco-voz .ic { width: 19px; height: 19px; }
 .palco-voz:hover { color: var(--text-primary); }
 .palco-voz[aria-pressed="false"] { text-decoration: line-through; text-decoration-thickness: 1px; }
-body.primeira-vez :is(.palco-acoes, .palco-voz) { display: none; }
+body.primeira-vez :is(#mic-toggle-btn, #screen-share-btn, .palco-voz) { display: none; }
 html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-toggle)) { opacity: .4; pointer-events: none; }
+
+/* Balão que sai do botão Ao vivo */
+.balao-live {
+  position: fixed; z-index: 230; width: min(340px, calc(100vw - 40px)); padding: 20px 20px 18px; border-radius: 24px;
+  background: var(--sel); color: var(--text-primary); font: 400 16px/1.45 var(--font-hud); box-shadow: 0 14px 40px rgba(0, 0, 0, .35);
+  transform-origin: var(--ponta) calc(100% + 14px); animation: balao-live .28s cubic-bezier(.2, 1.3, .4, 1);
+}
+.balao-live.is-falta { background: var(--botao); color: #fff; }
+.balao-live::after { content: ""; position: absolute; left: calc(var(--ponta) - 11px); bottom: -9px; width: 22px; height: 22px; border-radius: 5px; background: inherit; transform: rotate(45deg); }
+.balao-live.is-embaixo { transform-origin: var(--ponta) -14px; }
+.balao-live.is-embaixo::after { top: -9px; bottom: auto; }
+.balao-live.sem-ponta::after { display: none; }
+.balao-live strong { display: block; padding-right: 26px; font-weight: 700; font-size: 18px; line-height: 1.25; }
+.balao-live p { margin: 8px 0 0; }
+.balao-live .botao { margin-top: 14px; background: #fff; color: #a31515; }
+.balao-live-x {
+  position: absolute; top: -16px; right: -14px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 4px solid var(--sel); border-radius: 50%;
+  background: #fff; color: #a31515; cursor: pointer;
+}
+.x-na-esquerda .balao-live-x { right: auto; left: -14px; }
+.x-na-esquerda strong { padding: 8px 0 0; }
+.is-falta .balao-live-x { border-color: var(--botao); }
+.balao-live-x .ic { width: 24px; height: 24px; stroke-width: 2.4; }
+.balao-live :is(.botao, .balao-live-x):focus-visible { outline: 3px solid var(--text-primary); outline-offset: 2px; }
+@keyframes balao-live { from { transform: scale(.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .balao-live { animation: none; } }
 
 /* O que o microfone ouviu. O lugar fica reservado, para nada pular quando a frase aparece */
 .fala { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 44px; max-width: min(620px, 100%); color: var(--text-secondary); font: 400 16px/1.4 var(--font-hud); text-align: center; }
@@ -198,7 +224,7 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   }
   .palco-atalhos .ic { width: 21px; height: 21px; }
   html[data-live] .palco-atalhos [data-acao="live"] { color: var(--accent-red); }
-  body.primeira-vez .palco-atalhos button:not([data-acao="historico"]), body.sem-historico.primeira-vez .palco-atalhos { display: none; }
+  body.primeira-vez .palco-atalhos [data-acao="nova"], body.sem-historico.primeira-vez .palco-atalhos [data-acao="historico"] { display: none; }
   body.primeira-vez .palco-modelo { pointer-events: none; }
   body.primeira-vez .palco-modelo::after { display: none; }
 

@@ -232,7 +232,7 @@
           </div>
           <!-- Só no celular: no PC, Ao vivo fica embaixo do Atom e Histórico e Nova ficam na conversa -->
           <div class="palco-atalhos">
-            <button type="button" data-acao="live" class="so-com-live"><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg><span>Ao vivo</span></button>
+            <button type="button" data-acao="live"><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg><span>Ao vivo</span></button>
             <button type="button" data-acao="historico"><svg class="ic" aria-hidden="true"><use href="#i-relogio"/></svg>Histórico</button>
             <button type="button" data-acao="nova"><svg class="ic" aria-hidden="true"><use href="#i-nova"/></svg>Nova</button>
           </div>
@@ -256,7 +256,7 @@
 
         <div class="palco-acoes">
           <button type="button" id="mic-toggle-btn" class="acao is-main" title="Toque para falar ou segure para falar (Espaço faz o mesmo)"><svg class="ic" aria-hidden="true"><use id="mic-btn-icon" href="#i-microfone"/></svg><span id="mic-btn-label">Falar</span></button>
-          <button type="button" id="live-toggle-btn" class="acao so-com-live" aria-pressed="false" title="Conversa por voz em tempo real: se você falar, ele para e ouve (tecla L)"><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg><span id="live-btn-label">Ao vivo</span></button>
+          <button type="button" id="live-toggle-btn" class="acao" aria-pressed="false" title="Conversa por voz em tempo real: se você falar, ele para e ouve (tecla L)"><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg><span id="live-btn-label">Ao vivo</span></button>
           <button type="button" id="screen-share-btn" class="acao" aria-pressed="false" title="Deixar o Atom ver a sua tela"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg><span id="screen-btn-label">Mostrar a tela</span></button>
         </div>
         <button type="button" id="tts-toggle-btn" class="palco-voz" aria-pressed="true" title="Ligar ou desligar a voz do Atom"><svg class="ic" aria-hidden="true"><use href="#i-som"/></svg><span id="tts-label">Voz ligada</span></button>
@@ -460,7 +460,7 @@
             <div class="linha"><dt><kbd>Espaço</kbd> segurado</dt><dd>Fala enquanto segura</dd></div>
             <div class="linha"><dt><kbd>Espaço</kbd></dt><dd>Ouve até você se calar</dd></div>
             <div class="linha"><dt><kbd>Esc</kbd></dt><dd>Fecha a janela aberta ou para tudo, sem mandar</dd></div>
-            <div class="linha so-com-live"><dt><kbd>L</kbd></dt><dd>Liga e desliga o Ao vivo</dd></div>
+            <div class="linha"><dt><kbd>L</kbd></dt><dd>Liga e desliga o Ao vivo</dd></div>
             <div class="linha"><dt><kbd>F</kbd></dt><dd>Entra e sai do Foco</dd></div>
             <div class="linha"><dt><kbd>Enter</kbd></dt><dd>Envia</dd></div>
             <div class="linha"><dt><kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>Pula uma linha</dd></div>
@@ -884,11 +884,19 @@
       <div class="temas grupo" role="radiogroup" aria-label="Cores"></div>
     </div>
 
+    <!-- BALÃO DO AO VIVO: sai do botão. Vermelho quando falta a chave do Google; na primeira vez com chave, explica o modo -->
+    <div id="balao-live" class="balao-live" role="dialog" aria-labelledby="balao-live-titulo" hidden>
+      <strong id="balao-live-titulo"></strong>
+      <p id="balao-live-texto"></p>
+      <button type="button" id="balao-live-chave" class="botao">Pôr chave do Google</button>
+      <button type="button" id="balao-live-fechar" class="balao-live-x" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+    </div>
+
     <!-- MENU MAIS DO CELULAR: o que no PC fica no topo e embaixo do Atom -->
     <div id="mobile-menu-sheet" class="mobile-menu-sheet hidden" role="dialog" aria-label="Mais opções">
       <button type="button" data-acao="conversa"><span><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg>Continuar ouvindo</span><small data-estado="conversa"></small></button>
       <button type="button" data-acao="tela" class="so-com-tela"><span><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg>Mostrar a tela</span><small data-estado="tela"></small></button>
-      <button type="button" data-acao="live" class="so-com-live"><span><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg>Ao vivo</span><small data-estado="live"></small></button>
+      <button type="button" data-acao="live"><span><svg class="ic" aria-hidden="true"><use href="#i-onda"/></svg>Ao vivo</span><small data-estado="live"></small></button>
       <button type="button" data-acao="voz"><span><svg class="ic" aria-hidden="true"><use href="#i-som"/></svg>Voz do Atom</span><small data-estado="voz"></small></button>
       <button type="button" data-acao="efeitos"><span><svg class="ic" aria-hidden="true"><use href="#i-raio"/></svg>Efeitos sonoros</span><small data-estado="efeitos"></small></button>
       <button type="button" data-acao="atom-grande"><span><svg class="ic" aria-hidden="true"><use href="#i-pessoa"/></svg>Atom grande</span><small data-estado="atom-grande"></small></button>

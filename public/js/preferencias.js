@@ -12,6 +12,7 @@ const ESCOLHAS = {
   modelo: { ler: (t) => t || '', escrever: String },
   voz_ligada: ligado(true),
   efeitos: ligado(true),
+  live_explicado: ligado(false), // o balão que explica o Ao vivo só aparece na primeira vez
   voz_velocidade: numero(0.8, 1.5, 1.05),
   voz_tom: numero(0.6, 1.4, 0.95),
   criatividade: numero(0, 1, 0.7),
