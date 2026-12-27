@@ -1492,7 +1492,7 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
-    this.audio.vozAtom.aoMudar = () => { this.ajustes.pintar(); this.modos?.gestos?.marcarAjustes(); };
+    this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
     this.audio.onFalhaDoGemini = (erro) => {
       if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
       this.ajustes.pintar();

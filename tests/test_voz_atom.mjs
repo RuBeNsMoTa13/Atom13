@@ -12,7 +12,7 @@ const limpar = (t) => JarvisAudio.prototype.cleanForSpeech(t);
 
 test('o tamanho anotado de cada arquivo da voz é o tamanho de verdade', () => {
   for (const [nome, tamanho] of Object.values(ARQUIVOS)) assert.equal(statSync(new URL(`../public/voz/${nome}`, import.meta.url)).size, tamanho, nome);
-  assert.equal(emMB(TOTAL), 89);
+  assert.equal(emMB(TOTAL), 88);
   assert.ok(existsSync(new URL('../public/voz/LICENCAS.md', import.meta.url)));
 });
 

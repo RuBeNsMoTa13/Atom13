@@ -5,8 +5,7 @@
 
 /** Arquivos da voz e o tamanho certo de cada um: um download cortado não passa por inteiro. */
 export const ARQUIVOS = {
-  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], sons: ['sons.wasm', 1261807],
-  fonemas: ['fonemas.wasm', 635212], dados: ['fonemas.bin', 1018643] // só a versão anterior usa
+  fala: ['fala.onnx', 28945120], som: ['som.onnx', 28724086], ort: ['ort.wasm', 28747738], sons: ['sons.wasm', 1261807]
 };
 export const TOTAL = Object.values(ARQUIVOS).reduce((t, [, n]) => t + n, 0);
 export const emMB = (bytes) => Math.round(bytes / 1e6);
@@ -47,12 +46,6 @@ export class VozDoAtom {
     this.fala = null;
     this.numero = 0;
     this.guardada = false; // já baixada neste aparelho: falta só abrir
-    this.versao = lembrado('atom_voz_versao') === 'anterior' ? 'anterior' : 'nova';
-  }
-
-  usarVersao(versao) {
-    this.versao = versao;
-    lembrar('atom_voz_versao', versao);
   }
 
   /** Dá para pedir uma fala? Enquanto ela abre, a fala espera alguns segundos e sai já com a voz certa. */
@@ -183,7 +176,7 @@ export class VozDoAtom {
       pedido,
       dizer: (texto) => emFrasesCurtas(texto).forEach((f) => {
         faltam += 1;
-        operario.postMessage({ tipo: 'dizer', pedido, texto: f, ritmo: ritmo / RITMO_NORMAL, versao: this.versao });
+        operario.postMessage({ tipo: 'dizer', pedido, texto: f, ritmo: ritmo / RITMO_NORMAL });
       }),
       fim: () => { fechou = true; acabar(); },
       parar: () => {
