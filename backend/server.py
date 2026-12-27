@@ -204,7 +204,7 @@ def text_to_speech(req: TTSRequest, request: Request):
 
 class LiveSessionRequest(BaseModel):
     session_key: Optional[str] = None
-    native: bool = True
+    reserva: bool = False  # o modelo mais novo não abriu com esta chave: tenta o seguinte
 
 
 @app.post("/api/live/session")
@@ -216,11 +216,12 @@ def live_session(req: LiveSessionRequest, request: Request):
         return _falha(AtomErro("sem_chave", "google"), 400)
     try:
         _check_rate_limit(request, req.session_key, "live")
-        from .core.api_client import genai_client, best_live_model, live_ephemeral_token
-        model = best_live_model(genai_client(key), key, native=req.native)
+        from .core.api_client import genai_client, best_live_model, live_ephemeral_token, recursos_do_live
+        model = best_live_model(genai_client(key), key, reserva=req.reserva)
+        info = {"success": True, "model": model, **recursos_do_live(model)}
         if req.session_key:
-            return {"success": True, "model": model, "auth": "key"}
-        return {"success": True, "model": model, "auth": "token", "token": live_ephemeral_token(key)}
+            return {**info, "auth": "key"}
+        return {**info, "auth": "token", "token": live_ephemeral_token(key)}
     except Exception as e:
         return _falha(e, key=key)
 
@@ -250,6 +251,10 @@ def live_tool(req: LiveToolRequest):
             assunto = str(a.get("assunto", "")).strip()
             q_en = english_query(assunto, req.session_key)
             res = search_arxiv(q_en, max_results=int(a.get("quantidade", 3) or 3))
+            if res.get("da_web"):
+                return {"ok": True, "fonte": "internet", "aviso": "O arXiv não respondeu. Diga isso e conte o que achou na internet.",
+                        "resultados": [{"titulo": r.get("title"), "site": r.get("url"), "trecho": (r.get("snippet") or "")[:400]}
+                                       for r in res["da_web"]]}
             papers = [{
                 "titulo": p.get("title"), "autores": ", ".join((p.get("authors") or [])[:4]),
                 "ano": str(p.get("published", ""))[:4], "resumo": (p.get("summary") or "")[:600], "link": p.get("url"),

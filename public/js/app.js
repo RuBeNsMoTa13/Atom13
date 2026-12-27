@@ -14,7 +14,7 @@ import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
 import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
-import { avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
+import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
 import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
@@ -799,6 +799,9 @@ class JarvisApp {
     return temServidor && !prontos.includes('custom') ? [...prontos, 'custom'] : prontos;
   }
 
+  /** Nas conversas, a voz que sai é a do Gemini? Sem chave do Google, é a do navegador. */
+  falaComGemini() { return this.audio.voiceEngine === 'natural' && (this.preparando || this.hasKeyFor('google')); }
+
   hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
 
   precisaDeChave() { return !this.preparando && !this.localModels.length && !this.servicosProntos().length; }
@@ -906,7 +909,7 @@ class JarvisApp {
     const prov = partesDoModelo(this.currentModel).servico;
     set('web-key', !prov ? 'nenhuma' : chaveDe(prov) ? 'sua, nesta aba' : this.hasKeyFor(prov) ? 'deste site' : 'falta a chave');
     const a = this.audio;
-    set('web-voice', !a.ttsEnabled ? 'desligada' : a.voiceEngine === 'natural' ? a.geminiVoice : 'do navegador');
+    set('web-voice', !a.ttsEnabled ? 'desligada' : this.falaComGemini() ? a.geminiVoice : 'do navegador');
     const n = this.messages.length;
     set('web-msgs', `${n} ${n === 1 ? 'mensagem' : 'mensagens'}`);
     if (this.lastLatency) set('web-latency', `${(this.lastLatency / 1000).toFixed(1).replace('.', ',')} s até a 1ª palavra`);
@@ -1219,8 +1222,7 @@ class JarvisApp {
 
       onClientAction: (actionEvent) => {
         if (actionEvent.action === 'open_url' && linkSeguro(actionEvent.url)) {
-          window.open(actionEvent.url, '_blank', 'noopener');
-          this.logTerminal(`[AÇÃO CLIENTE]: Aberto link no navegador: ${actionEvent.url}`, 'sys');
+          this.abrirSite(actionEvent.url);
         }
       },
 
@@ -1450,6 +1452,10 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
+    this.audio.onFalhaDoGemini = (erro) => {
+      if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
+      this.ajustes.pintar();
+    };
     this.audio.onNothingHeard = () => {
       if (!this.conversa || this.conversaPaused) return;
       this.emptyHeard += 1;
@@ -1491,7 +1497,11 @@ class JarvisApp {
 
   setupLive() {
     this.liveOn = false;
-    this.live = new AtomLive({
+    this.live = this.criarLive();
+  }
+
+  criarLive() {
+    const live = new AtomLive({
       onState: (st) => {
         if (!this.liveOn) return;
         this.ferramenta = st === 'CONNECTING' ? 'Conectando' : '';
@@ -1504,13 +1514,14 @@ class JarvisApp {
         if (a) { this.mensagens.atom(a); this.messages.push({ role: 'assistant', content: a }); }
         this.saveConversation();
       },
-      onToolCall: (calls) => this.runLiveTools(calls),
+      onToolCall: (calls) => calls.forEach((c) => this.rodarNoAoVivo(c, live)),
       onMouth: (v) => this.reactor.setAudioLevel(v),
       onEnding: () => { this.liveAcabando = true; this.mostrarFala('O Ao vivo desliga em instantes: é o limite de tempo do Google.'); },
-      onFallback: (codigo) => this.logTerminal(`[AO VIVO]: a voz igual à normal não abriu (${codigo}). Tentando a nativa...`, 'sys'),
+      onFallback: (codigo) => this.logTerminal(`[AO VIVO]: o modelo mais novo não abriu (${codigo}). Tentando outro...`, 'sys'),
       onError: (erro) => this.caiuOAoVivo(erro, 'Não consegui ligar o Ao vivo.'),
       onClose: (erro) => this.caiuOAoVivo(erro, this.liveAcabando ? 'O Ao vivo chegou ao limite de tempo.' : 'O Ao vivo caiu.')
     });
+    return live;
   }
 
   /** Funções que o Gemini Live pode chamar (as mesmas ferramentas do modo normal). */
@@ -1527,7 +1538,7 @@ class JarvisApp {
       f('ler_pagina', 'Lê o conteúdo de uma página da web.', { url: S('Endereço completo da página') }, ['url']),
       f('salvar_arquivo_markdown', 'Salva um arquivo Markdown (.md) que a pessoa pode baixar. Escreva o conteúdo completo, com títulos e tópicos.',
         { titulo: S('Título do arquivo'), conteudo: S('Conteúdo completo em Markdown') }, ['titulo', 'conteudo']),
-      f('abrir_site', 'Abre um site numa nova aba do navegador da pessoa.', { url: S('Endereço do site') }, ['url']),
+      f('abrir_site', 'Abre um site no navegador da pessoa. Se o navegador não deixar abrir sozinho, aparece um botão na tela.', { url: S('Endereço do site') }, ['url']),
     ];
     if (this.vault.ready) {
       list.push(f('procurar_nas_notas', 'Procura nas notas do Obsidian (vault) da própria pessoa e devolve o texto delas. Use quando ela falar das notas, anotações ou vault.',
@@ -1543,52 +1554,79 @@ class JarvisApp {
     return list;
   }
 
-  /** Roda as funções pedidas pelo Live no servidor e devolve o resultado. */
-  async runLiveTools(calls) {
-    const labels = {
-      procurar_nas_notas: 'Procurando nas suas notas', buscar_artigos: 'Procurando artigos no arXiv', pesquisar_web: 'Pesquisando na internet', ler_pagina: 'Lendo a página',
-      salvar_arquivo_markdown: 'Salvando o arquivo', abrir_site: 'Abrindo o site', abrir_aplicativo_no_pc: 'Abrindo o aplicativo',
-      telemetria_do_pc: 'Olhando os medidores do PC', executar_comando_no_pc: 'Preparando o comando'
-    };
-    const responses = await Promise.all(calls.map(async (c) => {
-      const label = labels[c.name] || c.name;
-      this.logTerminal(`[AO VIVO · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
-      this.ferramenta = label;
-      this.pintarEstado();
-      if (c.name === 'procurar_nas_notas') {
-        return { id: c.id, name: c.name, response: { result: await this.vault.liveTool(c.args) } };
-      }
-      let result;
-      try {
-        const res = await fetch('/api/live/tool', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: c.name, args: c.args || {}, session_key: chaveDe('google'), autonomous: !this.isWeb && el('autonomous-toggle').checked })
-        });
-        result = await res.json();
-      } catch (e) {
-        result = { ok: false, erro: 'Falha de conexão com o servidor do Atom.' };
-      }
-      // Efeitos no navegador
-      if (result?.client_action === 'open_url' && linkSeguro(result.url)) window.open(result.url, '_blank', 'noopener');
-      if (result?.requires_confirmation) {
-        this.pedirSimNoAoVivo(result);
-        result = { ok: false, aguardando: 'O pedido apareceu na tela. Diga para a pessoa tocar em Rodar se quiser mesmo. O resultado chega depois.' };
-      }
-      if (c.name === 'salvar_arquivo_markdown' && result?.ok) {
-        this.rememberFile({ filename: result.arquivo, title: result.titulo, content: result.content });
-        const balao = this.mensagens.chegando();
-        balao.arquivo(this.dadosDoArquivo(result.arquivo, result.titulo));
-        balao.fechar('');
-        this.logTerminal(`[ARQUIVO SALVO]: ${result.arquivo}`, 'sys');
-        this.loadResearches();
-        delete result.content; // não precisa mandar o arquivo inteiro de volta para o Gemini
-      }
-      return { id: c.id, name: c.name, response: { result } };
-    }));
-    this.ferramenta = '';
+  /**
+   * Roda uma função pedida no Ao vivo e devolve o resultado assim que ele chega.
+   * Cada uma anda sozinha: a conversa segue, e uma pesquisa lenta não segura as outras.
+   */
+  async rodarNoAoVivo(c, live) {
+    const [label, detalhe] = {
+      procurar_nas_notas: ['Procurando nas suas notas', c.args?.assunto], buscar_artigos: ['Procurando artigos no arXiv', c.args?.assunto],
+      pesquisar_web: ['Pesquisando na internet', c.args?.consulta], ler_pagina: ['Lendo a página', c.args?.url],
+      salvar_arquivo_markdown: ['Salvando o arquivo'], abrir_site: ['Abrindo o site'], abrir_aplicativo_no_pc: ['Abrindo o aplicativo'],
+      telemetria_do_pc: ['Olhando os medidores do PC'], executar_comando_no_pc: ['Preparando o comando']
+    }[c.name] || [c.name];
+    this.logTerminal(`[AO VIVO · FUNÇÃO]: ${label} ${c.args ? JSON.stringify(c.args).slice(0, 120) : ''}`, 'cmd');
+    this.ferramenta = label;
     this.pintarEstado();
-    this.live.sendToolResponse(responses);
+    const demora = /^(procurar|buscar|pesquisar|ler)_/.test(c.name);
+    const linha = demora ? this.mensagens.tarefa({ label, details: detalhe }) : null;
+    const result = await this.resultadoNoAoVivo(c);
+    linha?.pronta();
+    if (this.ferramenta === label) { this.ferramenta = ''; this.pintarEstado(); }
+    if (live.active) live.responder(c, result);
+    else if (this.liveOn && demora) this.live.contarDepois(c.name, result); // a voz foi trocada no meio da pesquisa
+  }
+
+  async resultadoNoAoVivo(c) {
+    let result;
+    try {
+      if (c.name === 'procurar_nas_notas') return await this.vault.liveTool(c.args);
+      const res = await fetch('/api/live/tool', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: c.name, args: c.args || {}, session_key: chaveDe('google'), autonomous: !this.isWeb && el('autonomous-toggle').checked })
+      });
+      result = await res.json();
+    } catch (e) {
+      return { ok: false, erro: 'Falha de conexão com o servidor do Atom.' };
+    }
+    if (result?.client_action === 'open_url') {
+      if (!linkSeguro(result.url)) return { ok: false, erro: 'Esse endereço não é um site.' };
+      return this.abrirSite(result.url) ? { ok: true, abriu: result.url }
+        : { ok: false, aguardando: 'O navegador não deixou abrir sozinho. Apareceu o botão Abrir site na tela: peça para a pessoa tocar nele. Não diga que abriu.' };
+    }
+    if (result?.requires_confirmation) {
+      this.pedirSimNoAoVivo(result);
+      return { ok: false, aguardando: 'O pedido apareceu na tela. Diga para a pessoa tocar em Rodar se quiser mesmo. O resultado chega depois.' };
+    }
+    if (c.name === 'salvar_arquivo_markdown' && result?.ok) {
+      this.rememberFile({ filename: result.arquivo, title: result.titulo, content: result.content });
+      const balao = this.mensagens.chegando();
+      balao.arquivo(this.dadosDoArquivo(result.arquivo, result.titulo));
+      balao.fechar('');
+      this.logTerminal(`[ARQUIVO SALVO]: ${result.arquivo}`, 'sys');
+      this.loadResearches();
+      delete result.content; // não precisa mandar o arquivo inteiro de volta para o Gemini
+    }
+    return result;
+  }
+
+  /**
+   * Abre um site em outra aba. Sem um toque da pessoa o navegador costuma segurar a aba nova:
+   * aí o botão "Abrir site" aparece na conversa e embaixo do Atom. Devolve se abriu de verdade.
+   */
+  abrirSite(url) {
+    const aba = window.open('about:blank', '_blank');
+    if (aba) {
+      aba.opener = null; // o site aberto não pode mexer no Atom
+      aba.location.replace(url);
+      this.logTerminal(`[SITE]: abri ${url}`, 'sys');
+      return true;
+    }
+    this.logTerminal(`[SITE]: o navegador segurou ${url}. O botão Abrir site está na conversa.`, 'sys');
+    this.mensagens.site(url);
+    this.mostrarFala('O navegador não deixou abrir sozinho.', ['Abrir site', () => window.open(url, '_blank', 'noopener')]);
+    return false;
   }
 
   /** Comando pedido por voz: o mesmo cartão da conversa. O Gemini fica sabendo do resultado depois do sim. */
@@ -1623,6 +1661,8 @@ class JarvisApp {
       'Você é o A.T.O.M., assistente de voz criado por Rubens Mota. O nome é MOTA, o sobrenome dele, ao contrário.',
       'Fale sempre em português do Brasil, de forma natural, simpática e curta, como numa conversa falada: frases curtas, sem listas, sem markdown e sem ler links em voz alta.',
       'Se a pessoa começar a falar enquanto você fala, pare e escute.',
+      'As funções rodam em segundo plano: enquanto uma pesquisa não volta, continue conversando sobre o que a pessoa quiser. Quando o resultado chegar, conte, mesmo que o assunto já seja outro. Nunca invente o resultado antes de ele chegar.',
+      'Só diga que um site abriu se a função responder que abriu.',
       'Para fatos atuais, use a busca do Google e diga de qual site veio a informação.',
       'Você tem funções: buscar_artigos (artigos científicos no arXiv; "artigo" sempre quer dizer isso), pesquisar_web, ler_pagina, salvar_arquivo_markdown (escreva o conteúdo completo em Markdown) e abrir_site.' + (this.isWeb ? '' : ' No PC também: abrir_aplicativo_no_pc, telemetria_do_pc e executar_comando_no_pc.'),
       'Use as funções sempre que pedirem essas coisas, avise rapidinho que vai fazer ("vou buscar no arXiv") e, ao responder, diga o site de onde veio cada fonte.',
@@ -1649,11 +1689,25 @@ class JarvisApp {
     document.documentElement.dataset.live = '1';
     this.pintarBotoes();
     this.logTerminal('[AO VIVO]: ligando. Fale à vontade; se você falar, ele para para ouvir. Esc ou L desliga.', 'cmd');
-    const voice = this.audio.geminiVoice || 'Fenrir';
-    let native = false;
-    try { native = localStorage.getItem('atom_live_nativo') === '1'; } catch (e) {}
-    await this.live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), native, functions: this.liveFunctions() });
-    if (!this.liveOn || !this.live.active) return;
+    await this.conectarAoVivo();
+  }
+
+  /** Trocou a voz com o Ao vivo ligado: liga de novo com ela, sem perder o fio da conversa. */
+  async religarAoVivo() {
+    if (!this.liveOn) return;
+    this.live.fecharVez();
+    this.live.stop(true);
+    this.live = this.criarLive();
+    this.liveAcabando = false;
+    this.mostrarFala('Trocando a voz');
+    await this.conectarAoVivo();
+  }
+
+  async conectarAoVivo() {
+    const { live } = this;
+    const voice = this.audio.liveVoice;
+    await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), functions: this.liveFunctions() });
+    if (!this.liveOn || !live.active || live !== this.live) return;
     this.logTerminal(`[AO VIVO]: conectado (${this.live.model}), voz ${voice}.`, 'sys');
     this.mostrarFala('Pode falar');
     clearInterval(this.liveFrameTimer);

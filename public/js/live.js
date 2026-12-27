@@ -53,6 +53,7 @@ export class AtomLive {
   /**
    * @param {object} h callbacks: onState(state), onUserText(text, final), onAtomText(text, final),
    *   onTurn(userText, atomText), onMouth(level|null), onMicLevel(0..100), onEnding() perto do limite de tempo,
+   *   onToolCall(calls) o Gemini pediu funções; cada resposta volta sozinha, por `responder`
    *   onError({ code, ... }) não ligou, onClose({ code }) caiu no meio
    */
   constructor(h = {}) {
@@ -60,6 +61,7 @@ export class AtomLive {
     this.ws = null;
     this.active = false;
     this.sources = new Set();
+    this.canceladas = new Set(); // funções que o Google desistiu de esperar
     this.userText = '';
     this.atomText = '';
   }
@@ -68,7 +70,7 @@ export class AtomLive {
     try { if (this.h[name]) this.h[name](...args); } catch (e) { console.warn('[LIVE]', name, e); }
   }
 
-  async start({ voice = 'Fenrir', systemPrompt = '', sessionKey = null, native = true, functions = [], _retry = false } = {}) {
+  async start({ voice = 'Fenrir', systemPrompt = '', sessionKey = null, functions = [], reserva = false } = {}) {
     if (this.active) return;
     this.active = true;
     this.emit('onState', 'CONNECTING');
@@ -78,7 +80,7 @@ export class AtomLive {
       const res = await fetch('/api/live/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_key: sessionKey, native })
+        body: JSON.stringify({ session_key: sessionKey, reserva })
       }).catch(() => { throw problema({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' }); });
       const info = await res.json().catch(() => ({}));
       if (!res.ok || !info.success) throw problema({ ...info, code: info.code || 'servico_fora' });
@@ -88,18 +90,19 @@ export class AtomLive {
         ? `${WS_BASE}.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(info.token)}`
         : `${WS_BASE}.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(sessionKey)}`;
       this.model = info.model;
+      this.paralelo = !!info.paralelo;
 
       await this.openSocket(url, {
         setup: {
           model: `models/${info.model}`,
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, ...(info.idioma ? { languageCode: info.idioma } : {}) }
           },
           systemInstruction: { parts: [{ text: systemPrompt }] },
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: functions }] : [])
+          tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: this.paralelo ? functions.map((f) => ({ ...f, behavior: 'NON_BLOCKING' })) : functions }] : [])
         }
       });
       if (!this.active) return;
@@ -112,10 +115,10 @@ export class AtomLive {
       const stillWanted = this.active; // se a pessoa desligou no meio, não tenta de novo
       this.stop(true);
       if (!stillWanted) return;
-      // O modelo "mesma voz" pode não existir para a chave: tenta uma vez o de áudio nativo
-      if (!native && !_retry && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
+      // O modelo mais novo pode não abrir com esta chave: tenta uma vez o seguinte
+      if (!reserva && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
         this.emit('onFallback', erro.code);
-        return this.start({ voice, systemPrompt, sessionKey, native: true, functions, _retry: true });
+        return this.start({ voice, systemPrompt, sessionKey, functions, reserva: true });
       }
       this.emit('onError', erro);
     }
@@ -152,6 +155,8 @@ export class AtomLive {
       this.emit('onToolCall', msg.toolCall.functionCalls);
       return;
     }
+    // O Google desistiu de esperar porque a pessoa falou por cima. A pesquisa segue e o resultado chega depois.
+    if (msg.toolCallCancellation) { (msg.toolCallCancellation.ids || []).forEach((id) => this.canceladas.add(id)); return; }
     if (msg.goAway) this.emit('onEnding');
     const sc = msg.serverContent;
     if (!sc) return;
@@ -179,13 +184,16 @@ export class AtomLive {
         this.playPcm(fromBase64(d.data), m ? parseInt(m[1], 10) : OUT_RATE);
       }
     });
-    if (sc.turnComplete || sc.interrupted) {
-      const u = this.userText.trim();
-      const a = this.atomText.trim();
-      if (u || a) this.emit('onTurn', u, a + (sc.interrupted && a ? ' …' : ''));
-      this.userText = '';
-      this.atomText = '';
-    }
+    if (sc.turnComplete || sc.interrupted) this.fecharVez(sc.interrupted);
+  }
+
+  /** Guarda na conversa o que foi dito até aqui. */
+  fecharVez(cortou = false) {
+    const u = this.userText.trim();
+    const a = this.atomText.trim();
+    this.userText = '';
+    this.atomText = '';
+    if (u || a) this.emit('onTurn', u, a + (cortou && a ? ' …' : ''));
   }
 
   /* ---------------- Microfone -> Gemini ---------------- */
@@ -255,9 +263,15 @@ export class AtomLive {
     this.send({ realtimeInput: { video: { data: base64jpeg.replace(/^data:image\/\w+;base64,/, ''), mimeType: 'image/jpeg' } } });
   }
 
-  /** Resultado das funções, para o Gemini continuar a conversa. */
-  sendToolResponse(responses) {
-    this.send({ toolResponse: { functionResponses: responses } });
+  /** Resultado de uma função. Com a conversa em andamento, o Gemini termina a frase dele e só então conta. */
+  responder({ id, name }, result) {
+    if (this.canceladas.delete(id)) { this.contarDepois(name, result); return; }
+    this.send({ toolResponse: { functionResponses: [{ id, name, response: { result }, ...(this.paralelo ? { scheduling: 'WHEN_IDLE' } : {}) }] } });
+  }
+
+  /** O pedido já não existe do lado do Google (cancelado, ou de antes de trocar a voz): o resultado vai como mensagem. */
+  contarDepois(name, result) {
+    this.sendText(`Chegou o resultado do que eu pedi antes (${name}): ${JSON.stringify(result).slice(0, 6000)}. Me conte em poucas palavras.`);
   }
 
   /** Mensagem escrita durante o Live. */
@@ -351,7 +365,7 @@ export class AtomLive {
     try { if (this.micStream) this.micStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
     try { if (this.inCtx) this.inCtx.close(); } catch (e) {}
     try { if (this.outCtx) this.outCtx.close(); } catch (e) {}
-    try { if (this.ws) { this.ws.onclose = null; this.ws.close(); } } catch (e) {}
+    try { if (this.ws) { this.ws.onclose = null; this.ws.onmessage = null; this.ws.close(); } } catch (e) {}
     this.ws = null; this.micNode = null; this.micStream = null; this.inCtx = null; this.outCtx = null;
     this.emit('onMouth', null);
     if (wasActive && !silent) this.emit('onState', 'OFF');

@@ -156,35 +156,47 @@ def best_tts_model(client, key: str = "") -> str:
     _tts_model_cache[key] = best
     return best
 
-_live_model_cache: Dict[str, str] = {}
+_live_model_cache: Dict[str, List[str]] = {}
+
+# Também conversam por voz, mas não servem para o Ao vivo: só traduzem, só escrevem ou usam outra ligação.
+_LIVE_DE_OUTRO_TIPO = ("translate", "transcribe", "duplex", "extended-thinking", "tts")
 
 
-def best_live_model(client, key: str = "", native: bool = True) -> str:
-    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera.
-    Prefere os de áudio nativo, que soam mais naturais e deixam interromper falando."""
+def _ordem_do_live(nome: str) -> tuple:
+    """O mais novo primeiro. A família nova recomeçou a conta: "gemini-live-1" veio depois do "gemini-4-live"."""
+    nova = re.search(r"gemini-live-(\d+(?:\.\d+)?)(?!.*(?:flash|preview))", nome)
+    if nova:
+        return (1, float(nova.group(1)), nome)
+    antiga = re.search(r"gemini-(?:live-)?(\d+(?:\.\d+)?)", nome)
+    return (0, float(antiga.group(1)) if antiga else 0.0, nome)
+
+
+def best_live_model(client, key: str = "", reserva: bool = False) -> str:
+    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera. `reserva` = o seguinte."""
     if os.environ.get("ATOM_LIVE_MODEL"):
         return os.environ["ATOM_LIVE_MODEL"]
-    ck = f"{key}|{native}"
-    if ck in _live_model_cache:
-        return _live_model_cache[ck]
-    best, best_score = ("gemini-2.5-flash-native-audio-preview-09-2025" if native else "gemini-live-2.5-flash-preview"), -1.0
-    try:
-        for m in client.models.list():
-            name = (getattr(m, "name", "") or "").replace("models/", "")
-            actions = getattr(m, "supported_actions", None) or []
-            low = name.lower()
-            if "bidiGenerateContent" not in actions or not low.startswith("gemini"):
-                continue
-            mv = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
-            is_native = "native-audio" in low
-            # nativo: voz gerada direto pelo modelo (mais natural); sem nativo: usa as mesmas vozes do modo normal
-            score = (float(mv.group(1)) if mv else 0.0) + (5 if is_native == native else 0) + (0.01 if "flash" in low else 0)
-            if score > best_score:
-                best, best_score = name, score
-    except Exception as e:
-        logger.warning(f"Não consegui listar modelos Live do Gemini: {e}")
-    _live_model_cache[ck] = best
-    return best
+    if key not in _live_model_cache:
+        nomes = []
+        try:
+            for m in client.models.list():
+                nome = (getattr(m, "name", "") or "").replace("models/", "")
+                if ("bidiGenerateContent" in (getattr(m, "supported_actions", None) or [])
+                        and nome.lower().startswith("gemini") and not any(t in nome.lower() for t in _LIVE_DE_OUTRO_TIPO)):
+                    nomes.append(nome)
+        except Exception as e:
+            logger.warning(f"Não consegui listar modelos Live do Gemini: {e}")
+        if not nomes:
+            return "gemini-3.8-live" if reserva else "gemini-live-1"  # sem guardar: a lista pode voltar
+        _live_model_cache[key] = sorted(nomes, key=lambda n: _ordem_do_live(n.lower()), reverse=True)
+    nomes = _live_model_cache[key]
+    return nomes[min(int(reserva), len(nomes) - 1)]
+
+
+def recursos_do_live(modelo: str) -> Dict[str, Any]:
+    """`paralelo`: a conversa segue enquanto uma função roda (o 3.1 não sabe fazer isso).
+    `idioma`: sem ele a voz sai com sotaque de inglês; os 2.x descobrem sozinhos e recusam o campo."""
+    familia, versao, _ = _ordem_do_live(modelo.lower())
+    return {"paralelo": bool(familia) or versao != 3.1, "idioma": "pt-BR" if familia or versao >= 3.8 else None}
 
 
 def live_ephemeral_token(key: str) -> str:

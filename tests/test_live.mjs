@@ -93,7 +93,7 @@ test('microfone negado: nem chama o servidor', async () => {
 });
 
 test('não ligou: chave recusada, sem internet e servidor fora são avisos diferentes', async () => {
-  const chave = await ligar({ native: false, google: recusa('API key not valid') });
+  const chave = await ligar({ google: recusa('API key not valid') });
   assert.equal(chave.visto.erro.code, 'chave_recusada');
   assert.equal(chave.visto.sessoes.length, 1, 'chave errada não adianta tentar de novo');
   assert.equal((await ligar({ sessao: { success: false, code: 'limite_do_site', minutes: 12 } })).visto.erro.minutes, 12);
@@ -105,14 +105,56 @@ test('não ligou: chave recusada, sem internet e servidor fora são avisos difer
   comInternet = true;
 });
 
-test('o modelo com a mesma voz não existe na chave: tenta uma vez o outro', async () => {
+test('o modelo mais novo não abre com a chave: tenta uma vez o seguinte', async () => {
   let vez = 0;
-  const { live, visto } = await ligar({ native: false, google: (ws) => (vez++ ? aceita(ws) : recusa('model is not found')(ws)) });
-  assert.deepEqual(visto.sessoes.map((s) => s.native), [false, true]);
+  const { live, visto } = await ligar({ google: (ws) => (vez++ ? aceita(ws) : recusa('model is not found')(ws)) });
+  assert.deepEqual(visto.sessoes.map((s) => s.reserva), [false, true]);
   assert.equal(visto.erro, null);
   assert.equal(live.active, true);
 
-  const nunca = await ligar({ native: false, google: recusa('model is not found') });
+  const nunca = await ligar({ google: recusa('model is not found') });
   assert.equal(nunca.visto.sessoes.length, 2, 'só duas tentativas');
   assert.equal(nunca.visto.erro.code, 'modelo_indisponivel');
+});
+
+const PARALELO = { success: true, auth: 'key', model: 'gemini-live-1', paralelo: true, idioma: 'pt-BR' };
+const guardando = (caixa) => (ws, pedido) => { caixa.push(pedido); if (pedido.setup) aceita(ws); };
+const FUNCOES = [{ name: 'buscar_artigos' }];
+
+test('a conversa segue enquanto a pesquisa roda, e a voz fala português do Brasil', async () => {
+  const caixa = [];
+  const { live } = await ligar({ sessao: PARALELO, voice: 'Kore', functions: FUNCOES, google: guardando(caixa) });
+  const { setup } = caixa[0];
+  assert.equal(setup.tools[1].functionDeclarations[0].behavior, 'NON_BLOCKING');
+  assert.equal(setup.generationConfig.speechConfig.languageCode, 'pt-BR');
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Kore');
+  live.responder({ id: '7', name: 'buscar_artigos' }, { ok: true });
+  assert.deepEqual(caixa.at(-1).toolResponse.functionResponses, [{ id: '7', name: 'buscar_artigos', response: { result: { ok: true } }, scheduling: 'WHEN_IDLE' }]);
+});
+
+test('modelo que não sabe esperar não recebe campos que ele recusa', async () => {
+  const caixa = [];
+  const { live } = await ligar({ functions: FUNCOES, google: guardando(caixa) });
+  assert.equal('behavior' in caixa[0].setup.tools[1].functionDeclarations[0], false);
+  assert.equal('languageCode' in caixa[0].setup.generationConfig.speechConfig, false);
+  live.responder({ id: '7', name: 'buscar_artigos' }, { ok: true });
+  assert.equal('scheduling' in caixa.at(-1).toolResponse.functionResponses[0], false);
+});
+
+test('falou por cima da pesquisa: o resultado ainda chega, como mensagem', async () => {
+  const caixa = [];
+  const { live } = await ligar({ sessao: PARALELO, google: guardando(caixa) });
+  live.handle({ toolCallCancellation: { ids: ['7'] } });
+  live.responder({ id: '7', name: 'buscar_artigos' }, { artigos: ['Attention Is All You Need'] });
+  assert.equal(caixa.at(-1).toolResponse, undefined);
+  assert.match(JSON.stringify(caixa.at(-1)), /Attention Is All You Need/);
+});
+
+test('ao trocar a voz no meio da fala, o que foi dito fica guardado uma vez só', async () => {
+  const { live } = await ligar();
+  const falas = [];
+  live.h.onTurn = (u, a) => falas.push([u, a]);
+  live.userText = 'oi'; live.atomText = 'Olá, tudo';
+  live.fecharVez(); live.stop(true);
+  assert.deepEqual(falas, [['oi', 'Olá, tudo']]);
 });

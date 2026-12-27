@@ -108,6 +108,22 @@ export class Mensagens {
     };
   }
 
+  /** Algo que roda enquanto a conversa continua: uma linha só, sem balão. */
+  tarefa({ label, details }) {
+    const el = criar('div', 'msg', `<p class="msg-ferramenta is-rodando"><i></i><span>${escapar(label)}${details ? ` <small>${escapar(details)}</small>` : ''}</span></p>`);
+    this.caixa.append(el);
+    this.descer();
+    return { pronta: () => this.pararGiro(el) };
+  }
+
+  /** O navegador segurou a aba nova: a pessoa abre com um toque. */
+  site(url) {
+    const el = criar('div', 'msg', `<div class="msg-cartao"><strong>${ic('fora')}<span>${escapar(url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</span></strong><div class="msg-botoes"><a class="botao is-main" target="_blank" rel="noopener noreferrer">Abrir site</a></div></div>`);
+    el.querySelector('a').href = url;
+    this.caixa.append(el);
+    this.descer();
+  }
+
   /* ---------- peças ---------- */
 
   balao(classe, html, { rodape = true, hora = true } = {}) {
