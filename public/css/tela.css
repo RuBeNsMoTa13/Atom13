@@ -135,11 +135,14 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
 .drawer-pe { flex: none; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-color); }
 .drawer-pe .botao { width: 100%; }
 
-/* Vestiário: embaixo do botão no PC, folha que sobe no celular */
+/* Vestiário e Tema: embaixo do botão no PC, folha que sobe no celular */
 .atom-pop {
   position: fixed; top: calc(var(--topo) + 4px); right: 16px; z-index: 150; width: 420px; max-height: calc(100dvh - var(--topo) - 24px);
   display: flex; flex-direction: column; border-radius: 20px; background: var(--bg-card); box-shadow: 0 16px 48px rgba(0, 0, 0, .35), 0 0 0 1px var(--border-color);
 }
+#tema-pop { width: 340px; }
+#tema-pop .escolha { flex: none; margin: 0 16px 12px; }
+#tema-pop .temas { min-height: 0; margin: 0 16px 16px; overflow-y: auto; }
 .atom-body-grid { flex: 1; min-height: 0; padding: 0 16px; overflow-y: auto; }
 .atom-pop-foot { padding: 10px 20px 14px; }
 

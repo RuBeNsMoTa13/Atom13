@@ -453,15 +453,16 @@ export class AjustesController {
       html.dataset.tema = tema.id;
       lembrar('atom_modo', modo);
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tema.bg);
-      this.marcar('[data-modo]', (b) => b.dataset.modo === modo);
-      el('temas').replaceChildren(...THEMES.filter((t) => modoDe(t) === modo).map((t) => {
+      document.querySelectorAll('button[data-modo]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.modo === modo)));
+      // As cores aparecem aqui e no botão Tema do topo
+      document.querySelectorAll('.temas').forEach((lista) => lista.replaceChildren(...THEMES.filter((t) => modoDe(t) === modo).map((t) => {
         const linha = this.linhaDeEscolha(t.name, '', t.id === tema.id, () => { lembrar(`atom_pal_${modo}`, t.id); aplicar(modo); });
         linha.insertAdjacentHTML('afterbegin', `<b class="tema-amostra" aria-hidden="true"><i style="background:${t.bg}"></i><i style="background:${t.line}"></i><i style="background:${t.red}"></i></b>`);
         return linha;
-      }));
+      })));
       this.pintarInicio();
     };
-    this.painel.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => aplicar(b.dataset.modo)));
+    document.querySelectorAll('button[data-modo]').forEach((b) => b.addEventListener('click', () => aplicar(b.dataset.modo)));
     aplicar(html.dataset.modo === 'claro' ? 'claro' : 'escuro');
   }
 
@@ -521,16 +522,19 @@ export class AjustesController {
   /* ---------- painel ---------- */
 
   ligarPainel() {
-    const chave = el('painel-fixo');
-    chave.checked = lembrado('atom_side_panel') === '1';
-    chave.addEventListener('change', () => { lembrar('atom_side_panel', chave.checked ? '1' : '0'); this.posicionarPainel(); });
+    el('painel-btn').addEventListener('click', () => {
+      lembrar('atom_side_panel', lembrado('atom_side_panel') === '1' ? '0' : '1');
+      this.posicionarPainel();
+    });
     aoMudarDeTela(() => this.posicionarPainel());
     this.posicionarPainel();
   }
 
-  /** O painel é um só: mora aqui, ou embaixo dos modos se a pessoa quer ele sempre aberto (PC). */
+  /** O painel é um só: no PC abre embaixo dos modos, no celular mora aqui. */
   posicionarPainel() {
-    const fixo = el('painel-fixo').checked && !celular();
+    const fixo = lembrado('atom_side_panel') === '1' && !celular();
+    el('painel-btn').setAttribute('aria-expanded', String(fixo));
+    el('painel-btn').lastElementChild.textContent = fixo ? 'Esconder painel' : 'Mostrar painel';
     const casa = fixo ? document.querySelector('.hud-telemetry-panel') : el('painel-casa');
     document.body.classList.toggle('side-panel-open', fixo);
     if (el('painel-pc').parentElement !== casa) casa.append(el('painel-pc'));

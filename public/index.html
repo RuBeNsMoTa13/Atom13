@@ -56,7 +56,8 @@
         <button type="button" id="toggle-vault-btn" class="topo-btn" data-gaveta="vault-drawer" title="Suas notas do Obsidian"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg>Meu vault</button>
         <button type="button" id="toggle-researches-btn" class="topo-btn" data-gaveta="researches-drawer" data-count="0" title="Arquivos que o Atom salvou"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>Arquivos</button>
         <button type="button" id="wardrobe-btn" class="topo-btn" title="Trocar o corpo do Atom" aria-haspopup="true" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-cabide"/></svg>Vestiário</button>
-        <button type="button" id="toggle-settings-btn" class="topo-btn" data-gaveta="settings-drawer" title="Modelo, chaves, voz e aparência"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg>Ajustes</button>
+        <button type="button" id="tema-btn" class="topo-btn" title="Claro, escuro e cores" aria-haspopup="true" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-paleta"/></svg>Tema</button>
+        <button type="button" id="toggle-settings-btn" class="topo-btn" data-gaveta="settings-drawer" title="Modelo, chaves e voz"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg>Ajustes</button>
       </nav>
     </header>
 
@@ -71,6 +72,7 @@
           <button type="button" data-ir-modo="foco" title="Modo Foco (tecla F)"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><span>Foco</span><small id="modos-foco-tempo"></small></button>
           <button type="button" data-ir-modo="gestos"><svg class="ic" aria-hidden="true"><use href="#i-mao"/></svg><span>Gestos</span></button>
         </nav>
+        <button type="button" id="painel-btn" class="painel-btn" aria-controls="painel-pc" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-grafico"/></svg><span></span></button>
         <!-- CÂMERA DO MODO FOCO (fixa em cima da Telemetria ou flutuante) -->
         <div id="focus-cam-dock" class="focus-cam-dock hidden">
           <aside id="focus-cam-widget" class="focus-cam-widget size-md" aria-label="Câmera do Modo Foco">
@@ -106,7 +108,7 @@
           </aside>
         </div>
 
-        <!-- PAINEL: medidores, comandos rápidos e terminal. Mora em Ajustes > Painel; no PC dá para deixar aqui -->
+        <!-- PAINEL: medidores, comandos rápidos e terminal. No PC abre aqui, pelo botão embaixo dos modos; no celular mora em Ajustes > Painel -->
         <div id="painel-pc" class="painel-pc">
           <!-- MODO FOCO: card compacto ativo durante sessão -->
           <div id="focus-telemetry-card" class="telemetry-card focus-telemetry-card hidden">
@@ -286,11 +288,11 @@
         <div id="boas-vindas" class="boas-vindas" hidden>
           <div class="msg"><div class="msg-balao">
             <p>Oi! Eu sou o Atom. Converso, pesquiso na internet, leio suas notas e ajudo você a estudar sem se distrair.</p>
-            <p>Para conversar, falta só uma <b>chave de IA</b>. A do Google é grátis e leva um minuto.</p>
+            <p>Para conversar, falta só uma <b>chave de IA</b>. Recomendo a do Google: ela é grátis e também liga o Ao vivo e a minha voz mais natural.</p>
           </div></div>
-          <a class="botao is-main is-largo" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg>Pegar chave grátis no Google</a>
+          <a class="botao is-main is-largo" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg>Abrir o Google AI Studio</a>
           <div data-campo-chave></div>
-          <p class="nota">A chave fica só nesta aba do navegador. Já tem chave da OpenAI, Claude, Groq ou outra? Cole aqui também.</p>
+          <p class="nota">Também aceito chave da OpenAI, Claude, Groq, OpenRouter, DeepSeek, xAI, Mistral e NVIDIA. É só colar aqui. Ela fica só nesta aba do navegador.</p>
         </div>
 
         <!-- O navegador não deixou usar o microfone: explica o que fazer no lugar das mensagens -->
@@ -347,7 +349,7 @@
             <button type="button" class="linha" data-ajustes="locais"><span>Modelos no seu PC</span><span class="linha-valor" id="valor-locais"></span></button>
           </div>
           <div class="grupo">
-            <button type="button" class="linha" data-ajustes="painel"><span class="so-web">Painel</span><span class="so-local">Painel do PC</span></button>
+            <button type="button" class="linha so-cel" data-ajustes="painel"><span class="so-web">Painel</span><span class="so-local">Painel do PC</span></button>
             <button type="button" class="linha so-pc" data-ajustes="atalhos"><span>Atalhos do teclado</span></button>
             <button type="button" class="linha" data-ajustes="avancado"><span>Avançado</span></button>
           </div>
@@ -431,7 +433,7 @@
             <button type="button" data-modo="escuro" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-lua"/></svg>Escuro</button>
             <button type="button" data-modo="claro" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-sol"/></svg>Claro</button>
           </div>
-          <div id="temas" class="grupo" role="radiogroup" aria-label="Cores"></div>
+          <div class="temas grupo" role="radiogroup" aria-label="Cores"></div>
         </div>
 
         <div class="ajustes-pagina" data-pagina="locais" data-titulo="Modelos no seu PC" hidden>
@@ -449,9 +451,6 @@
         </div>
 
         <div class="ajustes-pagina" data-pagina="painel" data-titulo="Painel" hidden>
-          <div class="grupo so-pc">
-            <label class="linha"><span>Deixar aberto na tela<small>Fica embaixo dos modos, na esquerda</small></span><input type="checkbox" id="painel-fixo" class="interruptor"></label>
-          </div>
           <div id="painel-casa"></div>
           <p class="nota so-web">Esta é a versão web. Modelos do Ollama, medidores do PC, abrir aplicativos e o Modo autônomo só existem no Atom instalado no PC.</p>
         </div>
@@ -870,6 +869,19 @@
       </header>
       <div id="body-grid" class="atom-body-grid"></div>
       <div class="atom-pop-foot">O rosto e as reações são os mesmos em todos. Fica salvo neste navegador.</div>
+    </div>
+
+    <!-- TEMA (PC): o mesmo que Ajustes > Aparência, a um toque do topo -->
+    <div id="tema-pop" class="atom-pop hidden" role="dialog" aria-label="Tema">
+      <header class="painel-topo">
+        <h2>Tema</h2>
+        <button type="button" id="tema-fechar" class="painel-fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg>Fechar</button>
+      </header>
+      <div class="escolha" role="radiogroup" aria-label="Claro ou escuro">
+        <button type="button" data-modo="escuro" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-lua"/></svg>Escuro</button>
+        <button type="button" data-modo="claro" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-sol"/></svg>Claro</button>
+      </div>
+      <div class="temas grupo" role="radiogroup" aria-label="Cores"></div>
     </div>
 
     <!-- MENU MAIS DO CELULAR: o que no PC fica no topo e embaixo do Atom -->

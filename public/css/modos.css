@@ -11,7 +11,7 @@
 .modo-btn:hover { border-color: var(--text-secondary); }
 .modo-btn.is-main { background: var(--botao); border-color: var(--botao); color: #fff; }
 .modo-btn.hidden { display: none; }
-:is(.modo-btn, .modos-lista button, .modos-cartoes button, .foco-ajustes-btn, .gestos-item, #modo-voltar):focus-visible {
+:is(.modo-btn, .modos-lista button, .painel-btn, .modos-cartoes button, .foco-ajustes-btn, .gestos-item, #modo-voltar):focus-visible {
   outline: 2px solid var(--cyan-core); outline-offset: 2px;
 }
 
@@ -62,6 +62,13 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .modos-lista button:hover { color: var(--text-primary); }
   .modos-lista button.is-active { background: var(--sel); color: var(--text-primary); }
   .modos-lista button.is-active .ic { color: var(--accent-red); }
+  .so-cel { display: none !important; }
+  .painel-btn {
+    display: flex; align-items: center; gap: 12px; flex: none; min-height: 44px; padding: 0 15px; border: 0; border-radius: 14px;
+    background: none; color: var(--text-muted); font: 500 15px/1 var(--font-hud); text-align: left; cursor: pointer;
+  }
+  .painel-btn .ic { width: 20px; height: 20px; flex: none; }
+  .painel-btn:hover { background: var(--sel); color: var(--text-primary); }
   .hud-telemetry-panel .painel-pc { order: 1; }
   .hud-telemetry-panel .focus-cam-dock { order: 2; margin-top: auto; flex: none; }
 

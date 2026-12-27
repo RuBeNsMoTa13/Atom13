@@ -233,10 +233,11 @@ class JarvisApp {
     });
     this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura) this.fecharLeitura(); });
 
-    // Tocar fora fecha o menu Mais e o Vestiário
+    // Tocar fora fecha o menu Mais, o Vestiário e o Tema
     document.addEventListener('pointerdown', (e) => {
       if (!e.target.closest('#mobile-menu-sheet, [data-mobile-tab="mais"]')) this.alternarMenuMais(false);
       if (!e.target.closest('#wardrobe-pop, #wardrobe-btn, #mobile-menu-sheet')) this.alternarVestiario(false);
+      if (!e.target.closest('#tema-pop, #tema-btn')) this.alternarTema(false);
     });
 
     // Botão clicado com o mouse não fica selecionado: senão o Espaço apertaria ele de novo em vez de falar
@@ -347,6 +348,7 @@ class JarvisApp {
   fecharAJanelaDeCima() {
     if (!this.leitura.classList.contains('hidden')) { this.fecharLeitura(); return true; }
     if (!this.vestiario.classList.contains('hidden')) { this.alternarVestiario(false); return true; }
+    if (!el('tema-pop').classList.contains('hidden')) { this.alternarTema(false); return true; }
     if (!this.menuMais.classList.contains('hidden')) { this.alternarMenuMais(false); return true; }
     if (this.modos?.gestos.fecharAjustes()) return true;
     if (this.ajustes.aberto) {
@@ -532,9 +534,18 @@ class JarvisApp {
     this.menuMais.classList.toggle('hidden', !abrir);
   }
 
+  /** Tema: claro, escuro e cores, sem sair da conversa. Quem pinta e guarda é ajustes.js. */
+  alternarTema(abrir = el('tema-pop').classList.contains('hidden')) {
+    el('tema-pop').classList.toggle('hidden', !abrir);
+    el('tema-btn').setAttribute('aria-expanded', String(abrir));
+    el('tema-btn').classList.toggle('is-ativo', abrir);
+  }
+
   /** Vestiário: corpo do Atom, separado do tema do site. */
   setupVestiario() {
     el('wardrobe-btn').addEventListener('click', () => this.alternarVestiario());
+    el('tema-btn').addEventListener('click', () => this.alternarTema());
+    el('tema-fechar').addEventListener('click', () => this.alternarTema(false));
     el('wardrobe-close').addEventListener('click', () => this.alternarVestiario(false));
     this.guardarSkinOffline();
   }
