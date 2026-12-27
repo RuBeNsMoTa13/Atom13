@@ -384,28 +384,45 @@
         </div>
 
         <div class="ajustes-pagina" data-pagina="voz" data-titulo="Voz" hidden>
-          <div class="escolha" role="radiogroup" aria-label="Tipo de voz">
-            <button type="button" data-engine="natural" role="radio">Natural</button>
-            <button type="button" data-engine="navegador" role="radio">Do navegador</button>
+          <h3 class="rotulo">Nas conversas</h3>
+          <div class="grupo" role="radiogroup" aria-label="Voz das conversas">
+            <div class="linha voz-linha">
+              <button type="button" class="voz-tipo" data-engine="natural" role="radio"><i class="bolinha"></i><span>Voz do Gemini<small id="voz-gemini-nota"></small></span></button>
+              <button type="button" class="voz-nome so-com-live" data-ajustes="voz-gemini" id="voz-gemini-nome"></button>
+              <button type="button" class="botao so-sem-live" data-ajustes="chaves">Pôr chave</button>
+            </div>
+            <div class="linha voz-linha">
+              <button type="button" class="voz-tipo" data-engine="navegador" role="radio"><i class="bolinha"></i><span>Voz do navegador<small>Grátis, sem chave. Soa mais robótica.</small></span></button>
+              <button type="button" class="voz-nome" data-ajustes="voz-navegador" id="voz-navegador-nome"></button>
+            </div>
           </div>
-          <div id="natural-voices" class="vozes"></div>
-          <div id="browser-voice-group" class="ajustes-lista">
-            <select id="voice-select" class="campo" aria-label="Voz do navegador"></select>
-            <button type="button" id="test-voice-btn" class="botao is-largo"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg>Ouvir esta voz</button>
+          <div class="aviso" data-aviso-voz role="alert" hidden></div>
+          <h3 class="rotulo">No Ao vivo</h3>
+          <div class="grupo">
+            <button type="button" class="linha so-com-live" data-ajustes="voz-aovivo"><span>Voz do Gemini<small>É a única que funciona aqui. Se trocar com ele ligado, muda na hora.</small></span><span class="linha-valor" id="voz-aovivo-nome"></span></button>
+            <div class="linha so-sem-live"><span>Desligado<small>O Ao vivo também precisa de uma chave do Google.</small></span></div>
           </div>
-          <div id="voz-aviso" class="aviso" role="alert" hidden></div>
           <div class="grupo">
             <label class="linha"><span>Velocidade</span><span class="linha-valor"><input type="range" id="voice-rate" min="0.8" max="1.5" step="0.05"><output id="voice-rate-val"></output></span></label>
-            <label class="linha" id="voice-pitch-row"><span>Tom</span><span class="linha-valor"><input type="range" id="voice-pitch" min="0.6" max="1.4" step="0.05"><output id="voice-pitch-val"></output></span></label>
             <div class="linha"><span>Testar microfone<small id="mic-teste" role="status"></small></span><button type="button" id="test-mic-hardware-btn" class="botao">Testar</button></div>
           </div>
-          <div class="ajustes-lista so-com-live">
-            <h3 class="rotulo">Voz do Ao vivo</h3>
-            <div class="escolha" role="radiogroup" aria-label="Voz do Ao vivo">
-              <button type="button" data-live-nativo="0" role="radio">Igual à normal</button>
-              <button type="button" data-live-nativo="1" role="radio">Nativa</button>
-            </div>
-            <p id="live-voice-desc" class="nota"></p>
+        </div>
+
+        <div class="ajustes-pagina" data-pagina="voz-gemini" data-titulo="Voz do Gemini" hidden>
+          <div class="aviso" data-aviso-voz role="alert" hidden></div>
+          <div class="vozes" data-vozes="conversa"></div>
+        </div>
+
+        <div class="ajustes-pagina" data-pagina="voz-aovivo" data-titulo="Voz do Ao vivo" hidden>
+          <div class="aviso" data-aviso-voz role="alert" hidden></div>
+          <div class="vozes" data-vozes="aovivo"></div>
+        </div>
+
+        <div class="ajustes-pagina" data-pagina="voz-navegador" data-titulo="Voz do navegador" hidden>
+          <select id="voice-select" class="campo" aria-label="Voz do navegador"></select>
+          <button type="button" id="test-voice-btn" class="botao is-largo"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg>Ouvir esta voz</button>
+          <div class="grupo">
+            <label class="linha"><span>Tom</span><span class="linha-valor"><input type="range" id="voice-pitch" min="0.6" max="1.4" step="0.05"><output id="voice-pitch-val"></output></span></label>
           </div>
         </div>
 

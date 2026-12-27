@@ -50,6 +50,23 @@ export function avisoDoErro(erro, contexto = {}) {
   return { texto, botoes };
 }
 
+/** A voz do Gemini não saiu e quem fala é a do navegador: por quê e o que fazer. */
+export function avisoDaVoz(erro, { testando = false } = {}) {
+  const e = erro || {};
+  const motivos = {
+    sem_chave: ['falta uma chave do Google', ['Trocar a chave', 'chaves']],
+    chave_recusada: ['o Google não aceitou a chave', ['Trocar a chave', 'chaves']],
+    limite: [e.per_day ? 'acabou o uso grátis de hoje' : 'foram muitas falas em pouco tempo'],
+    limite_do_site: ['acabou o uso grátis deste site por agora', ['Trocar a chave', 'chaves']],
+    sem_saldo: ['acabou o crédito da sua conta no Google'],
+    modelo_indisponivel: ['a sua chave não tem acesso a ela'],
+    sem_internet: ['você está sem internet'],
+    servidor_fora: ['não consegui falar com o Atom']
+  };
+  const [motivo, ...botoes] = motivos[e.code] || ['o Google não respondeu'];
+  return { texto: `A voz do Gemini falhou: ${motivo}.${testando ? '' : ' Usei a do navegador.'}`, botoes };
+}
+
 /** O navegador não deixou usar o microfone, ou ele não existe. */
 export function avisoDoMicrofone(nome, { celular = false } = {}) {
   if (nome === 'NotFoundError') {

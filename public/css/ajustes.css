@@ -68,6 +68,14 @@ button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; 
 .linha output { min-width: 42px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
 /* ---------- Vozes ---------- */
+/* A linha tem dois toques: à esquerda, usar esta voz; à direita, o nome dela, que abre a lista */
+.voz-linha { gap: 0; padding: 0; }
+.voz-tipo { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; min-height: 54px; padding: 12px 10px 12px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.voz-nome { flex: none; align-self: stretch; max-width: 45%; padding: 12px 16px 12px 10px; border: 0; background: none; color: var(--text-secondary); font: 400 15px/1.3 var(--font-hud); cursor: pointer; }
+.voz-nome::after { content: '›'; margin-left: 7px; color: var(--text-muted); font-size: 18px; line-height: 1; }
+.voz-linha > .botao { margin-right: 16px; }
+button.linha[data-ajustes="voz-aovivo"] > span:first-child { flex: 1; max-width: none; }
+button.linha[data-ajustes="voz-aovivo"] .linha-valor { flex: none; color: var(--text-secondary); }
 .vozes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .voz { display: flex; align-items: center; min-width: 0; border: 2px solid transparent; border-radius: 14px; background: var(--balao); }
 .voz.is-ativa { border-color: var(--botao); }
@@ -87,7 +95,7 @@ button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; 
 .atalhos dd { margin: 0; color: var(--text-muted); font-size: 15px; font-weight: 400; text-align: right; }
 kbd { display: inline-block; min-width: 28px; padding: 5px 8px; border-radius: 8px; background: var(--sel); color: var(--text-primary); font: 600 14px/1.2 var(--font-hud); text-align: center; }
 
-:is(.linha, .escolha button, .voz button, .interruptor, .linha input[type="range"]):focus-visible { outline: 2px solid var(--cyan-core); outline-offset: -2px; }
+:is(.linha, .escolha button, .voz button, .voz-linha button, .interruptor, .linha input[type="range"]):focus-visible { outline: 2px solid var(--cyan-core); outline-offset: -2px; }
 .interruptor:focus-visible { outline-offset: 2px; }
 
 /* No modo Gestos a conversa não está na tela: Ajustes abre por cima, à direita */
@@ -96,7 +104,7 @@ kbd { display: inline-block; min-width: 28px; padding: 5px 8px; border-radius: 8
 }
 
 @media (max-width: 900px), (max-height: 500px) {
-  .ajustes { position: fixed; inset: 0; z-index: 220; margin: 0; padding-top: env(safe-area-inset-top); border-radius: 0; background: var(--bg-space); }
+  .ajustes { position: fixed; inset: 0; z-index: 220; margin: 0; padding-top: env(safe-area-inset-top); border-radius: 0; }
   .ajustes .painel-topo h2, .historico .painel-topo h2 { font-size: 20px; }
   .ajustes-pagina { padding: 4px max(16px, calc((100% - 640px) / 2)) calc(24px + env(safe-area-inset-bottom)); }
 }

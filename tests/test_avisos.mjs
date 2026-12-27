@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { avisoDoErro, avisoDoMicrofone, daquiA, fraseDoEstado } from '../public/js/avisos.js';
+import { avisoDoErro, avisoDoMicrofone, daquiA, fraseDoEstado, avisoDaVoz } from '../public/js/avisos.js';
 
 const acoes = (aviso) => aviso.botoes.map(([, acao]) => acao);
 
@@ -64,4 +64,11 @@ test('uma frase de estado por vez, e o que está acontecendo agora ganha', () =>
   assert.equal(fraseDoEstado({ semChave: true, celular: true }), 'Atom'); // no celular a falta da chave fica na linha do modelo
   assert.equal(fraseDoEstado({ rosto: 'parado', preparando: true, semChave: true }), 'Preparando');
   assert.equal(fraseDoEstado({ rosto: 'dormindo' }), 'Dormindo');
+});
+
+test('a voz do Gemini falhou: diz o motivo e qual voz entrou no lugar', () => {
+  assert.equal(avisoDaVoz({ code: 'limite', per_day: true }).texto, 'A voz do Gemini falhou: acabou o uso grátis de hoje. Usei a do navegador.');
+  assert.equal(avisoDaVoz({ code: 'sem_internet' }, { testando: true }).texto, 'A voz do Gemini falhou: você está sem internet.');
+  assert.deepEqual(avisoDaVoz({ code: 'chave_recusada' }).botoes, [['Trocar a chave', 'chaves']]);
+  assert.match(avisoDaVoz(null).texto, /o Google não respondeu/);
 });

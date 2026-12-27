@@ -5,7 +5,7 @@
 import { JarvisAPI } from './api.js';
 import { THEMES } from './themes.js';
 import { SERVICOS, servico, fraseDoModelo, nomeDoModelo, ordenarModelos, procurarModelo } from './modelos.js';
-import { avisoDoErro, avisoDoMicrofone } from './avisos.js';
+import { avisoDaVoz, avisoDoErro, avisoDoMicrofone } from './avisos.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
@@ -17,6 +17,9 @@ const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch (e) {} };
 const lembrado = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
 const comVirgula = (n) => n.toFixed(2).replace('.', ',');
+
+/** "Microsoft Daniel - Portuguese (Brazil)" vira "Daniel"; "Google português do Brasil" vira "Google". */
+const nomeCurtoDaVoz = (nome) => String(nome || 'Padrão').replace(/^(Microsoft|Android)\s+/i, '').split(/\s+-\s+|\s*\(|\s+português|\s+Online/i)[0].trim() || 'Padrão';
 
 const PRINCIPAIS = 5; // quantos modelos de cada serviço aparecem antes de "Mostrar todos"
 const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
@@ -105,7 +108,7 @@ export class AjustesController {
   pintar() {
     this.pintarInicio();
     ({ modelo: () => this.pintarModelo(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
-      voz: () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
+      voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
   }
 
   /* ---------- lista principal ---------- */
@@ -121,7 +124,7 @@ export class AjustesController {
     const servicos = app.servicosComChave();
     const n = app.localModels.length;
     el('valor-chaves').textContent = app.preparando ? '' : servicos.length > 1 ? `${servicos.length} conectadas` : SERVICOS[servicos[0]]?.nome || 'Nenhuma';
-    el('valor-voz').textContent = !app.audio.ttsEnabled ? 'Desligada' : app.audio.voiceEngine === 'natural' ? app.audio.geminiVoice : 'Do navegador';
+    el('valor-voz').textContent = !app.audio.ttsEnabled ? 'Desligada' : app.falaComGemini() ? app.audio.geminiVoice : 'Do navegador';
     el('valor-aparencia').textContent = THEMES.find((t) => t.id === document.documentElement.dataset.tema)?.name || '';
     el('valor-locais').textContent = app.preparando ? '' : !app.ollamaAberto ? 'Ollama fechado' : n ? `${n} ${n === 1 ? 'baixado' : 'baixados'}` : 'Nenhum';
     el('sfx-toggle').checked = app.audio.sfxEnabled;
@@ -299,40 +302,66 @@ export class AjustesController {
   /* ---------- voz ---------- */
 
   ligarVoz() {
-    const { audio } = this.app;
-    el('natural-voices').append(...VOZES.map(([nome, jeito]) => {
-      const cartao = document.createElement('div');
-      cartao.className = 'voz';
-      cartao.dataset.voz = nome;
-      cartao.innerHTML = `<button type="button" class="voz-escolher" aria-pressed="false">${nome}<small>${jeito}</small></button><button type="button" class="voz-ouvir" title="Ouvir ${nome}" aria-label="Ouvir ${nome}">${ic('tocar')}</button>`;
-      cartao.querySelector('.voz-escolher').addEventListener('click', () => {
-        audio.geminiVoice = nome;
-        lembrar('atom_voz_gemini', nome);
-        this.pintar();
-      });
-      cartao.querySelector('.voz-ouvir').addEventListener('click', () => this.ouvirVoz('natural', nome, cartao));
-      return cartao;
-    }));
+    const { app } = this;
+    const { audio } = app;
+    this.painel.querySelectorAll('[data-vozes]').forEach((lista) => {
+      const aoVivo = lista.dataset.vozes === 'aovivo';
+      lista.append(...VOZES.map(([nome, jeito]) => {
+        const cartao = document.createElement('div');
+        cartao.className = 'voz';
+        cartao.dataset.voz = nome;
+        cartao.innerHTML = `<button type="button" class="voz-escolher" aria-pressed="false">${nome}<small>${jeito}</small></button><button type="button" class="voz-ouvir" title="Ouvir ${nome}" aria-label="Ouvir ${nome}">${ic('tocar')}</button>`;
+        cartao.querySelector('.voz-escolher').addEventListener('click', () => (aoVivo ? this.escolherVozDoAoVivo(nome) : this.escolherVozDoGemini(nome)));
+        cartao.querySelector('.voz-ouvir').addEventListener('click', () => this.ouvirVoz('natural', nome, cartao));
+        return cartao;
+      }));
+    });
     this.painel.querySelectorAll('[data-engine]').forEach((b) => b.addEventListener('click', () => {
-      audio.voiceEngine = b.dataset.engine;
-      lembrar('atom_voz_motor', b.dataset.engine);
-      this.erroDaVoz = null;
+      if (b.dataset.engine === 'natural' && !app.hasKeyFor('google')) { this.ir('chaves'); return; }
+      this.usarMotor(b.dataset.engine);
       this.pintar();
-    }));
-    this.painel.querySelectorAll('[data-live-nativo]').forEach((b) => b.addEventListener('click', () => {
-      lembrar('atom_live_nativo', b.dataset.liveNativo);
-      this.pintarVoz();
     }));
     el('voice-select').addEventListener('change', (e) => {
       const voz = audio.voices[Number(e.target.value)];
       if (!voz) return;
       audio.selectedVoice = voz;
       lembrar('atom_voz_navegador', voz.name);
+      this.usarMotor('navegador');
+      this.pintar();
     });
     el('test-voice-btn').addEventListener('click', () => this.ouvirVoz('navegador'));
     this.ligarRegua('voice-rate', () => audio.voiceRate, (v) => { audio.voiceRate = v; guardar('voz_velocidade', v); }, (v) => `${comVirgula(v)}x`);
     this.ligarRegua('voice-pitch', () => audio.voicePitch, (v) => { audio.voicePitch = v; guardar('voz_tom', v); }, comVirgula);
     el('test-mic-hardware-btn').addEventListener('click', () => this.testarMicrofone());
+  }
+
+  /** Quem fala nas conversas: "natural" (Gemini) ou "navegador". */
+  usarMotor(motor) {
+    const { audio } = this.app;
+    audio.voiceEngine = motor;
+    audio.falhaDoGemini = null;
+    lembrar('atom_voz_motor', motor);
+    this.erroDaVoz = null;
+  }
+
+  /** Escolher uma voz na lista já passa a usar o tipo dela: ninguém troca de voz para continuar ouvindo a outra. */
+  escolherVozDoGemini(nome) {
+    const { audio } = this.app;
+    // O Ao vivo tem escolha própria: mexer na voz das conversas não muda a dele
+    if (!lembrado('atom_voz_aovivo')) lembrar('atom_voz_aovivo', audio.liveVoice);
+    audio.geminiVoice = nome;
+    lembrar('atom_voz_gemini', nome);
+    this.usarMotor('natural');
+    this.pintar();
+  }
+
+  escolherVozDoAoVivo(nome) {
+    const { app } = this;
+    if (nome === app.audio.liveVoice) return;
+    app.audio.liveVoice = nome;
+    lembrar('atom_voz_aovivo', nome);
+    this.pintar();
+    app.religarAoVivo();
   }
 
   ligarRegua(id, valor, mudar, escrever) {
@@ -357,51 +386,53 @@ export class AjustesController {
   pintarVoz() {
     const { app } = this;
     const { audio } = app;
-    const natural = audio.voiceEngine === 'natural';
-    this.marcar('[data-engine]', (b) => b.dataset.engine === audio.voiceEngine);
-    el('natural-voices').hidden = !natural;
-    el('browser-voice-group').hidden = natural;
-    el('voice-pitch-row').hidden = natural;
-    el('natural-voices').querySelectorAll('.voz').forEach((c) => {
-      const ativa = c.dataset.voz === audio.geminiVoice;
-      c.classList.toggle('is-ativa', ativa);
-      c.firstElementChild.setAttribute('aria-pressed', String(ativa));
+    const natural = app.falaComGemini();
+    this.marcar('[data-engine]', (b) => (b.dataset.engine === 'natural') === natural);
+    el('voz-gemini-nota').textContent = app.preparando || app.hasKeyFor('google')
+      ? 'Natural. Usa sua chave do Google e fala com qualquer modelo.' : 'Precisa de uma chave do Google.';
+    el('voz-gemini-nome').textContent = audio.geminiVoice;
+    el('voz-navegador-nome').textContent = nomeCurtoDaVoz(audio.selectedVoice?.name);
+    el('voz-aovivo-nome').textContent = audio.liveVoice;
+    this.painel.querySelectorAll('[data-vozes]').forEach((lista) => {
+      const escolhida = lista.dataset.vozes === 'aovivo' ? audio.liveVoice : audio.geminiVoice;
+      lista.querySelectorAll('.voz').forEach((c) => {
+        const ativa = c.dataset.voz === escolhida;
+        c.classList.toggle('is-ativa', ativa);
+        c.firstElementChild.setAttribute('aria-pressed', String(ativa));
+      });
     });
+    if (!el('mic-teste').textContent) this.dizerDoMicrofone('Confere se o Atom consegue ouvir você.');
     this.pintarAvisoDaVoz(natural);
-
-    const nativa = lembrado('atom_live_nativo') === '1';
-    this.marcar('[data-live-nativo]', (b) => (b.dataset.liveNativo === '1') === nativa);
-    el('live-voice-desc').textContent = nativa
-      ? 'Responde mais rápido e com mais emoção, mas a voz fica diferente da normal. Vale da próxima vez que você ligar.'
-      : 'Fala com a mesma voz escolhida aqui em cima. Vale da próxima vez que você ligar.';
   }
 
+  /** A voz do Gemini falhou, no teste daqui ou no meio de uma conversa: diz o porquê. */
   pintarAvisoDaVoz(natural) {
-    const caixa = el('voz-aviso');
-    const semChave = natural && !this.app.preparando && !this.app.hasKeyFor('google');
-    caixa.replaceChildren();
-    caixa.hidden = !semChave && !this.erroDaVoz;
-    if (caixa.hidden) return;
-    const { texto, botoes } = semChave || this.erroDaVoz.code === 'sem_chave'
-      ? { texto: 'As vozes naturais usam a chave do Google. Sem ela, o Atom fala com a voz do navegador.', botoes: [['Conectar chave', 'chaves']] }
-      : this.app.avisoDe(this.erroDaVoz);
-    caixa.innerHTML = `<p>${escapar(texto)}</p>`;
-    if (botoes.some(([, acao]) => acao === 'chaves')) caixa.append(botao('Conectar chave', () => this.ir('chaves')));
+    const erro = this.erroDaVoz || (natural && this.app.audio.falhaDoGemini);
+    this.painel.querySelectorAll('[data-aviso-voz]').forEach((caixa) => {
+      caixa.replaceChildren();
+      caixa.hidden = !erro;
+      if (!erro) return;
+      const { texto, botoes } = avisoDaVoz(erro, { testando: erro === this.erroDaVoz });
+      caixa.innerHTML = `<p>${escapar(texto)}</p>`;
+      if (botoes.some(([, acao]) => acao === 'chaves')) caixa.append(botao('Trocar a chave', () => this.ir('chaves')));
+    });
+  }
+
+  dizerDoMicrofone(texto, classe = '') {
+    el('mic-teste').className = classe;
+    el('mic-teste').textContent = texto;
   }
 
   testarMicrofone() {
     const { audio } = this.app;
     const b = el('test-mic-hardware-btn');
-    const nota = el('mic-teste');
     if (audio.isListening) audio.stopListening();
     b.disabled = true;
-    nota.textContent = 'Fale alguma coisa agora';
-    nota.className = '';
-    audio.testMicrophoneHardware((nivel) => { if (nivel > 25) nota.textContent = 'Estou ouvindo você'; }, (maior, erro) => {
+    this.dizerDoMicrofone('Fale alguma coisa agora');
+    audio.testMicrophoneHardware((nivel) => { if (nivel > 25) this.dizerDoMicrofone('Estou ouvindo você'); }, (maior, erro) => {
       b.disabled = false;
       const ouviu = !erro && maior > 25;
-      nota.className = ouviu ? 'is-ok' : 'is-erro';
-      nota.textContent = ouviu ? 'Está funcionando' : erro ? avisoDoMicrofone(erro, { celular: celular() }).texto : 'Não ouvi nada. Veja se o microfone está no mudo ou se é o certo.';
+      this.dizerDoMicrofone(ouviu ? 'Está funcionando' : erro ? avisoDoMicrofone(erro, { celular: celular() }).texto : 'Não ouvi nada. Veja se o microfone está no mudo ou se é o certo.', ouviu ? 'is-ok' : 'is-erro');
       if (ouviu) audio.playCompletionChime();
     });
   }

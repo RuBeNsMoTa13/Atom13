@@ -52,10 +52,14 @@ export class JarvisAudio {
     try {
       this.voiceEngine = localStorage.getItem('atom_voz_motor') || 'natural';
       this.geminiVoice = localStorage.getItem('atom_voz_gemini') || 'Fenrir';
+      this.liveVoice = localStorage.getItem('atom_voz_aovivo') || this.geminiVoice;
     } catch (e) {
       this.voiceEngine = 'natural';
       this.geminiVoice = 'Fenrir';
+      this.liveVoice = 'Fenrir';
     }
+    this.falhaDoGemini = null;   // por que a voz do Gemini não saiu da última vez
+    this.onFalhaDoGemini = null; // avisa o app na primeira falha, não a cada frase
     this.selectedVoice = null;
     this.voices = [];
 
@@ -857,8 +861,10 @@ export class JarvisAudio {
     if (this.voiceEngine !== 'natural') { this.speakBrowser(cleanText); return; }
     const speaking = this.speakNatural(cleanText, this.geminiVoice);
     const token = this.speechToken;
-    speaking.then(() => { this.naturalDown = false; }, () => {
-      this.naturalDown = true;
+    speaking.then(() => { this.falhaDoGemini = null; }, (erro) => {
+      const nova = this.falhaDoGemini?.code !== erro.code;
+      this.falhaDoGemini = erro;
+      if (nova && this.onFalhaDoGemini) this.onFalhaDoGemini(erro);
       // Se mandaram parar enquanto o áudio era buscado, não começa a falar depois
       if (token === this.speechToken) this.speakBrowser(cleanText);
     });
