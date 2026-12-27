@@ -20,7 +20,6 @@ import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.
 import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
 import { celular, aoMudarDeTela, telaAcesa } from './tela.js';
 import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
-import { TOTAL, emMB } from './voz-atom.js';
 
 const el = (id) => document.getElementById(id);
 /** Ícone próprio (sprite em index.html). */
@@ -384,7 +383,6 @@ class JarvisApp {
     document.body.classList.toggle('primeira-vez', primeiraVez);
     el('boas-vindas').hidden = !primeiraVez;
     el('palco-ajuda').hidden = !primeiraVez;
-    this.convidarParaVoz();
     el('conversa-titulo').textContent = primeiraVez ? 'Bem-vindo' : Conversas.get(this.conversationId)?.title || 'Conversa nova';
   }
 
@@ -830,25 +828,10 @@ class JarvisApp {
   async cuidarDaVoz() {
     const { vozAtom, ttsEnabled } = this.audio;
     if (this.preparando) return;
-    if (!ttsEnabled || this.vozDaConversa() !== 'atom') { vozAtom.fechar(); this.convidarParaVoz(); return; }
+    if (!ttsEnabled || this.vozDaConversa() !== 'atom') { vozAtom.fechar(); return; }
     await vozAtom.procurar();
-    // No celular são muitos dados: quem decide é a pessoa. No PC baixa sozinha.
-    if (vozAtom.estado === 'falta' && !celular() && !navigator.connection?.saveData) vozAtom.preparar();
-    this.convidarParaVoz();
-  }
-
-  /** O convite para baixar a voz, no celular e no começo da conversa. Some quando não faz mais sentido. */
-  convidarParaVoz() {
-    const cabe = this.audio.vozAtom.estado === 'falta' && this.audio.ttsEnabled && this.vozDaConversa() === 'atom'
-      && !ler('voz_depois') && !this.messages.length && !this.precisaDeChave();
-    if (cabe && this.convite?.isConnected) return;
-    this.convite?.remove();
-    this.convite = cabe ? this.mensagens.convite({
-      titulo: 'Quer ouvir a minha voz?',
-      texto: `São ${emMB(TOTAL)} MB, uma vez só. Ela fica guardada no seu aparelho, grátis e sem chave.`,
-      botoes: [['Baixar a voz', () => { this.audio.vozAtom.preparar(); this.mostrarFala('Baixando a minha voz. Pode conversar enquanto isso.'); setTimeout(() => this.mostrarFala(null), 4000); }],
-        ['Agora não', () => guardar('voz_depois', true)]]
-    }) : null;
+    // Baixa uma vez só, ao entrar no site. Com a economia de dados ligada no aparelho, espera a pessoa pedir em Ajustes.
+    if (vozAtom.estado === 'falta' && !navigator.connection?.saveData) vozAtom.preparar();
   }
 
   hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
@@ -1508,7 +1491,7 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
-    this.audio.vozAtom.aoMudar = () => { this.convidarParaVoz(); this.ajustes.pintar(); };
+    this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
     this.audio.onFalhaDoGemini = (erro) => {
       if (erro.code !== 'sem_chave') this.mostrarFala(avisoDaVoz(erro).texto, ['Ver a voz', () => this.ajustes.abrir('voz')]);
       this.ajustes.pintar();

@@ -67,7 +67,6 @@
 .msg-cartao strong { display: flex; align-items: flex-start; gap: 9px; font-weight: 700; overflow-wrap: anywhere; }
 .msg-cartao strong .ic { width: 19px; height: 19px; margin-top: 2px; color: var(--accent-red); }
 .msg-cartao p { margin: 0; }
-.msg-cartao strong + p { margin-top: 6px; color: var(--text-secondary); }
 .msg-cartao code { display: block; margin-top: 10px; padding: 11px 12px; border-radius: 10px; background: var(--bg-space); font: 14px/1.45 var(--font-mono); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 .msg-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 

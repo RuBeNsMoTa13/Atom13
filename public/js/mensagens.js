@@ -157,14 +157,6 @@ export class Mensagens {
     return cartao;
   }
 
-  /** Pergunta do Atom que não faz parte da conversa: some quando a pessoa responde. */
-  convite({ titulo, texto, botoes }) {
-    const el = criar('div', 'msg', `<div class="msg-cartao"><strong>${escapar(titulo)}</strong><p>${escapar(texto)}</p></div>`);
-    this.linhaDeBotoes(el, botoes.map(([rotulo, acao], i) => botao(rotulo, () => { el.remove(); acao(); }, { principal: i === 0 })));
-    this.caixa.append(el);
-    return el;
-  }
-
   /** O comando só roda depois do sim da pessoa. */
   cartaoDePermissao({ comando, aoRodar, aoNao }) {
     const cartao = criar('div', 'msg-cartao is-permissao', `<p>Posso rodar este comando no seu PC?</p><code>${escapar(comando)}</code>`);
