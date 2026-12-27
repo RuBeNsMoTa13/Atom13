@@ -193,6 +193,16 @@ def deep_search(query: str, max_results: int = 5, read_top: int = 2, max_chars: 
 _ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
 
 
+def _arxiv_com_insistencia(url: str) -> str:
+    """O arXiv às vezes demora ou recusa: tenta duas vezes, com a pausa de 3 segundos que ele pede entre pedidos."""
+    try:
+        return _http_get(url, timeout=10)
+    except Exception as e:
+        logger.warning(f"arXiv não respondeu, tentando de novo: {e}")
+        time.sleep(3)
+        return _http_get(url, timeout=10)
+
+
 def _search_arxiv_raw(query: str, max_results: int) -> Dict[str, Any]:
     params = urllib.parse.urlencode({
         "search_query": f"all:{query}",
@@ -202,8 +212,7 @@ def _search_arxiv_raw(query: str, max_results: int) -> Dict[str, Any]:
         "sortOrder": "descending",
     })
     try:
-        xml_text = _http_get(f"{ARXIV_API_URL}?{params}", timeout=20)
-        root = ET.fromstring(xml_text)
+        root = ET.fromstring(_arxiv_com_insistencia(f"{ARXIV_API_URL}?{params}"))
         papers = []
         for entry in root.findall("atom:entry", _ATOM_NS):
             def txt(tag: str) -> str:
@@ -230,9 +239,14 @@ def _search_arxiv_raw(query: str, max_results: int) -> Dict[str, Any]:
 
 
 def search_arxiv(query: str, max_results: int = 3) -> Dict[str, Any]:
-    """Busca artigos científicos reais no arXiv (cache TTL de 1 hora)."""
+    """Busca artigos científicos reais no arXiv (cache TTL de 1 hora).
+    Se o site estiver fora do ar, procura as páginas dos artigos na internet: vêm em `da_web`."""
     key = ("arxiv", query.strip().lower(), max_results)
-    return _cached(_arxiv_cache, key, lambda: _search_arxiv_raw(query, max_results))
+    res = _cached(_arxiv_cache, key, lambda: _search_arxiv_raw(query, max_results))
+    if res.get("success"):
+        return res
+    achados = search_web(f"{query} arxiv paper", max_results=max_results + 2).get("results") or []
+    return {**res, "da_web": achados} if achados else res
 
 
 # ---------------------------------------------------------------------------
@@ -258,6 +272,9 @@ def format_search_context(search_data: Dict[str, Any]) -> str:
 
 def format_arxiv_context(arxiv_data: Dict[str, Any]) -> str:
     """Formata artigos do arXiv para injeção no contexto do LLM."""
+    if arxiv_data.get("da_web"):
+        return "O arXiv não respondeu.\n" + format_search_context(
+            {"success": True, "query": arxiv_data["query"], "results": arxiv_data["da_web"]})
     if not arxiv_data.get("success") or not arxiv_data.get("papers"):
         return (f"Nenhum artigo encontrado no arXiv para '{arxiv_data.get('query')}'. "
                 f"Erro: {arxiv_data.get('error', 'Sem resultados')}")

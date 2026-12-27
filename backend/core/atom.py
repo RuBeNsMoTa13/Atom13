@@ -244,7 +244,10 @@ class AtomBrain:
             if res.get("client_action") == "open_url" and res.get("url"):
                 yield {"type": "client_action", "action": "open_url", "url": res["url"]}
 
-            if res.get("success"):
+            if res.get("client_action") == "open_url":
+                context_injection = (f"\n[SITE ENVIADO AO NAVEGADOR]: {res.get('url')} Em uma frase curta, diga que mandou abrir e que, se a aba não "
+                                     "apareceu, é só tocar no botão Abrir site. Não garanta que abriu.")
+            elif res.get("success"):
                 context_injection = f"\n[FOI ABERTO]: {res['message']} Confirme em uma frase curta."
             else:
                 context_injection = f"\n[NÃO FOI ABERTO]: {res['error']} Diga isso em uma frase curta. Não diga que abriu."
@@ -291,8 +294,11 @@ class AtomBrain:
             yield terminou("arxiv_search", arxiv_res)
             context_injection = (
                 "\n" + format_arxiv_context(arxiv_res) +
+                ("\n[INSTRUÇÃO]: Comece dizendo que o arXiv não respondeu e que você procurou na internet. "
+                 "Para cada resultado, dê o título, um resumo curto em português e o link."
+                 if arxiv_res.get("da_web") else
                 "\n[INSTRUÇÃO]: Comece dizendo que os artigos foram encontrados no arXiv (arxiv.org). "
-                "Para cada artigo, dê o título, os autores, o ano, um resumo curto em português e o link."
+                "Para cada artigo, dê o título, os autores, o ano, um resumo curto em português e o link.")
             )
 
         elif tool_name == "read_url":
