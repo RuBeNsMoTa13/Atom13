@@ -93,7 +93,7 @@ def _drop_cookie(response, name: str):
 
 # --- PROTEÇÕES ---
 def _same_site(request: Request):
-    """O CORS do Atom é aberto; aqui só o próprio site pode ler as notas."""
+    """A portaria (seguranca.py) já recusa outros sites; aqui o vault confere de novo antes de mostrar notas."""
     if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
         raise HTTPException(403, "Pedido de outro site recusado.")
     origin = request.headers.get("origin")

@@ -4,8 +4,8 @@
  * - Suporte a 2 monitores, limites verticais (cima/baixo), modo PC + Caderno e landmarks.
  */
 
-const MEDIAPIPE_BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs';
-const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm';
+const MEDIAPIPE_BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs';
+const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const FACE_LANDMARKER_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 /** Biblioteca de visão, baixada uma vez só e usada pelos modos Foco e Gestos. */
@@ -653,6 +653,7 @@ export class FocusVision {
     this.ownsVideo = false;
     this.lastTs = 0;
     this.lastSample = null;
+    this.turn = 0; // muda a cada stop(): um start() antigo percebe que foi cancelado
   }
 
   async ensureLandmarker() {
@@ -761,12 +762,14 @@ export class FocusVision {
     drawFaceLandmarks(ctx, sample.landmarks, width, height, opts);
   }
 
-  async start(videoEl = null) {
+  /** Liga a câmera e baixa o leitor de rosto. onCamera avisa quando a imagem já apareceu. false = desligaram no meio. */
+  async start(videoEl = null, onCamera = null) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Este navegador não oferece suporte à captura de webcam.');
     }
 
     this.stop();
+    const turn = this.turn;
 
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -780,6 +783,10 @@ export class FocusVision {
       audio: false,
     });
 
+    if (turn !== this.turn) {
+      stream.getTracks().forEach((track) => track.stop());
+      return false;
+    }
     this.stream = stream;
 
     if (videoEl) {
@@ -811,7 +818,10 @@ export class FocusVision {
       // Alguns navegadores já iniciam com autoplay
     }
 
+    if (turn !== this.turn) return false;
+    onCamera?.();
     await this.ensureLandmarker();
+    if (turn !== this.turn) return false;
     this.lastTs = 0;
     return true;
   }
@@ -860,6 +870,7 @@ export class FocusVision {
   }
 
   stop() {
+    this.turn++;
     if (this.stream) {
       try {
         this.stream.getTracks().forEach((track) => track.stop());

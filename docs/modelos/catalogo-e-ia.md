@@ -1,7 +1,5 @@
 <!--
-Data/Hora: 2026-10-15T22:47:00-03:00 (UTC-3)
-Branch: Web-Atom
-Commit: 04fe7fe
+Data/Hora: 2026-12-25T18:10:00-03:00 (UTC-3)
 Status: Atualizado
 -->
 
@@ -31,7 +29,7 @@ graph TD
 ```
 
 ### Convenção de Nomenclatura e Prefixos
-- **Modelos em Nuvem:** Identificados pelo prefixo `api:<provider>:<model_id>` (ex: `api:google:gemini-flash-latest`, `api:groq-llama-vision`).
+- **Modelos em Nuvem:** Identificados pelo prefixo `api:<provider>:<model_id>` (ex: `api:google:gemini-flash-latest`, `api:groq:openai/gpt-oss-120b`).
 - **Modelos Locais:** Identificados pelo nome de tag registrado no daemon Ollama (ex: `llama3.2:latest`, `mistral:latest`, `qwen2.5:7b`).
 
 ---
@@ -40,7 +38,7 @@ graph TD
 
 Configurados no arquivo [config/api_models.json](https://github.com/RuBeNsMoTa13/atom13/blob/main/config/api_models.json):
 
-### 2.1. `api:google:gemini-flash-latest` — Gemini Flash (Mais Recente - Auto) ★
+### 2.1. `api:google:gemini-flash-latest` — Gemini Flash (mais novo) ★
 - **Provedor:** Google AI Studio (API v1beta / Google GenAI SDK v2).
 - **ID Técnico:** `gemini-flash-latest` (aponta dinamicamente para o modelo Flash de produção mais moderno do Google).
 - **Variável de Ambiente:** `GEMINI_API_KEY`.
@@ -56,13 +54,8 @@ Configurados no arquivo [config/api_models.json](https://github.com/RuBeNsMoTa13
 - **Visão de Tela (Multimodal):** **Sim (Nativa)**.
 - **Perfil Operacional:** Otimizado para raciocínio lógico rápido, estruturação de código e síntese científica acadêmica com arXiv.
 
-### 2.3. `api:groq-llama-vision` — Groq LLaMA 4 Scout Vision
-- **Provedor:** Groq Cloud (aceleração por hardware LPU — *Language Processing Unit*).
-- **ID Técnico:** `meta-llama/llama-4-scout-17b-16e-instruct`.
-- **Endpoint Base:** `https://api.groq.com/openai/v1`.
-- **Variável de Ambiente:** `GROQ_API_KEY`.
-- **Visão de Tela (Multimodal):** **Sim** — suporta injeção de imagens em base64 DataURL (`image_url`).
-- **Velocidade de Geração:** Superior a **300 tokens por segundo**, ideal para respostas instantâneas no cockpit HUD.
+### 2.3. Modelos de cada chave
+O arquivo acima é só o ponto de partida. Com uma chave conectada, o Atom pergunta ao próprio serviço quais modelos ela libera (`POST /api/models/list`) e mostra essa lista em **Ajustes > Modelo**. Assim um modelo que o serviço desligou some sozinho. Se uma conversa ainda pedir um modelo desligado, o Atom usa o recomendado da chave e avisa na tela (evento `model_changed`).
 
 ---
 
@@ -80,7 +73,7 @@ O arquivo [backend/core/ollama_client.py](https://github.com/RuBeNsMoTa13/atom13
 | **Mistral 7B** | `mistral:latest` | ~4.8 GB | Geração equilibrada de textos e síntese analítica. |
 
 ### 3.2. Download de Modelos pelo HUD (`Ollama Pull`)
-O operador pode baixar qualquer modelo do repositório oficial Ollama diretamente pelo painel **⚙ SISTEMA**:
+O operador pode baixar qualquer modelo do repositório oficial Ollama em **Ajustes > Modelos no seu PC** (só na versão Python):
 1. O usuário informa o identificador (ex: `llama3.2`).
 2. O frontend chama a rota SSE `POST /api/models/pull`.
 3. O backend transmite em tempo real porcentagem, bytes baixados e status de verificação.
@@ -96,7 +89,6 @@ Para evitar travamentos em deploys em nuvem (como Render e Docker, onde o daemon
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Gemini Flash (Auto)** | Google | Sim (1280px JPEG) | Muito Rápida | 1M tokens | Não (Requer Net) | Gratuito / AI Studio |
 | **Gemini 3.6 Flash** | Google | Sim (1280px JPEG) | Muito Rápida | 1M tokens | Não (Requer Net) | Gratuito / AI Studio |
-| **Groq LLaMA 4 Vision** | Groq | Sim (DataURL) | Ultrarrápida (300+ t/s) | 128k tokens | Não (Requer Net) | Gratuito / Groq Cloud |
 | **LLaMA 3.2 (3B)** | Ollama | Não | Rápida (GPU Local) | 8k - 128k | **Sim (100% Offline)** | Gratuito / Local |
 | **Qwen 2.5 Coder (7B)** | Ollama | Não | Média (GPU Local) | 32k tokens | **Sim (100% Offline)** | Gratuito / Local |
 | **DeepSeek R1 (7B)** | Ollama | Não | Raciocínio Profundo | 32k tokens | **Sim (100% Offline)** | Gratuito / Local |
@@ -111,7 +103,7 @@ O A.T.O.M. adota uma política estrita de três camadas para proteção de crede
    - As chaves podem ser definidas no arquivo `.env` na raiz do projeto (que já está explicitamente protegido no `.gitignore`).
    - Variáveis lidas: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`.
 2. **Camada 2 — Memória Volátil da Sessão do Navegador (`sessionStorage`):**
-   - O operador pode inserir ou testar qualquer chave na interface (**⚙ SISTEMA**).
+   - O operador pode inserir ou testar qualquer chave em **Ajustes > Chaves de IA**.
    - A chave é salva exclusivamente no `sessionStorage` da aba aberta.
    - Nenhuma chave inserida pela interface é gravada no disco ou em arquivos `.json` do repositório.
    - A chave é enviada pelo cliente no header `X-Api-Key` ou no payload JSON da requisição ativa.
@@ -126,4 +118,4 @@ No arquivo [backend/core/atom.py](https://github.com/RuBeNsMoTa13/atom13/blob/ma
 
 - **Fallback para Visão:** Se o operador compartilhar a tela (`image_base64` presente) e o modelo ativo for exclusivamente textual (ex: modelos locais do Ollama), o cérebro do A.T.O.M. redireciona a requisição visual automaticamente para `gemini-flash-latest` com aviso informativo no terminal.
 - **Fallback de Chave Ausente:** Se a chave do provedor selecionado não for encontrada no `.env` nem na sessão, o sistema emite um evento SSE de erro instruindo o operador com links diretos para obter a chave gratuita no Google AI Studio ou Groq Cloud.
-- **Sincronização Dinâmica Google Gemini:** O botão **🔄 Sincronizar da API Google** consulta em tempo real a lista de modelos liberados para a sua chave através de `GET https://generativelanguage.googleapis.com/v1beta/models`, preenchendo o HUD com as versões mais recentes disponíveis.
+- **Lista sempre atual:** o botão **Atualizar a lista**, em **Ajustes > Modelo**, pergunta de novo a cada serviço conectado quais modelos a chave libera.

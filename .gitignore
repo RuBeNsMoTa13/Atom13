@@ -6,6 +6,9 @@
 *.pem
 credentials.json
 
+# Modelos que cada pessoa cadastra no próprio PC
+config/meus_modelos.json
+
 # Python
 __pycache__/
 *.py[cod]

@@ -64,7 +64,7 @@ O sistema conta com um cockpit HUD imersivo estilo sci-fi com animação quânti
 | **Pesquisa** | `ddgs`, Jina Reader, arXiv XML API | Coleta de dados web e artigos científicos |
 | **Frontend UI** | HTML5 Semântico, Vanilla CSS Moderno | Cockpit HUD, tokens HSL/Hex, micro-animações |
 | **Canvas** | HTML5 2D Context | Reator atômico quântico reativo |
-| **Áudio & Voz** | Web Speech API, Web Audio API | Síntese TTS, transcrição STT e SFX |
+| **Áudio & Voz** | Voz do Atom (Piper + ONNX Runtime Web, no aparelho), Web Speech API, Web Audio API | Síntese TTS, transcrição STT e SFX |
 | **Deploy** | Procfile, Render, Docker | Inicialização automática em nuvem |
 
 ---

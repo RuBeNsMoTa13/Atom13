@@ -9,6 +9,8 @@ const PASSOS_MAX = 210;
 const FORCA_MIN = 0.35; // parte do movimento que precisa estar no mesmo ritmo
 const BALANCO_MIN = 0.012; // em larguras de ombro: menos que isso é a pessoa parada
 const SEM_VER_MS = 30000; // a câmera perdeu o corpo: mantém o ritmo por este tempo
+const LEITURAS_MIN = 5.5; // por segundo; com menos que isso, correr rápido se confunde com andar
+const LENTA_MS = 7000; // tanto tempo vendo o corpo sem conseguir contar quer dizer aparelho lento
 export const CORRENDO = 138; // passos por minuto que separam andar de correr
 
 const NARIZ = 0;
@@ -34,15 +36,14 @@ export function lerCorpo(pontos, aspecto) {
   };
 }
 
-/** Passos por minuto nas amostras { t, altura, largura }; 0 quando não há um ritmo claro. */
+/** Passos por minuto nas amostras { t, altura, largura }; 0 quando não há um ritmo claro, null quando há leituras de menos para dizer. */
 export function contarPassos(amostras) {
   const n = amostras.length;
-  if (n < 24) return 0;
+  const duracao = n ? (amostras[n - 1].t - amostras[0].t) / 1000 : 0;
+  if (duracao < 3.5 || n / duracao < LEITURAS_MIN) return null;
   const largura = mediana(amostras.map((a) => a.largura));
   const t0 = amostras[0].t;
   const t = amostras.map((a) => (a.t - t0) / 1000);
-  const duracao = t[n - 1];
-  if (duracao < 3.5) return 0;
   // Tira a posição média e o quanto a pessoa foi para a frente ou para trás na esteira
   const y = amostras.map((a) => a.altura / largura);
   const mt = t.reduce((s, v) => s + v, 0) / n;
@@ -56,7 +57,8 @@ export function contarPassos(amostras) {
 
   const forcas = [];
   let melhor = 0;
-  for (let p = PASSOS_MIN; p <= PASSOS_MAX; p++) {
+  const teto = Math.min(PASSOS_MAX, Math.floor(30 * n / duracao)); // acima da metade das leituras, o número seria reflexo de outro
+  for (let p = PASSOS_MIN; p <= teto; p++) {
     const w = 2 * Math.PI * p / 60;
     let c = 0;
     let s = 0;
@@ -96,6 +98,8 @@ export class Corrida {
     this.antes = null;
     this.contadoEm = -Infinity;
     this.vistoEm = null;
+    this.semContaEm = null; // desde quando vejo o corpo mas não consigo contar
+    this.lenta = false;
     this.postura = new Postura();
   }
 
@@ -133,7 +137,17 @@ export class Corrida {
     }
     // Acabou de voltar para a câmera: espera juntar movimento antes de mudar o número
     if (this.passos && agora - this.amostras[0].t < 3500) return;
-    this.ultimas.push(contarPassos(this.amostras));
+    const passos = contarPassos(this.amostras);
+    // Aparelho lento ou mão na frente: faltar leitura não quer dizer que a pessoa parou
+    if (passos === null) {
+      this.semContaEm ??= agora;
+      this.lenta = agora - this.semContaEm > LENTA_MS;
+      if (agora - this.semContaEm > SEM_VER_MS) { this.passos = 0; this.ultimas = []; }
+      return;
+    }
+    this.semContaEm = null;
+    this.lenta = false;
+    this.ultimas.push(passos);
     if (this.ultimas.length > 3) this.ultimas.shift();
     this.passos = this.ultimas.length < 3 ? 0 : mediana(this.ultimas);
   }

@@ -24,6 +24,14 @@ export function nivelDoVault(paths, pasta = '') {
   return { pasta, itens };
 }
 
+/** O mesmo nível, com o manual do Atom sempre em primeiro no começo da lista. `manual` = { pasta, notas }. */
+export function nivelComManual(paths, pasta, manual) {
+  if (pasta === manual.pasta) return nivelDoVault(manual.notas, pasta);
+  const nivel = nivelDoVault(paths, pasta);
+  if (nivel.pasta !== nivelDoVault(paths).pasta) return nivel;
+  return { ...nivel, itens: [{ tipo: 'pasta', nome: 'Manual', caminho: manual.pasta, manual: true }, ...nivel.itens] };
+}
+
 /** Pasta de cima que realmente mostra outra coisa; null quando já está no começo. */
 export function pastaDeCima(paths, pasta) {
   if (pasta === nivelDoVault(paths).pasta) return null;
@@ -137,6 +145,13 @@ export function luzDaCamera(media) {
   return Math.max(0.55, Math.min(2.4, 62 / Math.max(media, 1)));
 }
 
+/** Luz da imagem escolhida nos Ajustes: 'auto' ou de 1 (mais escura) a 5 (mais clara). O 3 deixa a imagem como a câmera manda. */
+export const LUZES = { 1: 0.55, 2: 0.75, 3: 1, 4: 1.5, 5: 2.2 };
+
+export function luzDaImagem(escolha, media) {
+  return LUZES[escolha] ?? luzDaCamera(media);
+}
+
 const JUNTAR_MS = 90;
 
 /** Diz que gesto a mão está fazendo: 'aponta', 'pinca', 'palma' ou null (mão relaxada). */
@@ -232,6 +247,9 @@ const COMANDOS = [
   ['anterior', /^(anterior|nota anterior)$/],
   ['mais', /^(mais|mais notas|outras)$/],
   ['voltar', /^(volta|voltar|volte|notas|minhas notas)$/],
+  ['comecar', /^(comecar|comeca|comece)$/],
+  ['terminar', /^(terminar|termina|termine)$/],
+  ['manual', /^(?:(?:abre|abra|abrir)\s+)?(?:o\s+)?(?:manual|comandos|ajuda)$/],
   ['sair', /^(sair|sai|sair dos gestos)$/]
 ];
 
@@ -278,10 +296,10 @@ export function simOuNao(frase) {
   return { sim: false, outra };
 }
 
-/** "3 pastas e 2 notas" */
+/** "3 pastas e 2 notas", sem contar o manual, que não é da pessoa */
 export function contarItens(itens) {
   const conta = (tipo) => {
-    const n = itens.filter((i) => i.tipo === tipo).length;
+    const n = itens.filter((i) => i.tipo === tipo && !i.manual).length;
     return n ? `${n} ${tipo}${n > 1 ? 's' : ''}` : '';
   };
   return [conta('pasta'), conta('nota')].filter(Boolean).join(' e ') || 'vazia';

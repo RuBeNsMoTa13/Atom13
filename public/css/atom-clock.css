@@ -137,7 +137,7 @@
 .atom-pomodoro-clock.is-atom-clock .pomo-atom .ck-atom-flip,
 .atom-pomodoro-clock.is-atom-clock .pomo-atom .ck-atom-nixie { margin: 0 -14px; width: calc(100% + 28px); }
 .atom-pomodoro-clock.is-atom-clock { padding: 0 4px 6px; align-self: flex-end; }
-@media (max-width: 760px) {
+@media (max-width: 900px), (max-height: 500px) {
   .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: 36px; }
   html.atom-grande .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: 84px; }
   .hud-centerstage .atom-pomodoro-clock.is-atom-clock .pomo-atom .ck { margin: 0; width: 100%; }

@@ -1,20 +1,22 @@
 /**
- * MODO ESTEIRA, dentro do Gestos: conta a corrida pela câmera frontal.
- * Duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
+ * MODO ESTEIRA: conta a corrida pela câmera frontal. Usa a mesma mão, voz e notas do Gestos.
+ * Começa em "inicio" e corre em duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
  */
 import { carregarMediaPipe } from './focus-vision.js';
-import { Corrida, lerCorpo, relogio, numero } from './esteira-logica.js';
+import { Corrida, CORRENDO, lerCorpo, relogio, numero } from './esteira-logica.js';
 
 const MODELO_CORPO = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const INTERVALO_MS = 100; // 10 leituras por segundo bastam para contar passos e sobra tempo para a mão
-const INTERVALO_LENTO_MS = 140;
 const CUSTO_ALTO_MS = 45;
+const ESPERA_MAXIMA_MS = 170; // aparelho lento: mais que isso entre duas leituras do corpo e a conta dos passos falha
+const CORPO_POR_MAO = 4; // e a mão fica com um quadro a cada tantos do corpo
 const OSSOS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]];
 const AVISOS = {
   'ombro-esquerdo': 'Ombro esquerdo caído',
   'ombro-direito': 'Ombro direito caído',
   cabeca: 'Levante a cabeça e solte os ombros'
 };
+const ENSINAR_MS = 8000; // no começo o Atom explica como usar os botões; depois fala da corrida
 const TOQUE_SEM_QUERER_MS = 5000;
 const KM_PARA_CORRIGIR = 0.5; // antes disso, um passo de 0,1 km ensinaria errado
 const GUARDADO = 'atom_esteira_ajuste';
@@ -24,31 +26,38 @@ export class Esteira {
   /** `gestos` = o GestosController em que ela roda. */
   constructor(gestos) {
     this.gestos = gestos;
-    this.vista = null; // null | corrida | notas | resumo
-    this.painel = el('esteira-corrida');
-    this.resumo = el('esteira-resumo');
+    this.vista = null; // null (modo Gestos) | inicio | corrida | notas | resumo
+    this.telas = { inicio: el('esteira-inicio'), corrida: el('esteira-corrida'), resumo: el('esteira-resumo') };
+    this.resumo = this.telas.resumo;
     this.faixa = el('esteira-faixa');
-    this.botao = el('esteira-btn');
-    this.botao.addEventListener('click', () => (this.correndo ? this.terminar() : this.comecar()));
+    el('esteira-comecar-btn').addEventListener('click', () => this.comecar());
+    el('esteira-btn').addEventListener('click', () => this.terminar());
     el('esteira-notas-btn').addEventListener('click', () => this.mostrar('notas'));
     el('esteira-parar-btn').addEventListener('click', () => this.terminar());
     this.faixa.addEventListener('click', () => this.mostrar('corrida'));
-    el('esteira-pronto-btn').addEventListener('click', () => this.fechar());
+    el('esteira-pronto-btn').addEventListener('click', () => this.abrir());
     el('esteira-menos-btn').addEventListener('click', () => this.corrigir(-0.1));
     el('esteira-mais-btn').addEventListener('click', () => this.corrigir(0.1));
   }
 
   get tempo() { return (this.fim ?? performance.now()) - this.inicio; }
   get correndo() { return this.vista === 'corrida' || this.vista === 'notas'; }
-  /** Os números grandes ou o resumo estão por cima das notas. */
-  get cobrindo() { return this.vista === 'corrida' || this.vista === 'resumo'; }
+  /** Uma tela da Esteira está por cima das notas. */
+  get cobrindo() { return !!this.telas[this.vista]; }
 
   /** Botões que o dedo pode escolher na vista atual. */
   get botoes() {
-    return [...(this.vista === 'corrida' ? this.painel : this.resumo).querySelectorAll('button')].filter((b) => b.offsetParent);
+    return [...this.telas[this.vista].querySelectorAll('button')].filter((b) => b.offsetParent);
+  }
+
+  /** Tela de entrada: a corrida só conta depois do Começar. */
+  abrir() {
+    this.fechar();
+    this.mostrar('inicio');
   }
 
   comecar() {
+    if (this.correndo) return;
     this.corrida = new Corrida(this.ajusteGuardado());
     this.corpo = null;
     this.erro = false;
@@ -84,7 +93,6 @@ export class Esteira {
     this.vista = vista;
     const { palco } = this.gestos;
     if (vista) palco.dataset.esteira = vista; else delete palco.dataset.esteira;
-    this.botao.textContent = this.correndo ? 'Terminar' : 'Esteira';
     this.pintar();
     this.gestos.posicionar();
     this.gestos.dicas();
@@ -98,7 +106,7 @@ export class Esteira {
     this.gestos.pausar();
     clearInterval(this.relogio);
     this.fim = performance.now();
-    if (!this.corrida.km && this.tempo < TOQUE_SEM_QUERER_MS) { this.fechar(); return; }
+    if (!this.corrida.km && this.tempo < TOQUE_SEM_QUERER_MS) { this.abrir(); return; }
     this.kmFinal = this.corrida.km;
     this.mostrar('resumo');
   }
@@ -126,9 +134,18 @@ export class Esteira {
   }
 
   // ---------- CÂMERA ----------
-  /** Está na hora de ler o corpo? Nesse quadro a mão espera, para o celular não fazer as duas contas juntas. */
+  /**
+   * Está na hora de ler o corpo? Nesse quadro a mão espera, para o celular não fazer as duas contas juntas.
+   * Em aparelho lento o corpo vai na frente, até a pessoa apontar: aí os dois se revezam.
+   */
   naHora(agora) {
-    return this.correndo && !!this.detector && agora - (this.lidoEm ?? -Infinity) >= (this.custo > CUSTO_ALTO_MS ? INTERVALO_LENTO_MS : INTERVALO_MS);
+    if (!this.correndo || !this.detector) return false;
+    const passou = agora - (this.lidoEm ?? -Infinity);
+    if (!(this.custo > CUSTO_ALTO_MS)) return passou >= INTERVALO_MS;
+    const vezDaMao = this.seguidas >= (this.gestos.contagem.apontando(agora) ? 1 : CORPO_POR_MAO);
+    const corpo = !vezDaMao && passou + this.custo > ESPERA_MAXIMA_MS;
+    this.seguidas = corpo ? (this.seguidas || 0) + 1 : 0;
+    return corpo;
   }
 
   ler(quadro, agora, apontando) {
@@ -160,10 +177,11 @@ export class Esteira {
     if (this.erro) return ['Não consegui preparar a leitura do corpo', true];
     if (!this.detector || gestos.webcam === 'ligando') return ['Preparando a câmera…'];
     if (!lerCorpo(this.corpo, 1)) return ['Deixe seus ombros aparecerem', true];
+    if (corrida.lenta) return ['Este aparelho está lento para contar os passos', true];
     if (!corrida.passos) return [corrida.movimento ? 'Parado' : 'Pode começar, eu conto sozinho'];
     const { aviso, aprendendo } = corrida.postura;
     if (aviso) return [AVISOS[aviso], true];
-    return [aprendendo ? 'Conhecendo sua postura…' : 'Postura boa'];
+    return [aprendendo ? 'Conhecendo sua postura…' : corrida.passos >= CORRENDO ? 'Correndo' : 'Andando'];
   }
 
   pintar() {
@@ -174,13 +192,10 @@ export class Esteira {
     const passos = String(corrida.passos);
     const tempo = relogio(this.tempo);
     const [texto, alerta = false] = this.situacao();
-    el('esteira-kmh').textContent = kmh;
-    el('esteira-passos').textContent = passos;
+    el('esteira-kmh').textContent = kmh.replace('~', ''); // o resumo avisa que é estimado
     el('esteira-tempo').textContent = tempo;
-    el('esteira-km').textContent = `~${numero(corrida.km, 2)}`;
-    const linha = el('esteira-postura');
-    if (linha.textContent !== texto) linha.textContent = texto;
-    linha.classList.toggle('is-alerta', alerta);
+    el('esteira-km').textContent = `${numero(corrida.km, 2)} km`;
+    if (this.vista === 'corrida') this.gestos.dicas(); // quem fala da postura é o Atom, embaixo
     const [a, b, c] = this.faixa.querySelectorAll('strong');
     a.textContent = tempo;
     b.textContent = kmh;
@@ -203,7 +218,11 @@ export class Esteira {
 
   /** Texto de baixo, ao lado do Atom; null quando quem fala é o Gestos. */
   dica() {
-    if (this.vista === 'corrida') return ['Aponte para o botão por 1 segundo.', 'A corrida conta sozinha.'];
+    if (this.vista === 'inicio') return [this.gestos.webcam === 'erro' ? 'Preciso da câmera para contar a corrida.' : 'Aponte para Começar por 1 segundo.', this.gestos.ouvido ? 'Ou fale: “Atom, começar”' : ''];
+    if (this.vista === 'corrida') {
+      const [texto, alerta] = this.situacao();
+      return !alerta && this.tempo < ENSINAR_MS ? ['Aponte para o botão por 1 segundo.', ''] : [texto, '', alerta];
+    }
     if (this.vista === 'resumo') return ['Corrida terminada.', 'Bom treino!'];
     return null;
   }

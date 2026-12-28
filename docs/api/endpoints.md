@@ -1,7 +1,5 @@
 <!--
-Data/Hora: 2026-10-15T22:39:00-03:00 (UTC-3)
-Branch: Web-Atom
-Commit: 7dce1c2
+Data/Hora: 2026-12-25T12:15:00-03:00 (UTC-3)
 Status: Atualizado
 -->
 
@@ -33,28 +31,42 @@ Retorna o estado geral de saúde dos subsistemas do A.T.O.M.
 ---
 
 ### `GET /api/models`
-Retorna a lista combinada de modelos de IA locais (via Ollama) e modelos de API em nuvem catalogados.
+Modelos baixados no Ollama, catálogo de modelos de API e quais serviços já têm chave guardada no servidor.
 - **Resposta `200 OK`:**
   ```json
   {
-    "local_models": ["llama3.2:latest", "mistral:latest"],
+    "success": true,
+    "local_models": [{ "name": "llama3.2:latest" }],
     "api_models": [
       {
         "id": "api:google:gemini-flash-latest",
-        "name": "Gemini Flash (Mais Recente - Auto)",
+        "name": "Gemini Flash (mais novo)",
         "provider": "google",
-        "has_env_key": true
-      },
-      {
-        "id": "api:groq-llama-vision",
-        "name": "Groq LLaMA 4 Scout Vision",
-        "provider": "groq",
-        "has_env_key": false
+        "model_id": "gemini-flash-latest",
+        "has_env_key": true,
+        "mine": false
       }
     ],
-    "default_model": "api:google:gemini-flash-latest"
+    "env_providers": ["google"],
+    "default_model": "api:google:gemini-flash-latest",
+    "limite_por_hora": 0
   }
   ```
+`mine` marca os modelos que a pessoa cadastrou. Eles ficam em `config/meus_modelos.json`, fora do git.
+`limite_por_hora` vem de `ATOM_RATE_LIMIT_PER_HOUR` e só vale na nuvem, para quem usa a chave do site. `0` quer dizer sem limite.
+
+### `POST /api/models/list`
+Modelos que uma chave libera de verdade. A chave vai no corpo, nunca no endereço.
+- **Corpo:** `{ "provider": "google", "session_key": "AQ...", "check": true }`. Com `check`, confere se a chave vale.
+- **Resposta:** `{ "success": true, "models": [...], "recommended": "api:google:gemini-3.8-flash" }` ou `{ "success": false, "models": [], "code": "chave_recusada", ... }`.
+
+### `POST /api/models/api`, `DELETE /api/models/api/{id}` e `POST /api/models/api/test`
+Cadastrar, apagar (os dois só no PC; na nuvem respondem `403`) e testar um modelo de API.
+- **Teste:** `{ "provider": "groq", "model_id": "", "api_key": "gsk_...", "base_url": "" }`. Sem modelo, testa com o recomendado da chave. Responde `{ "success": true, "model": "..." }` ou `{ "success": false, "code": "...", ... }`.
+
+### `POST /api/cmd/execute`
+Roda no PC o comando que a pessoa confirmou na tela.
+- **Corpo:** `{ "id": "código que veio em confirm_command" }`. O código vale uma vez, por 5 minutos. Na nuvem responde `403`.
 
 ---
 
@@ -113,10 +125,13 @@ Endpoint central de conversação multimodal, pesquisa e execução de comandos.
   "model": "api:google:gemini-flash-latest",
   "temperature": 0.7,
   "autonomous": true,
-  "session_key": "AIzaSy...",
-  "image_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+  "session_key": "AQ...",
+  "image_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg...",
+  "command_id": null
 }
 ```
+
+`command_id` é o código do comando que a pessoa confirmou na tela (veja `confirm_command`).
 
 ### 2.2. Protocolo de Eventos SSE (`text/event-stream`)
 Cada linha enviada pelo backend segue o formato padrão `data: <JSON>\n\n`.
@@ -124,10 +139,11 @@ Cada linha enviada pelo backend segue o formato padrão `data: <JSON>\n\n`.
 | Tipo de Evento (`type`) | Payload Exemplo | Descrição |
 | :--- | :--- | :--- |
 | `token` | `{"type": "token", "content": "Analisando"}` | Token de texto emitido em tempo real. |
-| `tool_start` | `{"type": "tool_start", "tool": "web_search", "label": "Pesquisa Web", "details": "Buscando 'IA'..."}` | Disparado antes de executar uma ferramenta. |
-| `tool_end` | `{"type": "tool_end", "tool": "web_search", "success": true}` | Disparado após término da ferramenta. |
+| `tool_start` | `{"type": "tool_start", "tool": "web_search", "label": "Pesquisando na internet", "details": "IA"}` | Disparado antes de executar uma ferramenta. |
+| `tool_end` | `{"type": "tool_end", "tool": "web_search", "success": true, "data": {...}}` | Disparado após término da ferramenta. |
+| `confirm_command` | `{"type": "confirm_command", "id": "...", "command": "dir", "dangerous": false}` | Pede o sim da pessoa antes de rodar um comando no PC. Nada rodou ainda. |
 | `client_action` | `{"type": "client_action", "action": "open_url", "url": "https://arxiv.org/abs/..."}` | Comanda o navegador do cliente a abrir uma URL em nova aba. |
-| `report_created` | `{"type": "report_created", "filename": "dossie_123.md", "download_url": "/api/researches/dossie_123.md/download"}` | Notifica que um dossiê foi gerado e disponibiliza o download imediato. |
-| `file_created` | `{"type": "file_created", "data": {"filename": "dossie_123.md", "title": "IA"}}` | Metadados do arquivo gravado. |
+| `model_changed` | `{"type": "model_changed", "provider": "google", "from": "gemini-x", "to": "gemini-3.8-flash"}` | O modelo pedido não existe mais e o Atom usou outro. |
+| `report_created` | `{"type": "report_created", "filename": "ia.md", "title": "IA", "content": "...", "download_url": "/api/researches/ia.md/download"}` | Notifica que um arquivo foi gerado e disponibiliza o download imediato. |
 | `stream_end` | `{"type": "stream_end", "full_content": "Resposta completa..."}` | Finalização do streaming da mensagem. |
-| `error` | `{"type": "error", "error": "Chave de API inválida"}` | Emissão de falha operacional. |
+| `error` | `{"type": "error", "code": "chave_recusada", "provider": "google", "model": "...", "error": "..."}` | Falha com nome. A tela explica cada código em português simples (`backend/core/erros.py`). |

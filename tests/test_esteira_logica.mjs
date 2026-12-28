@@ -77,6 +77,38 @@ test('celular travado não inventa distância', () => {
   assert.ok(c.km - antes < 0.01);
 });
 
+test('aparelho lento: faltar leitura não vira "parado", e a tela sabe que está lento', () => {
+  const lento = (corrida, relogio, segundos, ritmo, passoMs) => {
+    for (const fim = relogio.t + segundos * 1000; relogio.t < fim;) {
+      relogio.t += passoMs;
+      const y = 0.6 + 0.017 * Math.sin(2 * Math.PI * ritmo / 60 * relogio.t / 1000);
+      corrida.passo(lerCorpo(pontos({ y }), ASPECTO), relogio.t);
+    }
+  };
+  const r = { t: 0 };
+  const c = new Corrida();
+  andar(c, r, 12, 107);
+  lento(c, r, 6, 107, 280); // umas 18 leituras na janela
+  assert.ok(Math.abs(c.passos - 107) <= 2, 'segura o ritmo de antes');
+  lento(c, r, 6, 107, 280);
+  assert.equal(c.lenta, true);
+  andar(c, r, 8, 107);
+  assert.equal(c.lenta, false);
+  assert.ok(Math.abs(c.passos - 107) <= 2);
+
+  const desdeOComeco = new Corrida();
+  lento(desdeOComeco, r, 15, 107, 280);
+  assert.equal(desdeOComeco.passos, 0);
+  assert.equal(desdeOComeco.lenta, true);
+
+  for (const ritmo of [107, 130, 154]) {
+    const seis = new Corrida();
+    lento(seis, r, 15, ritmo, 170); // umas seis leituras por segundo ainda bastam
+    assert.ok(Math.abs(seis.passos - ritmo) <= 3, `${ritmo} virou ${seis.passos}`);
+    assert.equal(seis.lenta, false);
+  }
+});
+
 test('distância acompanha a velocidade, e corrigir ensina a próxima corrida', () => {
   const r = { t: 0 };
   const c = new Corrida();
@@ -125,7 +157,7 @@ test('levantar a mão para apontar não vira aviso de postura', () => {
 test('ombros escondidos ou longe não valem; relógio passa de uma hora', () => {
   assert.equal(lerCorpo(null, 1), null);
   assert.equal(lerCorpo(pontos({ visibilidade: 0.2 }), ASPECTO), null);
-  assert.equal(contarPassos([]), 0);
+  assert.equal(contarPassos([]), null);
   assert.equal(new Postura().aviso, null);
   assert.equal(relogio(251000), '4:11');
   assert.equal(relogio(3725000), '1:02:05');
