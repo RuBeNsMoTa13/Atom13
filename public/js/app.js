@@ -14,6 +14,7 @@ import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
 import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
+import { gasto, dinheiro, valorDe } from './gasto.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
@@ -80,6 +81,7 @@ class JarvisApp {
     this.mensagens = new Mensagens(el('chat-messages'));
     this.setupConversaMode();
     this.ajustes = new AjustesController(this);
+    gasto.aoMudar = () => this.pintarGasto();
     this.setupEventListeners();
     this.setupKeyboardShortcuts();
     this.setupLive();
@@ -269,6 +271,7 @@ class JarvisApp {
     if (!semFecharMenu.includes(acao)) this.alternarMenuMais(false);
     const acoes = {
       modelo: () => this.ajustes.abrir(this.precisaDeChave() ? 'chaves' : 'modelo'),
+      gasto: () => (this.ajustes.aberto && this.ajustes.pagina === 'gasto' ? this.ajustes.fechar() : this.ajustes.abrir('gasto')),
       chaves: () => this.ajustes.abrir('chaves'),
       aparencia: () => this.ajustes.abrir('aparencia'),
       ajustes: () => (this.ajustes.aberto ? this.ajustes.fechar() : this.ajustes.abrir()),
@@ -379,11 +382,22 @@ class JarvisApp {
     const espera = navigator.onLine === false ? 'Sem internet' : 'Preparando';
     const modelo = this.preparando && !this.currentModel ? espera : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
     document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = modelo; });
+    this.pintarGasto();
     document.body.classList.toggle('sem-chave', semChave);
     document.body.classList.toggle('primeira-vez', primeiraVez);
     el('boas-vindas').hidden = !primeiraVez;
     el('palco-ajuda').hidden = !primeiraVez;
     el('conversa-titulo').textContent = primeiraVez ? 'Bem-vindo' : Conversas.get(this.conversationId)?.title || 'Conversa nova';
+  }
+
+  /** Sempre à vista, em todos os modos: o modelo em uso e quanto já foi gasto hoje. */
+  pintarGasto() {
+    const mostrar = !!this.currentModel && !this.precisaDeChave();
+    document.body.classList.toggle('com-gasto', mostrar);
+    if (!mostrar) return;
+    const valor = `${valorDe(gasto.resumo().hoje)} hoje`;
+    document.querySelectorAll('[data-gasto-hoje]').forEach((e) => { e.textContent = valor; });
+    if (this.ajustes.aberto) this.ajustes.pintar();
   }
 
   /** Falar vira Enviar enquanto ouve e Parar enquanto o Atom responde ou fala. */
@@ -1272,6 +1286,13 @@ class JarvisApp {
         balao.nota(`${nomeDoModelo(`api:${de}:${from}`)} não existe mais. Troquei para ${nomeDoModelo(`api:${de}:${to}`)}`);
       },
 
+      onUsoPrevisto: (uso) => { resposta.previsto = uso; },
+      onUso: (uso) => {
+        if (!uso.para) resposta.previsto = null; // a conta desta resposta já chegou
+        const custo = gasto.anotar(uso);
+        if (custo !== null) resposta.custo = (resposta.custo || 0) + custo;
+      },
+
       onReportCreated: ({ filename, title, content }) => {
         this.rememberFile({ filename, title, content });
         balao.arquivo(this.dadosDoArquivo(filename, title));
@@ -1283,6 +1304,7 @@ class JarvisApp {
         const final = finalContent || resposta.texto;
         this.terminarResposta();
         balao.fechar(final);
+        if (resposta.custo) balao.custo(dinheiro(resposta.custo));
         this.audio.playCompletionChime();
         if (final) {
           this.messages.push({ role: 'assistant', content: final });
@@ -1306,6 +1328,7 @@ class JarvisApp {
       },
 
       onError: (erro) => {
+        if (resposta.texto) this.anotarInterrompida(resposta);
         this.guardarPedaco(resposta);
         this.terminarResposta();
         this.audio.completarFala(resposta.texto);
@@ -1371,12 +1394,18 @@ class JarvisApp {
     this.saveConversation();
   }
 
+  /** Parou antes de o serviço dizer quanto gastou: conta por alto o que ele leu e o que já tinha escrito. */
+  anotarInterrompida({ previsto, texto }) {
+    if (previsto) gasto.anotar({ ...previsto, saida: Math.ceil(texto.length / 4) });
+  }
+
   /** Para a resposta que está chegando. */
   pararResposta() {
     const { resposta } = this;
     if (!resposta) return;
     resposta.controle.abort();
     if (this.audio.falaCorrida) this.audio.stopSpeaking(true);
+    this.anotarInterrompida(resposta);
     this.guardarPedaco(resposta);
     this.terminarResposta();
     this.reactor.setAudioLevel(null);
@@ -1562,6 +1591,7 @@ class JarvisApp {
         if (a) { this.mensagens.atom(a); this.messages.push({ role: 'assistant', content: a }); }
         this.saveConversation();
       },
+      onUso: (uso) => gasto.anotar(uso, 'aovivo'),
       onToolCall: (calls) => calls.forEach((c) => this.rodarNoAoVivo(c, live)),
       onMouth: (v) => this.reactor.setAudioLevel(v),
       onEnding: () => { this.liveAcabando = true; this.mostrarFala('O Ao vivo desliga em instantes: é o limite de tempo do Google.'); },
@@ -1635,6 +1665,8 @@ class JarvisApp {
         body: JSON.stringify({ name: c.name, args: c.args || {}, session_key: chaveDe('google'), autonomous: !this.isWeb && el('autonomous-toggle').checked })
       });
       result = await res.json();
+      (result.usos || []).forEach((uso) => gasto.anotar(uso));
+      delete result.usos; // isto é para a tela, não para o Gemini
     } catch (e) {
       return { ok: false, erro: 'Falha de conexão com o servidor do Atom.' };
     }

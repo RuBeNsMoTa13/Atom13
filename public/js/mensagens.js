@@ -104,6 +104,8 @@ export class Mensagens {
         if (md) { texto.innerHTML = markdownSeguro(md); terminar(); } else balao.remove();
         if (!md && el.children.length === 1 && !extras.children.length) el.remove();
       },
+      /** Quanto a resposta custou, ao lado da hora. */
+      custo: (valor) => { el.querySelector('.msg-pe')?.append(criar('span', 'msg-custo', escapar(valor))); },
       remover: () => el.remove()
     };
   }

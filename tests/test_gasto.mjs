@@ -1,0 +1,84 @@
+// Quanto a IA gastou: a conta, o que fica guardado por dia e o que aparece na tela.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { custoDe, usoDoAoVivo, somar, resumir, dinheiro, valorDe, frasesDoPreco, diaDe } from '../public/js/gasto.js';
+
+const FLASH = { entrada: 0.75, cache: 0.075, saida: 3.75 };
+const LIVE = { entrada: 0.75, cache: 0.0375, saida: 4.5, audio_entrada: 3, audio_saida: 12, imagem_entrada: 1 };
+const perto = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} devia ser ${b}`);
+const uso = (outros = {}) => ({ provider: 'google', modelo: 'gemini-3.6-flash', entrada: 1e6, saida: 1e6, preco: FLASH, ...outros });
+
+test('a conta segue o preço por milhão de tokens', () => {
+  perto(custoDe(uso()), 4.5);
+  perto(custoDe(uso({ entrada: 1000, saida: 200 })), 0.0015);
+});
+
+test('o que já estava guardado no serviço sai mais barato', () => {
+  perto(custoDe(uso({ saida: 0, cache: 1e6 })), 0.075);
+  perto(custoDe(uso({ saida: 0, cache: 5e5 })), 0.4125);
+  perto(custoDe(uso({ saida: 0, cache: 5e5, preco: { entrada: 0.75, saida: 3.75 } })), 0.75); // sem preço de desconto, conta cheio
+});
+
+test('som e imagem têm preço próprio; sem ele, vale o do texto', () => {
+  perto(custoDe({ entrada: 3e6, audio_entrada: 1e6, imagem_entrada: 1e6, saida: 2e6, audio_saida: 1e6, preco: LIVE }), 0.75 + 3 + 1 + 4.5 + 12);
+  perto(custoDe(uso({ audio_entrada: 1e6, audio_saida: 1e6 })), 4.5);
+});
+
+test('vale o que o serviço disse que cobrou, até quando é zero', () => {
+  assert.equal(custoDe(uso({ custo: 0.02 })), 0.02);
+  assert.equal(custoDe(uso({ custo: 0 })), 0);
+});
+
+test('sem preço não é grátis', () => {
+  assert.equal(custoDe(uso({ preco: null })), null);
+  assert.equal(custoDe(uso({ preco: { entrada: 0, saida: 0 } })), 0);
+});
+
+test('Ao vivo: conta a conversa inteira que vem nos detalhes, e o raciocínio como saída', () => {
+  const u = usoDoAoVivo({
+    promptTokenCount: 25, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 2407 }, { modality: 'AUDIO', tokenCount: 25 }, { modality: 'VIDEO', tokenCount: 258 }],
+    responseTokenCount: 50, responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 50 }], thoughtsTokenCount: 10
+  }, 'gemini-4-live', LIVE);
+  assert.deepEqual([u.entrada, u.audio_entrada, u.imagem_entrada, u.saida, u.audio_saida], [2690, 25, 258, 60, 50]);
+  assert.equal(usoDoAoVivo({}, 'gemini-4-live', LIVE).entrada, 0);
+});
+
+test('guarda por dia, separa por modelo e por uso, e esquece o que é antigo', () => {
+  const hoje = new Date(2026, 11, 28, 10);
+  let dias = { '2026-01-02': { 'conversa|google|velho': { vezes: 1, custo: 9, semPreco: 0 } }, '2026-11-30': { 'conversa|google|x': { vezes: 1, custo: 2, semPreco: 0 } } };
+  dias = somar(dias, uso(), 'conversa', new Date(2026, 11, 27, 23, 59));
+  dias = somar(dias, uso(), 'conversa', hoje);
+  dias = somar(dias, uso(), 'conversa', hoje);
+  dias = somar(dias, uso({ entrada: 0 }), 'voz', hoje);
+  assert.equal(dias['2026-01-02'], undefined);
+  const r = resumir(dias, hoje);
+  perto(r.hoje.custo, 4.5 * 2 + 3.75);
+  perto(r.mes.custo, 4.5 * 3 + 3.75); // novembro fica de fora
+  assert.deepEqual(r.linhas.map((l) => [l.para, l.vezes]), [['conversa', 3], ['voz', 1]]);
+  assert.equal(r.desde, '2026-11-30');
+  assert.equal(diaDe(hoje), '2026-12-28');
+});
+
+test('somar não mexe no que recebeu', () => {
+  const antes = {};
+  somar(antes, uso(), 'conversa');
+  assert.deepEqual(antes, {});
+});
+
+test('valor pequeno não aparece como zero, e sem preço é dito', () => {
+  assert.equal(dinheiro(0), 'US$ 0,00');
+  assert.equal(dinheiro(0.00000001), 'US$ 0,0001');
+  assert.equal(dinheiro(0.0015), 'US$ 0,0015');
+  assert.equal(dinheiro(0.0321), 'US$ 0,032');
+  assert.equal(dinheiro(12.345), 'US$ 12,35');
+  assert.equal(valorDe({ custo: 0, semPreco: 2 }), 'Sem preço');
+  assert.equal(valorDe({ custo: 0.5, semPreco: 2 }), 'US$ 0,50');
+});
+
+test('o preço vira frase, com a mudança que já tem data', () => {
+  assert.deepEqual(frasesDoPreco({ ...FLASH, depois: { a_partir: '2027-01-01', entrada: 1.5, saida: 7.5 } }), [
+    'US$ 0,75 por milhão de tokens que ele lê e US$ 3,75 por milhão que ele escreve.', 'Muda em 1º/01/2027 para US$ 1,50 e US$ 7,50.']);
+  assert.match(frasesDoPreco(null)[0], /não informou/);
+  assert.match(frasesDoPreco(null, { local: true })[0], /não custa nada/);
+  assert.match(frasesDoPreco({ entrada: 0, saida: 0 })[0], /grátis/);
+});

@@ -261,6 +261,11 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   body[data-modo-atom="foco"] .hud-centerstage .atom-pomodoro-clock:not(.is-atom-clock) .pomo-retro { zoom: .8; }
   body[data-modo-atom="foco"] .foco-centro { gap: 10px; }
   .foco-tempo { font-size: 56px; }
+  /* Celular pequeno: o Atom encolhe para não cobrir a câmera nem o relógio */
+  @media (max-height: 620px) and (orientation: portrait) {
+    body[data-modo-atom="foco"] .hud-centerstage #atom-char { width: 11dvh; height: 11dvh; }
+    .foco-tempo { font-size: 46px; }
+  }
   .foco-botoes { width: 100%; }
   .foco-botoes .modo-btn { flex: 1; min-width: 0; }
 
@@ -276,6 +281,9 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) :is(.mobile-tabbar, .hud-centerstage, .hud-chat-panel) { display: none !important; }
   body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .gestos { display: flex; position: absolute; inset: 0; gap: 0; }
   .gestos-palco { border-radius: 0; }
+  /* Sem as abas, a linha do gasto fica encostada no fim da tela */
+  body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .gasto-cel { padding-bottom: env(safe-area-inset-bottom); background: var(--bg-space); }
+  .com-gasto .gestos-barra { padding-bottom: 4px !important; }
   .gestos-topo { right: 16px; top: calc(18px + env(safe-area-inset-top)); }
   .gestos-palco:has(.gestos-chip[data-estado="erro"]) .gestos-topo { top: calc(66px + env(safe-area-inset-top)); } /* o aviso é comprido */
   .gestos-topo strong { font-size: 20px; }

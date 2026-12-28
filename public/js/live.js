@@ -8,6 +8,8 @@
  * - com a chave guardada na Vercel, o servidor entrega um token de uso único (a chave nunca vem pro navegador).
  */
 
+import { usoDoAoVivo } from './gasto.js';
+
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage';
 const IN_RATE = 16000;   // o Gemini recebe PCM 16 kHz
 const OUT_RATE = 24000;  // e devolve PCM 24 kHz
@@ -53,6 +55,7 @@ export class AtomLive {
   /**
    * @param {object} h callbacks: onState(state), onUserText(text, final), onAtomText(text, final),
    *   onTurn(userText, atomText), onMouth(level|null), onMicLevel(0..100), onEnding() perto do limite de tempo,
+   *   onUso(uso) quanto esta vez gastou,
    *   onToolCall(calls) o Gemini pediu funções; cada resposta volta sozinha, por `responder`
    *   onError({ code, ... }) não ligou, onClose({ code }) caiu no meio
    */
@@ -90,6 +93,7 @@ export class AtomLive {
         ? `${WS_BASE}.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(info.token)}`
         : `${WS_BASE}.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(sessionKey)}`;
       this.model = info.model;
+      this.preco = info.preco;
       this.paralelo = !!info.paralelo;
 
       await this.openSocket(url, {
@@ -150,6 +154,7 @@ export class AtomLive {
   }
 
   handle(msg) {
+    if (msg.usageMetadata) this.emit('onUso', usoDoAoVivo(msg.usageMetadata, this.model, this.preco));
     // O Gemini pediu para rodar funções (artigos, arquivo Markdown...): o app roda e devolve o resultado
     if (msg.toolCall && msg.toolCall.functionCalls) {
       this.emit('onToolCall', msg.toolCall.functionCalls);

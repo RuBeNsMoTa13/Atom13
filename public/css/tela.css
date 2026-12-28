@@ -75,6 +75,15 @@ body.side-panel-open .hud-cockpit { grid-template-columns: 312px minmax(0, 1fr) 
 .topo-logo { font: 700 22px/1 var(--font-hud); letter-spacing: .02em; color: var(--text-primary); }
 .topo-logo b { color: var(--accent-red); }
 .topo-nav { display: flex; gap: 8px; }
+/* O modelo em uso e o gasto de hoje, em todos os modos. Na Conversa o modelo já está ao lado do Atom ou da caixa de texto */
+.gasto { display: none; align-items: center; gap: 8px; min-width: 0; min-height: 40px; margin: 0 auto 0 18px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text-muted); font: 400 14px/1.2 var(--font-hud); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.com-gasto .topo .gasto { display: flex; }
+.gasto:hover { color: var(--text-primary); }
+.gasto:focus-visible { outline: 2px solid var(--cyan-core); outline-offset: -2px; }
+.gasto > span:last-child { flex: none; }
+.gasto-modelo { overflow: hidden; text-overflow: ellipsis; }
+.gasto-modelo::after { content: '·'; margin-left: 8px; }
+body[data-modo-atom="conversa"][data-mobile-tab="chat"] .gasto-modelo { display: none; }
 .topo-btn {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 10px 14px; border: 0; border-radius: 12px;
   background: var(--bg-card); color: var(--text-secondary); font: 500 15px/1 var(--font-hud); white-space: nowrap; cursor: pointer;
@@ -246,6 +255,11 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   html.atom-grande .hud-centerstage .atom-pomodoro-clock .pomo-retro { zoom: .68; }
   html.atom-grande .hud-centerstage .atom-pomodoro-clock .atom-pomo-btn { height: 26px; min-height: 26px; padding: 0 12px; font-size: 11.5px; }
 
+  /* O gasto: uma linha fina embaixo de tudo, acima das abas */
+  body.com-gasto { --abas: calc(86px + env(safe-area-inset-bottom)); }
+  .com-gasto .gasto-cel { display: flex; flex: none; justify-content: center; min-height: 26px; margin: 0; padding: 0 16px; border-radius: 0; background: var(--bg-card); font-size: 13px; }
+  .com-gasto .mobile-tabbar { padding-top: 0; }
+
   /* Abas */
   .mobile-tabbar { display: flex; flex: none; z-index: 180; padding: 4px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--bg-card); }
   .mobile-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 54px; border: 0; border-radius: 12px; background: none; color: var(--text-muted); font: 500 13px/1 var(--font-hud); cursor: pointer; }
@@ -307,6 +321,8 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   .palco-atalhos button { flex-direction: row; gap: 6px; min-height: 40px; padding: 0 10px; font-size: 14px; }
   .palco-atalhos .ic { width: 18px; height: 18px; }
   .mobile-tabbar { padding: 0 8px env(safe-area-inset-bottom); }
+  body.com-gasto { --abas: calc(66px + env(safe-area-inset-bottom)); }
+  .com-gasto .gasto-cel { min-height: 22px; }
   .mobile-tab { flex-direction: row; gap: 8px; min-height: 44px; font-size: 14px; }
   .mobile-tab .ic { width: 18px; height: 18px; }
   .mobile-menu-sheet { left: auto; width: min(420px, calc(100vw - 24px)); }

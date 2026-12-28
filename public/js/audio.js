@@ -11,6 +11,7 @@
 import { JarvisAPI } from './api.js';
 import { avisoDoErro } from './avisos.js';
 import { chaveDe, ler } from './preferencias.js';
+import { gasto } from './gasto.js';
 import { VozDoAtom, atePontoFinal } from './voz-atom.js';
 
 export class JarvisAudio {
@@ -1036,6 +1037,8 @@ export class JarvisAudio {
       throw erro({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' });
     }
     if (!res.ok) throw erro(await res.json().catch(() => ({})));
+    const uso = res.headers.get('X-Atom-Uso');
+    if (uso) gasto.anotar(JSON.parse(uso), 'voz');
     return URL.createObjectURL(await res.blob());
   }
 

@@ -4,13 +4,14 @@
  */
 import { JarvisAPI } from './api.js';
 import { THEMES } from './themes.js';
-import { SERVICOS, servico, fraseDoModelo, nomeDoModelo, ordenarModelos, procurarModelo } from './modelos.js';
+import { SERVICOS, servico, fraseDoModelo, nomeDoModelo, ordenarModelos, partesDoModelo, procurarModelo } from './modelos.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone } from './avisos.js';
 import { TOTAL, emMB } from './voz-atom.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
 import { botao, perguntarNaLinha } from './mensagens.js';
+import { gasto, valorDe, frasesDoPreco, USOS } from './gasto.js';
 import { celular, aoMudarDeTela } from './tela.js';
 
 const el = (id) => document.getElementById(id);
@@ -119,7 +120,7 @@ export class AjustesController {
   /** Redesenha a página aberta. O app chama sempre que modelo, chave ou voz muda. */
   pintar() {
     this.pintarInicio();
-    ({ modelo: () => this.pintarModelo(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
+    ({ modelo: () => this.pintarModelo(), gasto: () => this.pintarGasto(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
       voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
     this.app.modos?.gestos.pintarQuemFala();
   }
@@ -137,11 +138,37 @@ export class AjustesController {
     const servicos = app.servicosComChave();
     const n = app.localModels.length;
     el('valor-chaves').textContent = app.preparando ? '' : servicos.length > 1 ? `${servicos.length} conectadas` : SERVICOS[servicos[0]]?.nome || 'Nenhuma';
+    el('valor-gasto').textContent = `${valorDe(gasto.resumo().hoje)} hoje`;
     el('valor-voz').textContent = !app.audio.ttsEnabled ? 'Desligada' : { atom: 'Do Atom', natural: app.audio.geminiVoice, navegador: 'Do navegador' }[app.vozDaConversa()];
     el('valor-aparencia').textContent = THEMES.find((t) => t.id === document.documentElement.dataset.tema)?.name || '';
     el('valor-locais').textContent = app.preparando ? '' : !app.ollamaAberto ? 'Ollama fechado' : n ? `${n} ${n === 1 ? 'baixado' : 'baixados'}` : 'Nenhum';
     el('sfx-toggle').checked = app.audio.sfxEnabled;
     el('conversa-toggle').checked = !!app.conversa;
+  }
+
+  /* ---------- gasto ---------- */
+
+  pintarGasto() {
+    const { hoje, mes, linhas, desde } = gasto.resumo();
+    el('gasto-hoje').textContent = valorDe(hoje);
+    el('gasto-mes').textContent = valorDe(mes);
+    el('gasto-linhas').innerHTML = linhas.map((l) => `<div class="linha"><span>${escapar(nomeDoModelo(`api:${l.provider}:${l.modelo}`))}`
+      + `<small>${USOS[l.para] || l.para}, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</small></span><span class="linha-valor">${valorDe(l)}</span></div>`).join('');
+    el('gasto-onde').hidden = !linhas.length;
+    el('gasto-desde').textContent = desde ? `Conta só este navegador, desde ${desde.split('-').reverse().join('/')}.` : 'Conta só este navegador, a partir de agora.';
+    this.pintarPreco();
+  }
+
+  async pintarPreco() {
+    const id = this.app.currentModel;
+    if (this.precoDe === id) return;
+    const { servico: de, nome } = partesDoModelo(id);
+    this.precoDe = id;
+    el('gasto-preco').textContent = '';
+    const preco = de ? await JarvisAPI.getPrice(de, nome) : null;
+    if (this.precoDe !== id) return; // trocou de modelo enquanto procurava
+    if (preco === undefined) { this.precoDe = null; return; } // sem resposta: pergunta de novo da próxima vez
+    el('gasto-preco').textContent = id ? frasesDoPreco(preco, { local: !de }).join(' ') : '';
   }
 
   /* ---------- modelo ---------- */

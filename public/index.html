@@ -52,6 +52,7 @@
     <!-- TOPO (PC). No celular tudo isto fica na aba Mais -->
     <header class="topo">
       <span class="topo-logo">AT<b>OM</b></span>
+      <button type="button" class="gasto" data-acao="gasto" title="Modelo em uso e gasto de hoje"><span class="gasto-modelo" data-modelo-atual></span><span data-gasto-hoje></span></button>
       <nav class="topo-nav" aria-label="Menu do Atom">
         <button type="button" id="toggle-vault-btn" class="topo-btn" data-gaveta="vault-drawer" title="Suas notas do Obsidian"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg>Meu vault</button>
         <button type="button" id="toggle-researches-btn" class="topo-btn" data-gaveta="researches-drawer" data-count="0" title="Arquivos que o Atom salvou"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>Arquivos</button>
@@ -337,6 +338,7 @@
           <div class="grupo">
             <button type="button" class="linha" data-ajustes="modelo"><span>Modelo</span><span class="linha-valor" data-modelo-atual>Preparando</span></button>
             <button type="button" class="linha" data-ajustes="chaves"><span>Chaves de IA</span><span class="linha-valor" id="valor-chaves"></span></button>
+            <button type="button" class="linha" data-ajustes="gasto"><span>Gasto</span><span class="linha-valor" id="valor-gasto"></span></button>
             <button type="button" class="linha" data-ajustes="voz"><span>Voz</span><span class="linha-valor" id="valor-voz"></span></button>
             <button type="button" class="linha" data-ajustes="aparencia"><span>Aparência</span><span class="linha-valor" id="valor-aparencia"></span></button>
           </div>
@@ -365,6 +367,23 @@
             <button type="button" class="linha" data-ajustes="digitar"><span>Digitar o nome do modelo</span></button>
             <button type="button" class="linha is-acao" id="modelo-atualizar"><span>Atualizar a lista</span><span class="linha-valor" role="status"></span></button>
           </div>
+        </div>
+
+        <div class="ajustes-pagina" data-pagina="gasto" data-titulo="Gasto" hidden>
+          <div class="grupo">
+            <div class="linha"><span>Hoje</span><strong id="gasto-hoje"></strong></div>
+            <div class="linha"><span>Este mês</span><strong id="gasto-mes"></strong></div>
+          </div>
+          <h3 class="rotulo">Modelo em uso</h3>
+          <div class="grupo">
+            <button type="button" class="linha" data-ajustes="modelo"><span data-modelo-atual></span><span class="linha-valor">Trocar</span></button>
+          </div>
+          <p class="nota" id="gasto-preco"></p>
+          <div id="gasto-onde" class="ajustes-lista">
+            <h3 class="rotulo">Onde foi, neste mês</h3>
+            <div class="grupo" id="gasto-linhas"></div>
+          </div>
+          <p class="nota">É uma estimativa, em dólares. Se a sua chave é do uso grátis, nada disso é cobrado. <span id="gasto-desde"></span></p>
         </div>
 
         <form class="ajustes-pagina" data-pagina="digitar" data-titulo="Digitar o modelo" hidden>
@@ -918,6 +937,7 @@
     </div>
 
     <!-- ABAS DO CELULAR: Chat / Modos / Mais, Atom fixo no topo (só aparece no mobile) -->
+    <button type="button" class="gasto gasto-cel" data-acao="gasto" aria-label="Ver o gasto"><span class="gasto-modelo" data-modelo-atual></span><span data-gasto-hoje></span></button>
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Navegação do celular">
       <button type="button" data-mobile-tab="chat" class="mobile-tab is-active"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></button>
       <button type="button" data-mobile-tab="modos" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-raio"/></svg><span>Modos</span></button>

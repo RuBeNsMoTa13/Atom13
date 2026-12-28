@@ -4,6 +4,8 @@
  * - Todo problema chega na tela com um `code`; a frase de cada um está em avisos.js.
  */
 
+import { gasto } from './gasto.js';
+
 const API_BASE = window.location.origin;
 
 /** O pedido nem chegou: ou a internet caiu, ou o site/programa do Atom não respondeu. */
@@ -200,6 +202,8 @@ export const JarvisAPI = {
     onClientAction,
     onConfirmCommand,
     onModelChanged,
+    onUso,
+    onUsoPrevisto,
     onDone,
     onError
   }) {
@@ -213,6 +217,8 @@ export const JarvisAPI = {
       report_created: onReportCreated,
       confirm_command: onConfirmCommand,
       model_changed: onModelChanged,
+      uso: onUso,
+      uso_previsto: onUsoPrevisto,
       stream_end: (e) => { acabou = true; onDone?.(e.full_content); },
       error: (e) => { acabou = true; onError?.(e); }
     };
@@ -255,9 +261,21 @@ export const JarvisAPI = {
         body: formData
       });
 
-      return await response.json();
+      const resposta = await response.json();
+      (resposta.usos || []).forEach((uso) => gasto.anotar(uso, 'transcricao'));
+      return resposta;
     } catch (e) {
       return { success: false, ...semResposta() };
+    }
+  },
+
+  /** Preço do modelo por 1 milhão de tokens. null = ninguém informou; undefined = não deu para perguntar. */
+  async getPrice(provider, model) {
+    try {
+      const res = await fetch(`${API_BASE}/api/models/price?${new URLSearchParams({ provider, model })}`);
+      return (await res.json()).preco;
+    } catch (e) {
+      return undefined;
     }
   },
 

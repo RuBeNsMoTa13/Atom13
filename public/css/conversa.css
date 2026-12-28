@@ -46,6 +46,7 @@
 .msg:is(:hover, :focus-within, .is-tocada) > .msg-pe { opacity: 1; pointer-events: auto; }
 .msg-copiar { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .msg-copiar .ic { width: 15px; height: 15px; }
+.msg-custo { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .msg-copiar:hover { color: var(--text-primary); }
 
 /* Pensando: três pontos no lugar do texto */
