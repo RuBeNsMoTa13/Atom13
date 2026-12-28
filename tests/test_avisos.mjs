@@ -67,7 +67,7 @@ test('uma frase de estado por vez, e o que está acontecendo agora ganha', () =>
 });
 
 test('a voz do Gemini falhou: diz o motivo e qual voz entrou no lugar', () => {
-  assert.equal(avisoDaVoz({ code: 'limite', per_day: true }).texto, 'A voz do Gemini falhou: acabou o uso grátis de hoje. Usei a do navegador.');
+  assert.equal(avisoDaVoz({ code: 'limite', per_day: true }).texto, 'A voz do Gemini falhou: acabou o uso grátis de hoje. Usei outra voz.');
   assert.equal(avisoDaVoz({ code: 'sem_internet' }, { testando: true }).texto, 'A voz do Gemini falhou: você está sem internet.');
   assert.deepEqual(avisoDaVoz({ code: 'chave_recusada' }).botoes, [['Trocar a chave', 'chaves']]);
   assert.match(avisoDaVoz(null).texto, /o Google não respondeu/);

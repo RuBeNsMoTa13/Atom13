@@ -36,12 +36,12 @@ const VOZES = [
 const ANDAMENTO = [[/manifest/i, 'Procurando o modelo'], [/verifying|sha256/i, 'Conferindo'], [/writing|removing/i, 'Quase pronto'], [/success/i, 'Pronto']];
 
 /** Em que pé está a voz do Atom, para a tela de Voz e os Ajustes do Gestos. */
-export function notaDaVozDoAtom({ estado, baixado, atende }) {
+export function notaDaVozDoAtom({ estado, baixado, guardada }) {
   return {
-    baixando: atende ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. Até lá, falo com a do navegador.`,
+    baixando: guardada ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. Até lá, falo com a do navegador.`,
     abrindo: 'Abrindo. Leva alguns segundos.',
     indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
-    erro: 'Não consegui abrir a minha voz. Falo com a do navegador.',
+    erro: 'Não consegui abrir a minha voz. Vou tentar de novo sozinho; até lá, falo com a do navegador.',
     falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
   }[estado] || 'Oficial, grátis e sem chave.';
 }
@@ -372,7 +372,6 @@ export class AjustesController {
     el('voz-atom-botao').addEventListener('click', () => {
       if (audio.vozAtom.pronta) { this.ouvirVoz('atom'); return; }
       this.usarMotor('atom');
-      audio.vozAtom.preparar();
       this.pintar();
     });
     el('test-voice-btn').addEventListener('click', () => this.ouvirVoz('navegador'));
@@ -388,7 +387,7 @@ export class AjustesController {
     audio.falhaDoGemini = null;
     lembrar('atom_voz_motor', motor);
     this.erroDaVoz = null;
-    this.app.cuidarDaVoz();
+    if (motor === 'atom') audio.vozAtom.garantir({ insistir: true });
   }
 
   /** Escolher uma voz na lista já passa a usar o tipo dela: ninguém troca de voz para continuar ouvindo a outra. */
@@ -457,8 +456,8 @@ export class AjustesController {
     const { estado } = voz;
     el('voz-atom-nota').textContent = notaDaVozDoAtom(voz);
     const b = el('voz-atom-botao');
-    b.hidden = !['falta', 'erro', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
-    b.textContent = { falta: 'Baixar', erro: 'Tentar de novo' }[estado] || 'Ouvir';
+    b.hidden = !['falta', 'erro', 'indisponivel', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
+    b.textContent = { falta: 'Baixar', erro: 'Tentar de novo', indisponivel: 'Tentar de novo' }[estado] || 'Ouvir';
   }
 
   /** A voz do Gemini falhou, no teste daqui ou no meio de uma conversa: diz o porquê. */

@@ -64,7 +64,7 @@ export function avisoDaVoz(erro, { testando = false } = {}) {
     servidor_fora: ['não consegui falar com o Atom']
   };
   const [motivo, ...botoes] = motivos[e.code] || ['o Google não respondeu'];
-  return { texto: `A voz do Gemini falhou: ${motivo}.${testando ? '' : ' Usei a do navegador.'}`, botoes };
+  return { texto: `A voz do Gemini falhou: ${motivo}.${testando ? '' : ' Usei outra voz.'}`, botoes };
 }
 
 /** O navegador não deixou usar o microfone, ou ele não existe. */

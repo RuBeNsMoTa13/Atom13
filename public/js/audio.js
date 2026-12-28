@@ -877,13 +877,14 @@ export class JarvisAudio {
       if (nova && this.onFalhaDoGemini) this.onFalhaDoGemini(erro);
       // Se mandaram parar enquanto o áudio era buscado, não começa a falar depois
       if (token !== this.speechToken) return;
-      if (erro.code === 'sem_chave') this.falarAqui(cleanText);
-      else this.speakBrowser(cleanText);
+      this.falarAqui(cleanText);
     });
   }
 
-  /** Sem servidor: a voz do Atom se já estiver baixada; senão, a do navegador. */
+  /** Quem escolheu a do navegador ouve ela. Para todo o resto, a do Atom vem primeiro. */
   falarAqui(cleanText) {
+    if (this.voiceEngine !== 'navegador') this.vozAtom.garantir();
+    if (this.voiceEngine === 'navegador' && !this.isPreview) { this.speakBrowser(cleanText); return; }
     if (!this.vozAtom.atende || !this.audioCtx) { this.speakBrowser(cleanText); return; }
     const fala = this.abrirFala(() => cleanText);
     fala.dizer(cleanText);
@@ -925,7 +926,9 @@ export class JarvisAudio {
 
   /** A resposta ainda está chegando: a voz do Atom já vai falando as frases que fecharam. */
   falarEnquantoChega(textoAteAqui) {
-    if (!this.ttsEnabled || this.blocked || this.voiceEngine !== 'atom' || !this.vozAtom.atende || !this.audioCtx) return;
+    if (!this.ttsEnabled || this.blocked || this.voiceEngine !== 'atom' || !this.audioCtx) return;
+    this.vozAtom.garantir();
+    if (!this.vozAtom.atende) return;
     const limpo = this.cleanForSpeech(atePontoFinal(textoAteAqui));
     if (!limpo) return;
     if (!this.falaCorrida) {

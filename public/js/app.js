@@ -839,14 +839,9 @@ class JarvisApp {
     return voiceEngine === 'natural' && !this.preparando && !this.hasKeyFor('google') ? 'atom' : voiceEngine;
   }
 
-  /** Deixa a voz do Atom pronta se for ela que vai falar; senão, devolve a memória do aparelho. */
-  async cuidarDaVoz() {
-    const { vozAtom, ttsEnabled } = this.audio;
-    if (this.preparando && this.vozDaConversa() !== 'atom') return; // a do Gemini depende das chaves, que ainda vêm
-    if (!ttsEnabled || this.vozDaConversa() !== 'atom') { vozAtom.fechar(); return; }
-    await vozAtom.procurar();
-    // Baixa uma vez só, ao entrar no site. Com a economia de dados ligada no aparelho, espera a pessoa pedir em Ajustes.
-    if (vozAtom.estado === 'falta' && !navigator.connection?.saveData) vozAtom.preparar();
+  /** A voz do Atom é sempre a primeira: baixa uma vez só e fica pronta, mesmo com outra escolhida, para trocar na hora. */
+  cuidarDaVoz() {
+    if (this.audio.ttsEnabled) this.audio.vozAtom.garantir();
   }
 
   hasKeyFor(provider) { return this.servicosProntos().includes(provider); }
@@ -1522,6 +1517,10 @@ class JarvisApp {
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
     this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
+    // A internet voltou, ou a pessoa voltou para a página: se a voz tinha falhado, tenta já
+    const tentarJa = () => { if (this.audio.ttsEnabled && this.audio.vozAtom.estado === 'erro') this.audio.vozAtom.garantir({ insistir: true }); };
+    window.addEventListener('online', tentarJa);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tentarJa(); });
     this.audio.onVozes = () => {
       document.documentElement.classList.toggle('sem-voz-navegador', !!this.audio.semVozDoNavegador);
       if (!this.ajustes) return; // a lista chegou antes do resto da tela

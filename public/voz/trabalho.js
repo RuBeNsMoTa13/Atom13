@@ -15,9 +15,14 @@ async function prepara({ fala, som, ort: motor, sons }, conhecida) {
   gerador = await ort.InferenceSession.create(new Uint8Array(som), { executionProviders: ['webgpu'] });
   for await (const _ of falar('Oi.', 1)); // a primeira frase da conversa não pode pagar pelo aquecimento
   if (!conhecida) { // na primeira vez neste aparelho, vê se a placa dá conta
-    const inicio = performance.now();
-    await gera(new Float32Array(192 * JANELA));
-    if (performance.now() - inicio > 900) return postMessage({ tipo: 'lenta' });
+    let melhor = Infinity; // a placa pode estar ocupada (câmera, outra aba): vale a melhor de quatro medidas
+    for (let i = 0; i < 4 && melhor > 900; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 700));
+      const inicio = performance.now();
+      await gera(new Float32Array(192 * JANELA));
+      melhor = Math.min(melhor, performance.now() - inicio);
+    }
+    if (melhor > 900) return postMessage({ tipo: 'lenta' });
   }
   postMessage({ tipo: 'pronta' });
   abriu();
