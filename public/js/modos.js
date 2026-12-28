@@ -1,10 +1,13 @@
 /**
- * MODOS DO ATOM: Conversa, Foco e Gestos. Um modo por vez na tela.
+ * MODOS DO ATOM: Conversa, Foco, Gestos e Esteira. Um modo por vez na tela.
  * PC: lista na coluna da esquerda. Celular: aba "Modos" com cartões.
  * O estado fica em body[data-modo-atom] e, no celular, também em body[data-mobile-tab].
  */
 import { GestosController } from './gestos.js';
 import { celular, aoMudarDeTela } from './tela.js';
+
+/** Modos que usam a tela da câmera, com a mão e a voz. */
+const COM_A_MAO = ['gestos', 'esteira'];
 
 export class ModosController {
   constructor(app) {
@@ -14,7 +17,12 @@ export class ModosController {
     this.antesDosGestos = 'conversa';
 
     document.querySelectorAll('[data-ir-modo]').forEach((btn) => {
-      btn.addEventListener('click', () => this.ir(btn.dataset.irModo));
+      btn.addEventListener('click', () => {
+        // Trocar de modo no meio da corrida mostra o resumo antes, como o Terminar
+        const { esteira } = this.gestos;
+        if (esteira.correndo) { if (btn.dataset.irModo !== 'esteira') esteira.terminar(); if (esteira.vista !== 'inicio') return; }
+        this.ir(btn.dataset.irModo);
+      });
     });
     document.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
       if (btn !== document.body) btn.addEventListener('click', () => this.tocarAba(btn.dataset.mobileTab));
@@ -28,6 +36,8 @@ export class ModosController {
     this.posicionarWebcam();
     this.pintar('chat');
   }
+
+  get comAMao() { return COM_A_MAO.includes(this.modo); }
 
   posicionarWebcam() {
     const casa = document.querySelector(celular() ? '.hud-cockpit' : '.hud-telemetry-panel');
@@ -50,14 +60,16 @@ export class ModosController {
   ir(modo, aba = modo === 'conversa' ? 'chat' : 'modos') {
     const antes = this.modo;
     if (antes !== modo) {
-      if (modo === 'gestos') this.antesDosGestos = antes;
+      if (COM_A_MAO.includes(modo) && !COM_A_MAO.includes(antes)) this.antesDosGestos = antes;
       this.modo = modo;
       this.app.fecharGavetas();
       this.app.audio.playToolBeep();
     }
     this.pintar(aba);
-    if (antes === 'gestos' && modo !== 'gestos') this.gestos.sair();
-    if (antes !== 'gestos' && modo === 'gestos') this.gestos.entrar();
+    const [tinha, tem] = [antes, modo].map((m) => COM_A_MAO.includes(m));
+    if (tinha && !tem) this.gestos.sair();
+    if (!tinha && tem) this.gestos.entrar(modo);
+    else if (tem && antes !== modo) this.gestos.trocar(modo);
     this.app.focus.syncCameraPlacement();
   }
 

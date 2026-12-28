@@ -36,6 +36,10 @@ Antes de abrir uma nota, o Atom confirma o nome. Responda “sim” ou “não�
 - “Atom, manual” abre este manual.
 - “Atom, sair” fecha os Gestos.
 
+## Na Esteira
+- “Atom, começar” inicia a corrida.
+- “Atom, terminar” mostra o resumo.
+
 Se ele não ouvir, veja se o botão **Voz ligada** está aceso, embaixo.`
 };
 

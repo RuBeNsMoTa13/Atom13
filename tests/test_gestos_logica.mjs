@@ -237,7 +237,7 @@ test('o manual fica sempre em primeiro, com qualquer lista de notas', () => {
 test('todo comando ensinado no manual funciona', () => {
   const frases = [...MANUAL['Manual do Atom/Comandos de voz.md'].matchAll(/“(Atom, [^”]+)”/g)].map((m) => m[1]);
   const acoes = frases.map((f) => comandoDeVoz(f)?.acao);
-  assert.deepEqual(acoes, ['abrir', 'abrir', 'mais', 'continuar', 'pausar', 'continuar', 'pular', 'repetir', 'proxima', 'anterior', 'voltar', 'manual', 'sair']);
+  assert.deepEqual(acoes, ['abrir', 'abrir', 'mais', 'continuar', 'pausar', 'continuar', 'pular', 'repetir', 'proxima', 'anterior', 'voltar', 'manual', 'sair', 'comecar', 'terminar']);
   ['Atom, abre o manual', 'Atom, ajuda'].forEach((f) => assert.equal(comandoDeVoz(f).acao, 'manual', f));
   assert.equal(comandoDeVoz('Atom, abre a nota manual do carro').acao, 'abrir');
 });

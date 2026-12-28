@@ -247,6 +247,8 @@ const COMANDOS = [
   ['anterior', /^(anterior|nota anterior)$/],
   ['mais', /^(mais|mais notas|outras)$/],
   ['voltar', /^(volta|voltar|volte|notas|minhas notas)$/],
+  ['comecar', /^(comecar|comeca|comece)$/],
+  ['terminar', /^(terminar|termina|termine)$/],
   ['manual', /^(?:(?:abre|abra|abrir)\s+)?(?:o\s+)?(?:manual|comandos|ajuda)$/],
   ['sair', /^(sair|sai|sair dos gestos)$/]
 ];

@@ -202,7 +202,7 @@ export class GestosController {
   }
 
   // ---------- ENTRAR E SAIR ----------
-  entrar() {
+  entrar(modo) {
     const { app } = this;
     this.visita++;
     this.gesto.zerar();
@@ -220,9 +220,18 @@ export class GestosController {
     this.casaDoAtom = this.atom.parentElement;
     el('gestos-atom').append(this.atom);
     this.avisar('Abrindo suas notas…');
+    if (modo === 'esteira') this.esteira.abrir();
     this.ligarWebcam();
     this.abrirVault();
     this.ouvir();
+  }
+
+  /** Entre Gestos e Esteira a câmera e a voz continuam ligadas. */
+  trocar(modo) {
+    this.abrirAjustes(false);
+    this.fecharResposta();
+    if (this.leitura) { this.pararLeitura(); this.mostrarPasta(this.nivel.pasta, this.rolagem); }
+    if (modo === 'esteira') this.esteira.abrir(); else this.esteira.fechar();
   }
 
   sair() {
@@ -843,7 +852,7 @@ export class GestosController {
     const comando = comandoDeVoz(frase, { lendoAgora, chamado: performance.now() < this.chamadoAte });
     if (!comando) {
       // Com o Atom falando não vale: ele poderia obedecer ao próprio nome de nota que está dizendo
-      const livre = this.tela === 'roda' && this.nivel && !this.falandoResposta && !this.falaCurta && (!this.pergunta || this.pergunta.item);
+      const livre = this.tela === 'roda' && !['inicio', 'resumo'].includes(this.esteira.vista) && this.nivel && !this.falandoResposta && !this.falaCurta && (!this.pergunta || this.pergunta.item);
       const item = livre ? nomeSozinho(this.nivel.itens, frase) : null;
       if (item) { this.esteira.abrirNotas(); this.abrirFalado(item, frase); }
       return;
@@ -851,6 +860,9 @@ export class GestosController {
     this.chamadoAte = 0;
     const { acao } = comando;
     if (acao === 'sair') { this.aoSair(); return; }
+    if (acao === 'comecar') { if (this.esteira.vista === 'inicio') this.esteira.comecar(); return; }
+    if (acao === 'terminar') { this.esteira.terminar(); return; }
+    if (['inicio', 'resumo'].includes(this.esteira.vista)) return; // sem notas na tela
     if (acao === 'manual') { this.esteira.abrirNotas(); this.abrirManual(); return; }
     if (!this.nivel || !['roda', 'lendo'].includes(this.tela)) return;
     this.esteira.abrirNotas();

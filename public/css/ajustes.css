@@ -100,7 +100,7 @@ kbd { display: inline-block; min-width: 28px; padding: 5px 8px; border-radius: 8
 
 /* No modo Gestos a conversa não está na tela: Ajustes abre por cima, à direita */
 @media (min-width: 901px) and (min-height: 501px) {
-  body[data-modo-atom="gestos"] .ajustes.open { position: fixed; top: var(--topo); right: 0; bottom: 0; z-index: 120; width: 404px; box-shadow: 0 16px 48px rgba(0, 0, 0, .35), 0 0 0 1px var(--border-color); }
+  body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .ajustes.open { position: fixed; top: var(--topo); right: 0; bottom: 0; z-index: 120; width: 404px; box-shadow: 0 16px 48px rgba(0, 0, 0, .35), 0 0 0 1px var(--border-color); }
 }
 
 @media (max-width: 900px), (max-height: 500px) {

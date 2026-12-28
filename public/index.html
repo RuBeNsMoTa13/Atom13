@@ -71,6 +71,7 @@
           <button type="button" data-ir-modo="conversa"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Conversa</span></button>
           <button type="button" data-ir-modo="foco" title="Modo Foco (tecla F)"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><span>Foco</span><small id="modos-foco-tempo"></small></button>
           <button type="button" data-ir-modo="gestos"><svg class="ic" aria-hidden="true"><use href="#i-mao"/></svg><span>Gestos</span></button>
+          <button type="button" data-ir-modo="esteira"><svg class="ic" aria-hidden="true"><use href="#i-esteira"/></svg><span>Esteira</span></button>
         </nav>
         <button type="button" id="painel-btn" class="painel-btn" aria-controls="painel-pc" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-grafico"/></svg><span></span></button>
         <!-- CÂMERA DO MODO FOCO (fixa em cima da Telemetria ou flutuante) -->
@@ -772,7 +773,7 @@
     </div>
 
       <!-- MODO GESTOS: usar o Atom sem tocar na tela (mão pela webcam e voz) -->
-      <section id="gestos" class="gestos" aria-label="Modo Gestos">
+      <section id="gestos" class="gestos" aria-label="Gestos e Esteira">
         <div class="gestos-palco" id="gestos-palco">
           <video id="gestos-video" class="gestos-cam" autoplay muted playsinline></video>
           <canvas id="gestos-quadro" class="gestos-cam" aria-hidden="true"></canvas>
@@ -814,6 +815,11 @@
             </div>
             <div class="gestos-ajustes-fim"><button type="button" class="modo-btn" id="gestos-ajustes-padrao"><svg class="ic" aria-hidden="true"><use href="#i-recarregar"/></svg><span>Voltar ao padrão</span></button><button type="button" class="modo-btn is-main" id="gestos-ajustes-ok"><svg class="ic" aria-hidden="true"><use href="#i-ok"/></svg><span>Pronto</span></button></div>
           </div>
+          <div id="esteira-inicio" class="esteira-tela" role="group" aria-label="Esteira">
+            <h3>Esteira</h3>
+            <p>Deixe a câmera na sua frente, com os ombros aparecendo. Eu conto o tempo, a velocidade e os passos.</p>
+            <button type="button" id="esteira-comecar-btn" class="modo-btn is-main"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg><span>Começar</span></button>
+          </div>
           <div id="esteira-corrida" class="esteira-tela" role="group" aria-label="Corrida">
             <strong id="esteira-kmh" class="esteira-kmh">0,0</strong><span class="esteira-unidade">km/h</span>
             <p class="esteira-linha"><span id="esteira-tempo">0:00</span><span id="esteira-km">0,00 km</span></p>
@@ -843,7 +849,7 @@
           <div class="gestos-dica" role="status"><strong id="gestos-dica"></strong><span id="gestos-dica-voz"></span></div>
           <div class="gestos-botoes">
             <button type="button" id="gestos-voz-btn" class="modo-btn" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-microfone"/></svg><span>Voz</span></button>
-            <button type="button" id="esteira-btn" class="modo-btn esteira-btn"><svg class="ic" aria-hidden="true"><use href="#i-esteira"/></svg><span>Esteira</span></button>
+            <button type="button" id="esteira-btn" class="modo-btn esteira-btn"><svg class="ic" aria-hidden="true"><use href="#i-parar"/></svg><span>Terminar</span></button>
             <button type="button" id="gestos-ajustes-btn" class="modo-btn" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-ajustes"/></svg><span>Ajustes</span></button>
             <button type="button" id="gestos-sair-btn" class="modo-btn"><svg class="ic" aria-hidden="true"><use href="#i-sair"/></svg><span>Sair</span></button>
           </div>
@@ -856,6 +862,7 @@
         <div class="modos-cartoes">
           <button type="button" data-ir-modo="foco"><svg class="ic" aria-hidden="true"><use href="#i-foco"/></svg><strong>Foco</strong><span>Estudar sem se distrair</span></button>
           <button type="button" data-ir-modo="gestos"><svg class="ic" aria-hidden="true"><use href="#i-mao"/></svg><strong>Gestos</strong><span>Ouvir suas notas sem tocar na tela</span></button>
+          <button type="button" data-ir-modo="esteira"><svg class="ic" aria-hidden="true"><use href="#i-esteira"/></svg><strong>Esteira</strong><span>Contar a corrida pela câmera</span></button>
         </div>
       </section>
       <div class="modo-topo" id="modo-topo">

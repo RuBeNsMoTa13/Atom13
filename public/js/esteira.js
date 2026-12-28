@@ -1,8 +1,7 @@
 /**
- * MODO ESTEIRA, dentro do Gestos: conta a corrida pela câmera frontal.
- * Duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
+ * MODO ESTEIRA: conta a corrida pela câmera frontal. Usa a mesma mão, voz e notas do Gestos.
+ * Começa em "inicio" e corre em duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
  */
-import { rotular } from './tela.js';
 import { carregarMediaPipe } from './focus-vision.js';
 import { Corrida, CORRENDO, lerCorpo, relogio, numero } from './esteira-logica.js';
 
@@ -27,31 +26,38 @@ export class Esteira {
   /** `gestos` = o GestosController em que ela roda. */
   constructor(gestos) {
     this.gestos = gestos;
-    this.vista = null; // null | corrida | notas | resumo
-    this.painel = el('esteira-corrida');
-    this.resumo = el('esteira-resumo');
+    this.vista = null; // null (modo Gestos) | inicio | corrida | notas | resumo
+    this.telas = { inicio: el('esteira-inicio'), corrida: el('esteira-corrida'), resumo: el('esteira-resumo') };
+    this.resumo = this.telas.resumo;
     this.faixa = el('esteira-faixa');
-    this.botao = el('esteira-btn');
-    this.botao.addEventListener('click', () => (this.correndo ? this.terminar() : this.comecar()));
+    el('esteira-comecar-btn').addEventListener('click', () => this.comecar());
+    el('esteira-btn').addEventListener('click', () => this.terminar());
     el('esteira-notas-btn').addEventListener('click', () => this.mostrar('notas'));
     el('esteira-parar-btn').addEventListener('click', () => this.terminar());
     this.faixa.addEventListener('click', () => this.mostrar('corrida'));
-    el('esteira-pronto-btn').addEventListener('click', () => this.fechar());
+    el('esteira-pronto-btn').addEventListener('click', () => this.abrir());
     el('esteira-menos-btn').addEventListener('click', () => this.corrigir(-0.1));
     el('esteira-mais-btn').addEventListener('click', () => this.corrigir(0.1));
   }
 
   get tempo() { return (this.fim ?? performance.now()) - this.inicio; }
   get correndo() { return this.vista === 'corrida' || this.vista === 'notas'; }
-  /** Os números grandes ou o resumo estão por cima das notas. */
-  get cobrindo() { return this.vista === 'corrida' || this.vista === 'resumo'; }
+  /** Uma tela da Esteira está por cima das notas. */
+  get cobrindo() { return !!this.telas[this.vista]; }
 
   /** Botões que o dedo pode escolher na vista atual. */
   get botoes() {
-    return [...(this.vista === 'corrida' ? this.painel : this.resumo).querySelectorAll('button')].filter((b) => b.offsetParent);
+    return [...this.telas[this.vista].querySelectorAll('button')].filter((b) => b.offsetParent);
+  }
+
+  /** Tela de entrada: a corrida só conta depois do Começar. */
+  abrir() {
+    this.fechar();
+    this.mostrar('inicio');
   }
 
   comecar() {
+    if (this.correndo) return;
     this.corrida = new Corrida(this.ajusteGuardado());
     this.corpo = null;
     this.erro = false;
@@ -87,7 +93,6 @@ export class Esteira {
     this.vista = vista;
     const { palco } = this.gestos;
     if (vista) palco.dataset.esteira = vista; else delete palco.dataset.esteira;
-    rotular(this.botao, this.correndo ? 'parar' : 'esteira', this.correndo ? 'Terminar' : 'Esteira');
     this.pintar();
     this.gestos.posicionar();
     this.gestos.dicas();
@@ -101,7 +106,7 @@ export class Esteira {
     this.gestos.pausar();
     clearInterval(this.relogio);
     this.fim = performance.now();
-    if (!this.corrida.km && this.tempo < TOQUE_SEM_QUERER_MS) { this.fechar(); return; }
+    if (!this.corrida.km && this.tempo < TOQUE_SEM_QUERER_MS) { this.abrir(); return; }
     this.kmFinal = this.corrida.km;
     this.mostrar('resumo');
   }
@@ -213,6 +218,7 @@ export class Esteira {
 
   /** Texto de baixo, ao lado do Atom; null quando quem fala é o Gestos. */
   dica() {
+    if (this.vista === 'inicio') return [this.gestos.webcam === 'erro' ? 'Preciso da câmera para contar a corrida.' : 'Aponte para Começar por 1 segundo.', this.gestos.ouvido ? 'Ou fale: “Atom, começar”' : ''];
     if (this.vista === 'corrida') {
       const [texto, alerta] = this.situacao();
       return !alerta && this.tempo < ENSINAR_MS ? ['Aponte para o botão por 1 segundo.', ''] : [texto, '', alerta];

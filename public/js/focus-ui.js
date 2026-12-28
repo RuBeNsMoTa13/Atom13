@@ -546,7 +546,7 @@ export class FocusController {
     this.app.logTerminal('[FOCO]: Sua sessão continuou depois de recarregar a página.', 'sys');
     // A câmera só volta sozinha se já estava permitida: ninguém abre a página e leva um pedido de câmera
     const permissao = await navigator.permissions?.query({ name: 'camera' }).catch(() => null);
-    if (this.config.useWebcam && permissao?.state === 'granted' && this.app.modos.modo !== 'gestos') await this.startWebcamSensor();
+    if (this.config.useWebcam && permissao?.state === 'granted' && !this.app.modos.comAMao) await this.startWebcamSensor();
   }
 
   ligarRelogio() {

@@ -298,7 +298,7 @@ class JarvisApp {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { this.apertouEsc(e); return; }
       // No modo Gestos quem manda é a mão e a voz: nenhuma tecla da Conversa vale
-      if (this.modos?.modo === 'gestos') return;
+      if (this.modos?.comAMao) return;
 
       if (e.code === 'NumLock' || e.key === 'NumLock') {
         e.preventDefault();
@@ -341,7 +341,7 @@ class JarvisApp {
   apertouEsc(e) {
     if (e.target.matches?.('input[type="search"]') && e.target.value) return; // limpa a busca
     if (this.fecharAJanelaDeCima()) { e.preventDefault(); return; }
-    if (this.modos?.modo === 'gestos') return;
+    if (this.modos?.comAMao) return;
     e.preventDefault();
     if (this.liveOn) this.stopLive(); else this.interruptJarvis();
   }
