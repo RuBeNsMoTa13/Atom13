@@ -11,7 +11,7 @@ import {
 import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
 import { NOTAS_DE_EXEMPLO, MANUAL, PASTA_DO_MANUAL } from './gestos-exemplo.js';
-import { celular, telaAcesa } from './tela.js';
+import { celular, rotular, telaAcesa } from './tela.js';
 import { notaDaVozDoAtom, nomeCurtoDaVoz } from './ajustes.js';
 import { avisoDaVoz } from './avisos.js';
 
@@ -256,7 +256,7 @@ export class GestosController {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `modo-btn${i ? '' : ' is-main'}`;
-      b.textContent = botao.texto;
+      rotular(b, botao.icone, botao.texto);
       b.addEventListener('click', botao.acao);
       this.aviso.append(b);
     });
@@ -267,9 +267,9 @@ export class GestosController {
     const pausada = !!this.leitura?.pausada;
     const comecou = !!this.leitura?.comecou;
     // Os botões vêm antes: um aviso no lugar da dica não pode deixar o nome deles atrasado
-    this.lerBtn.textContent = !pausada ? 'Pausar' : comecou ? 'Continuar' : 'Ler para mim';
+    rotular(this.lerBtn, pausada ? 'tocar' : 'pausa', !pausada ? 'Pausar' : comecou ? 'Continuar' : 'Ler para mim');
     this.vozBtn.setAttribute('aria-pressed', String(!!this.vozLigada));
-    this.vozBtn.textContent = this.vozLigada ? 'Voz ligada' : 'Voz desligada';
+    rotular(this.vozBtn, this.vozLigada ? 'microfone' : 'mudo', this.vozLigada ? 'Voz ligada' : 'Voz desligada');
 
     const daEsteira = this.esteira.dica();
     el('gestos-dica').parentElement.classList.toggle('is-alerta', !!daEsteira?.[2] && this.ajustes.hidden);
@@ -334,20 +334,20 @@ export class GestosController {
     const { vault } = this.app;
     const visita = this.visita;
     this.exemplo = false;
-    const testar = { texto: 'Testar com notas de exemplo', acao: () => this.usarExemplo() };
-    const manual = { texto: 'Abrir o manual', acao: () => this.abrirManual() };
+    const testar = { icone: 'nota', texto: 'Testar com notas de exemplo', acao: () => this.usarExemplo() };
+    const manual = { icone: 'livro', texto: 'Abrir o manual', acao: () => this.abrirManual() };
     const abrirGaveta = () => this.app.toggleDrawer('vault-drawer');
     try {
       const s = vault.status || await vault.loadStatus();
       if (visita !== this.visita) return;
       if (!s.configured) { this.avisar('A conexão com o GitHub ainda não foi ligada neste Atom.', testar, manual); return; }
-      if (!vault.ready) { this.avisar('Conecte seu vault do Obsidian para eu ler suas notas.', { texto: 'Conectar meu vault', acao: abrirGaveta }, testar, manual); return; }
+      if (!vault.ready) { this.avisar('Conecte seu vault do Obsidian para eu ler suas notas.', { icone: 'caderno', texto: 'Conectar meu vault', acao: abrirGaveta }, testar, manual); return; }
       const notas = await vault.loadNotes();
       if (visita !== this.visita) return;
-      if (!notas.length) { this.avisar('Não achei nenhuma nota no seu vault.', { texto: 'Trocar vault', acao: abrirGaveta }, manual); return; }
+      if (!notas.length) { this.avisar('Não achei nenhuma nota no seu vault.', { icone: 'caderno', texto: 'Trocar vault', acao: abrirGaveta }, manual); return; }
       this.mostrarPasta('');
     } catch (e) {
-      if (visita === this.visita) this.avisar(e.message, { texto: 'Tentar de novo', acao: () => this.abrirVault() }, manual);
+      if (visita === this.visita) this.avisar(e.message, { icone: 'recarregar', texto: 'Tentar de novo', acao: () => this.abrirVault() }, manual);
     }
   }
 
@@ -489,7 +489,7 @@ export class GestosController {
     } catch (e) {
       if (this.leitura !== leitura) return;
       this.leitura = null;
-      this.avisar(e.message, { texto: 'Voltar para as notas', acao: () => this.mostrarPasta(this.nivel.pasta, this.rolagem) });
+      this.avisar(e.message, { icone: 'voltar', texto: 'Voltar para as notas', acao: () => this.mostrarPasta(this.nivel.pasta, this.rolagem) });
     }
   }
 

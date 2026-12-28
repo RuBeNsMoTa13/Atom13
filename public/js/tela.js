@@ -9,6 +9,15 @@ const medida = typeof window !== 'undefined' && window.matchMedia ? window.match
 export const celular = () => !!medida?.matches;
 export const aoMudarDeTela = (avisar) => medida?.addEventListener?.('change', avisar);
 
+/** Botão com ícone e nome. Só mexe quando muda, para não apagar o que está debaixo do dedo. */
+export function rotular(botao, icone, texto) {
+  const chave = `${icone} ${texto}`;
+  if (botao.dataset.rotulo === chave) return;
+  botao.dataset.rotulo = chave;
+  botao.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${icone}"/></svg><span></span>`;
+  botao.lastElementChild.textContent = texto;
+}
+
 /**
  * TELA ACESA enquanto alguém precisa (Foco contando, tela sendo mostrada). O navegador solta a trava
  * quando a pessoa sai da página, então ela é pedida de novo na volta.

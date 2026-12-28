@@ -2,6 +2,7 @@
  * MODO ESTEIRA, dentro do Gestos: conta a corrida pela câmera frontal.
  * Duas vistas: "corrida" (números grandes) e "notas" (faixa pequena por cima do Gestos), depois o resumo.
  */
+import { rotular } from './tela.js';
 import { carregarMediaPipe } from './focus-vision.js';
 import { Corrida, CORRENDO, lerCorpo, relogio, numero } from './esteira-logica.js';
 
@@ -86,7 +87,7 @@ export class Esteira {
     this.vista = vista;
     const { palco } = this.gestos;
     if (vista) palco.dataset.esteira = vista; else delete palco.dataset.esteira;
-    this.botao.textContent = this.correndo ? 'Terminar' : 'Esteira';
+    rotular(this.botao, this.correndo ? 'parar' : 'esteira', this.correndo ? 'Terminar' : 'Esteira');
     this.pintar();
     this.gestos.posicionar();
     this.gestos.dicas();

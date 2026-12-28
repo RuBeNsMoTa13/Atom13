@@ -8,6 +8,8 @@
   min-height: 52px; padding: 0 26px; border-radius: 14px; border: 1px solid var(--border-color);
   background: var(--bg-card); color: var(--text-primary); font: 700 16px/1 var(--font-hud); white-space: nowrap; cursor: pointer;
 }
+.modo-btn:has(> .ic) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+.modo-btn > .ic { width: 1.25em; height: 1.25em; }
 .modo-btn:hover { border-color: var(--text-secondary); }
 .modo-btn.is-main { background: var(--botao); border-color: var(--botao); color: #fff; }
 .modo-btn.hidden { display: none; }
@@ -368,6 +370,9 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
 @media (max-width: 900px), (max-height: 500px) {
   .gestos-botoes { gap: 8px; }
   .gestos-botoes .modo-btn { padding: 0 4px; font-size: 14px; }
+  .gestos-botoes .modo-btn:has(> .ic) { flex-direction: column; gap: 5px; min-height: 60px; }
+  .gestos-botoes .modo-btn > .ic { width: 22px; height: 22px; }
+  .gestos-ajustes-fim .modo-btn { font-size: 16px; }
   [data-esteira="notas"] .esteira-faixa { left: 12px; right: 12px; top: calc(58px + env(safe-area-inset-top)); bottom: auto; width: auto; }
   /* Com a nota aberta, a faixa sobe e o aviso da mão dá lugar a ela */
   [data-esteira="notas"][data-tela="lendo"] .gestos-chip { display: none; }
@@ -375,6 +380,15 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   [data-esteira="notas"][data-tela="lendo"] .gestos-controles { top: calc(106px + env(safe-area-inset-top)); }
   [data-esteira="notas"][data-tela="lendo"] .gestos-nota { top: calc(182px + env(safe-area-inset-top)); }
 }
+/* ---------- Celular estreito: o ícone não pode empurrar o nome para fora do botão ---------- */
+@media (max-width: 360px) {
+  .esteira-botoes { gap: 8px; }
+  .esteira-botoes .modo-btn { min-width: 0; font-size: 16px; }
+  .esteira-botoes .modo-btn:has(> .ic), .gestos-ajustes-fim .modo-btn:has(> .ic) { gap: 6px; }
+  .gestos-ajustes .modo-btn { padding: 0 4px; font-size: 14px; }
+  .gestos-ajustes-fim .modo-btn { font-size: 13px; }
+}
+
 /* ---------- Celular pequeno em pé: Atom e relógio lado a lado, para o tempo e os botões caberem ---------- */
 @media (max-width: 480px) and (max-height: 700px) {
   body[data-modo-atom="foco"] .hud-centerstage .atom-stage-row { flex-direction: row; gap: 18px; }
@@ -416,6 +430,7 @@ body[data-modo-atom="gestos"] .focus-cam-widget { display: none !important; }
   .gestos-dica span { font-size: 13.5px; }
   .gestos-botoes { flex: none; width: auto; }
   .gestos-botoes .modo-btn { flex: none; min-height: 48px; padding: 0 14px; }
+  .gestos-botoes .modo-btn:has(> .ic) { gap: 3px; min-height: 52px; }
   .gestos-topo { top: 14px; }
   .gestos-ajustes { right: auto; width: min(460px, 56%); top: 10px; }
   .com-ajustes .gestos-chip { left: auto; right: 14px; }

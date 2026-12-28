@@ -26,7 +26,7 @@ import {
 } from './focus-engine.js';
 import { JarvisAPI } from './api.js';
 import { Arquivos } from './conversas.js';
-import { celular, telaAcesa } from './tela.js';
+import { celular, rotular, telaAcesa } from './tela.js';
 
 const PIP_SIZES = ['sm', 'md', 'lg', 'xl'];
 const PIP_SIZE_LABELS = { sm: 'P', md: 'M', lg: 'G', xl: 'GG' };
@@ -1722,7 +1722,7 @@ export class FocusController {
     }
     if (this.resumoSessao) this.resumoSessao.textContent = isIdle ? '' : `${snap.focusPercent}% de foco`;
 
-    if (this.pauseBtn) this.pauseBtn.textContent = isPaused ? 'Retomar' : 'Pausar';
+    if (this.pauseBtn) rotular(this.pauseBtn, isPaused ? 'tocar' : 'pausa', isPaused ? 'Retomar' : 'Pausar');
     if (this.breakBtn) this.breakBtn.textContent = isBreak ? 'Voltar ao estudo' : 'Pausa agora';
 
     if (this.statusPill) {
