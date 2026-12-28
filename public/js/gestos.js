@@ -5,12 +5,12 @@
  */
 import { carregarMediaPipe } from './focus-vision.js';
 import {
-  nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
+  nivelDoVault, nivelComManual, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
   simOuNao, contarItens, luzDaImagem, LUZES, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from './gestos-logica.js';
 import { Esteira } from './esteira.js';
 import { limparFala } from './vault-texto.js';
-import { NOTAS_DE_EXEMPLO } from './gestos-exemplo.js';
+import { NOTAS_DE_EXEMPLO, MANUAL, PASTA_DO_MANUAL } from './gestos-exemplo.js';
 import { celular, telaAcesa } from './tela.js';
 import { notaDaVozDoAtom, nomeCurtoDaVoz } from './ajustes.js';
 import { avisoDaVoz } from './avisos.js';
@@ -315,7 +315,15 @@ export class GestosController {
   }
 
   // ---------- NOTAS ----------
-  get notas() { return this.exemplo ? Object.keys(NOTAS_DE_EXEMPLO) : this.app.vault.notes; }
+  get notas() { return this.exemplo ? Object.keys(NOTAS_DE_EXEMPLO) : this.app.vault.notes || []; }
+
+  /** Texto que vem com o Atom (manual ou exemplo); undefined quando a nota é do vault. */
+  textoPronto(caminho) { return MANUAL[caminho] ?? (this.exemplo ? NOTAS_DE_EXEMPLO[caminho] : undefined); }
+
+  abrirManual() {
+    this.pararLeitura();
+    this.mostrarPasta(PASTA_DO_MANUAL);
+  }
 
   usarExemplo() {
     this.exemplo = true;
@@ -327,24 +335,25 @@ export class GestosController {
     const visita = this.visita;
     this.exemplo = false;
     const testar = { texto: 'Testar com notas de exemplo', acao: () => this.usarExemplo() };
+    const manual = { texto: 'Abrir o manual', acao: () => this.abrirManual() };
     const abrirGaveta = () => this.app.toggleDrawer('vault-drawer');
     try {
       const s = vault.status || await vault.loadStatus();
       if (visita !== this.visita) return;
-      if (!s.configured) { this.avisar('A conexão com o GitHub ainda não foi ligada neste Atom.', testar); return; }
-      if (!vault.ready) { this.avisar('Conecte seu vault do Obsidian para eu ler suas notas.', { texto: 'Conectar meu vault', acao: abrirGaveta }, testar); return; }
+      if (!s.configured) { this.avisar('A conexão com o GitHub ainda não foi ligada neste Atom.', testar, manual); return; }
+      if (!vault.ready) { this.avisar('Conecte seu vault do Obsidian para eu ler suas notas.', { texto: 'Conectar meu vault', acao: abrirGaveta }, testar, manual); return; }
       const notas = await vault.loadNotes();
       if (visita !== this.visita) return;
-      if (!notas.length) { this.avisar('Não achei nenhuma nota no seu vault.', { texto: 'Trocar vault', acao: abrirGaveta }); return; }
+      if (!notas.length) { this.avisar('Não achei nenhuma nota no seu vault.', { texto: 'Trocar vault', acao: abrirGaveta }, manual); return; }
       this.mostrarPasta('');
     } catch (e) {
-      if (visita === this.visita) this.avisar(e.message, { texto: 'Tentar de novo', acao: () => this.abrirVault() });
+      if (visita === this.visita) this.avisar(e.message, { texto: 'Tentar de novo', acao: () => this.abrirVault() }, manual);
     }
   }
 
   mostrarPasta(pasta, rolagem = 0) {
     this.fecharResposta();
-    this.nivel = nivelDoVault(this.notas, pasta);
+    this.nivel = nivelComManual(this.notas, pasta, { pasta: PASTA_DO_MANUAL, notas: Object.keys(MANUAL) });
     this.montarRoda();
     this.roda.classList.remove('com-escolha');
     this.mudarTela('roda');
@@ -366,13 +375,13 @@ export class GestosController {
       return b;
     };
     this.alvos = this.nivel.itens.map((item) => botao({
-      icone: item.tipo, nome: item.nome, tipo: item.tipo, acao: () => this.abrir(item),
-      conta: item.tipo === 'pasta' ? contarItens(nivelDoVault(this.notas, item.caminho).itens) : 'nota'
+      icone: item.manual ? 'livro' : item.tipo, nome: item.nome, tipo: item.tipo, acao: () => this.abrir(item),
+      conta: item.tipo === 'pasta' ? (item.manual ? 'gestos e comandos de voz' : contarItens(nivelDoVault(this.notas, item.caminho).itens)) : 'nota'
     }));
     const topo = document.createElement('div');
     topo.className = 'gestos-topo';
     topo.append(document.createElement('strong'), document.createElement('span'));
-    topo.children[0].textContent = this.nivel.pasta.split('/').pop() || 'Minhas notas';
+    topo.children[0].textContent = this.nivel.pasta.split('/').pop() || (this.exemplo ? 'Notas de exemplo' : 'Minhas notas');
     topo.children[1].textContent = contarItens(this.nivel.itens);
     this.lista = document.createElement('div');
     this.lista.className = 'gestos-lista';
@@ -454,6 +463,7 @@ export class GestosController {
       this.mostrarPasta(this.nivel.pasta, this.rolagem);
       return;
     }
+    if (!this.notas.length) { this.abrirVault(); return; } // veio do manual antes de conectar o vault
     const cima = pastaDeCima(this.notas, this.nivel.pasta);
     if (cima !== null) this.mostrarPasta(cima);
   }
@@ -467,7 +477,7 @@ export class GestosController {
     this.leitura = leitura;
     this.avisar('Abrindo a nota…');
     try {
-      const texto = this.exemplo ? NOTAS_DE_EXEMPLO[caminho] : await this.app.vault.noteToRead(caminho);
+      const texto = this.textoPronto(caminho) ?? await this.app.vault.noteToRead(caminho);
       if (this.leitura !== leitura) return;
       this.nota.innerHTML = this.app.vault.noteHtml(caminho, texto);
       this.nota.querySelectorAll('a[href^="#nota:"]').forEach((a) => a.replaceWith(a.textContent));
@@ -841,6 +851,7 @@ export class GestosController {
     this.chamadoAte = 0;
     const { acao } = comando;
     if (acao === 'sair') { this.aoSair(); return; }
+    if (acao === 'manual') { this.esteira.abrirNotas(); this.abrirManual(); return; }
     if (!this.nivel || !['roda', 'lendo'].includes(this.tela)) return;
     this.esteira.abrirNotas();
     if (acao === 'chamou') { this.escutar(); return; }
@@ -871,7 +882,7 @@ export class GestosController {
   }
 
   acharItem(nome, opcoes) {
-    return acharPeloNome(this.tela === 'roda' ? this.nivel.itens : [], this.notas, nome, opcoes);
+    return acharPeloNome(this.tela === 'roda' ? this.nivel.itens : [], [...this.notas, ...Object.keys(MANUAL)], nome, opcoes);
   }
 
   naoAchei(nome) {
@@ -967,6 +978,7 @@ export class GestosController {
     this.segurar();
     clearTimeout(this.fimDaEscuta);
     const leitura = this.tela === 'lendo' ? this.leitura : null;
+    const pronto = leitura && this.textoPronto(leitura.caminho);
     const pergunta = this.pergunta = { leitura };
     const valendo = () => this.pergunta === pergunta;
     const [quem, corpo] = this.resposta.children;
@@ -977,8 +989,8 @@ export class GestosController {
     app.chatInput.value = texto;
     let respondeu = false;
     await app.handleUserSubmit({
-      nota: this.exemplo ? null : leitura?.caminho,
-      instrucao: this.exemplo && leitura ? `${INSTRUCAO}\n\nNota aberta:\n${NOTAS_DE_EXEMPLO[leitura.caminho]}` : INSTRUCAO,
+      nota: pronto ? null : leitura?.caminho,
+      instrucao: pronto ? `${INSTRUCAO}\n\nNota aberta:\n${pronto}` : INSTRUCAO,
       aoReceber: (parcial) => { if (valendo()) corpo.textContent = limparMarcas(parcial); },
       aoResponder: async (final, aviso) => {
         if (respondeu || !valendo()) return;

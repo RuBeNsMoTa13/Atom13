@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nivelDoVault, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
+  nivelDoVault, nivelComManual, pastaDeCima, itemMaisPerto, naTela, lerMao, GestoFirme, Contagem, comandoDeVoz, acharPeloNome, nomeSozinho,
   simOuNao, contarItens, luzDaCamera, luzDaImagem, ganhoParaLer, SENSIBILIDADES, FIRMEZAS, MaoFirme, botaoPerto
 } from '../public/js/gestos-logica.js';
+import { MANUAL, PASTA_DO_MANUAL, NOTAS_DE_EXEMPLO } from '../public/js/gestos-exemplo.js';
 
 const VAULT = ['Estudos/Redes.md', 'Estudos/Python/Listas.md', 'Estudos/Python/Funções.md', 'Estudos/Lógica.md'];
 
@@ -219,4 +220,24 @@ test('luz da imagem: automática segue o ambiente; escolhida fica fixa', () => {
   assert.equal(luzDaImagem(3, 20), 1);
   assert.equal(luzDaImagem(3, 200), 1);
   assert.ok(luzDaImagem(1, 20) < 1 && luzDaImagem(5, 200) > 2);
+});
+
+test('o manual fica sempre em primeiro, com qualquer lista de notas', () => {
+  const manual = { pasta: PASTA_DO_MANUAL, notas: Object.keys(MANUAL) };
+  [VAULT, ['Solta.md'], [], Object.keys(NOTAS_DE_EXEMPLO)].forEach((notas) => {
+    const { itens } = nivelComManual(notas, '', manual);
+    assert.equal(itens[0].caminho, PASTA_DO_MANUAL);
+    assert.equal(contarItens(itens), contarItens(nivelDoVault(notas).itens), 'não entra na conta das notas da pessoa');
+    assert.notEqual(pastaDeCima(notas, PASTA_DO_MANUAL), null, 'dá para voltar do manual');
+  });
+  assert.ok(!nivelComManual(VAULT, 'Estudos/Python', manual).itens.some((i) => i.manual), 'só no começo da lista');
+  assert.deepEqual(nivelComManual(VAULT, PASTA_DO_MANUAL, manual).itens.map((i) => i.nome), ['Gestos com a mão', 'Comandos de voz']);
+});
+
+test('todo comando ensinado no manual funciona', () => {
+  const frases = [...MANUAL['Manual do Atom/Comandos de voz.md'].matchAll(/“(Atom, [^”]+)”/g)].map((m) => m[1]);
+  const acoes = frases.map((f) => comandoDeVoz(f)?.acao);
+  assert.deepEqual(acoes, ['abrir', 'abrir', 'mais', 'continuar', 'pausar', 'continuar', 'pular', 'repetir', 'proxima', 'anterior', 'voltar', 'manual', 'sair']);
+  ['Atom, abre o manual', 'Atom, ajuda'].forEach((f) => assert.equal(comandoDeVoz(f).acao, 'manual', f));
+  assert.equal(comandoDeVoz('Atom, abre a nota manual do carro').acao, 'abrir');
 });
