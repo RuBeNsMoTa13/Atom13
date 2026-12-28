@@ -13,6 +13,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from ..seguranca import endereco_permitido
 from ..tools.system_tool import is_cloud_environment
 from .erros import AtomErro, classificar
+from .precos import previsao, uso_do_gemini, uso_padrao_openai
 
 logger = logging.getLogger("atom.core.api_client")
 
@@ -424,10 +425,9 @@ class ApiModelManager:
                 nome = modelo_recomendado(provider, [m["model_id"] for m in lista]) or ""
             cfg = {"provider": provider, "model_id": nome, "base_url": (base_url or "").strip() or None}
             async for pedaco in self.chat_stream(cfg, [{"role": "user", "content": "Responda apenas: OK"}], session_key=api_key):
-                if isinstance(pedaco, dict):
-                    nome = pedaco["to"]
-                else:
+                if isinstance(pedaco, str):
                     break
+                nome = pedaco.get("to", nome)
             return {"success": True, "model": nome}
         except Exception as e:
             return {"success": False, **classificar(e, provider, model_id, api_key).dados()}
@@ -445,6 +445,7 @@ class ApiModelManager:
         """
         Resposta aos pedaços. Problema vira AtomErro, nunca texto no meio da resposta.
         Quando o modelo escolhido não existe mais, avisa (`model_changed`) e segue com o recomendado da chave.
+        O que foi gasto chega em `uso`; `uso_previsto` vem antes, para o caso de a pessoa interromper.
         """
         provider = (model_cfg.get("provider") or "openai").lower()
         model_id = model_cfg.get("model_id") or "gemini-flash-latest"
@@ -456,10 +457,12 @@ class ApiModelManager:
 
         for ultima in (False, True):
             falou = False
+            yield await run_in_threadpool(previsao, provider, model_id,
+                                          [system_prompt or ""] + [m.get("content", "") for m in messages], bool(image))
             try:
                 async for pedaco in falar({**model_cfg, "provider": provider, "model_id": model_id},
                                           messages, image, api_key, temperature, system_prompt):
-                    falou = True
+                    falou = falou or isinstance(pedaco, str)
                     yield pedaco
                 if not falou:
                     raise AtomErro("vazio", provider, model_id)
@@ -482,7 +485,7 @@ class ApiModelManager:
             return None
         return modelo_recomendado(provider, nomes)
 
-    async def _falar_gemini(self, cfg, messages, image, api_key, temperature, system_prompt) -> AsyncGenerator[str, None]:
+    async def _falar_gemini(self, cfg, messages, image, api_key, temperature, system_prompt) -> AsyncGenerator[Union[str, Dict[str, Any]], None]:
         # A biblioteca do Google espera a resposta parada; numa thread, o Atom atende as outras telas enquanto isso
         try:
             import google.genai  # noqa: F401
@@ -493,7 +496,7 @@ class ApiModelManager:
             yield pedaco
 
     @staticmethod
-    def _gemini_pela_biblioteca(model_id, messages, image, api_key, temperature, system_prompt) -> Iterator[str]:
+    def _gemini_pela_biblioteca(model_id, messages, image, api_key, temperature, system_prompt) -> Iterator[Union[str, Dict[str, Any]]]:
         from google.genai import types
         client = genai_client(api_key)
         contents = []
@@ -504,16 +507,24 @@ class ApiModelManager:
                 parts.append(types.Part.from_bytes(data=base64.b64decode(image[0]), mime_type=image[1]))
             contents.append(types.Content(role=role, parts=parts))
         config = types.GenerateContentConfig(temperature=temperature, system_instruction=system_prompt or None)
+        uso, bloqueado = None, False
         for chunk in client.models.generate_content_stream(model=model_id, contents=contents, config=config):
             if chunk.text:
                 yield chunk.text
+            # A conta vem em todo pedaço, sempre com o total até ali: vale a última
+            uso = uso_do_gemini(getattr(chunk, "usage_metadata", None), model_id, getattr(chunk, "model_version", None)) or uso
             bloqueio = getattr(chunk.prompt_feedback, "block_reason", None)
             fim = getattr(chunk.candidates[0], "finish_reason", None) if chunk.candidates else None
             if bloqueio or getattr(fim, "name", "") in BLOQUEADO:
-                raise AtomErro("bloqueado", "google", model_id)
+                bloqueado = True
+                break
+        if uso:
+            yield uso
+        if bloqueado:
+            raise AtomErro("bloqueado", "google", model_id)
 
     @staticmethod
-    def _gemini_pelo_rest(model_id, messages, image, api_key, temperature, system_prompt) -> Iterator[str]:
+    def _gemini_pelo_rest(model_id, messages, image, api_key, temperature, system_prompt) -> Iterator[Union[str, Dict[str, Any]]]:
         """O mesmo pedido sem a biblioteca google-genai instalada."""
         contents = [{"role": "user" if m.get("role") == "user" else "model", "parts": [{"text": m.get("content", "")}]}
                     for m in messages]
@@ -522,19 +533,26 @@ class ApiModelManager:
         corpo = {"contents": contents, "generationConfig": {"temperature": temperature}}
         if system_prompt:
             corpo["system_instruction"] = {"parts": [{"text": system_prompt}]}
+        uso, bloqueado = None, False
         with _abrir(f"{GEMINI_REST}/models/{model_id}:streamGenerateContent?alt=sse", {"x-goog-api-key": api_key}, corpo, 60) as resp:
             for linha in resp:
                 if not linha.startswith(b"data: "):
                     continue
                 pedaco = json.loads(linha[6:].decode("utf-8"))
+                uso = uso_do_gemini(pedaco.get("usageMetadata"), model_id, pedaco.get("modelVersion")) or uso
                 candidato = (pedaco.get("candidates") or [{}])[0]
                 for parte in (candidato.get("content") or {}).get("parts", []):
                     if parte.get("text"):
                         yield parte["text"]
                 if (pedaco.get("promptFeedback") or {}).get("blockReason") or candidato.get("finishReason") in BLOQUEADO:
-                    raise AtomErro("bloqueado", "google", model_id)
+                    bloqueado = True
+                    break
+        if uso:
+            yield uso
+        if bloqueado:
+            raise AtomErro("bloqueado", "google", model_id)
 
-    async def _falar_padrao_openai(self, cfg, messages, image, api_key, temperature, system_prompt) -> AsyncGenerator[str, None]:
+    async def _falar_padrao_openai(self, cfg, messages, image, api_key, temperature, system_prompt) -> AsyncGenerator[Union[str, Dict[str, Any]], None]:
         """OpenAI e todos os serviços que copiam a API dela."""
         from openai import AsyncOpenAI
         provider, model_id = cfg["provider"], cfg["model_id"]
@@ -556,18 +574,35 @@ class ApiModelManager:
                 {"type": "image_url", "image_url": {"url": f"data:{image[1]};base64,{image[0]}"}},
             ]
 
-        pedido = {"model": model_id, "messages": conversa, "stream": True, "temperature": temperature}
+        pedido = {"model": model_id, "messages": conversa, "stream": True, "temperature": temperature,
+                  "stream_options": {"include_usage": True}}  # no fim, o serviço diz quanto gastou
         async with AsyncOpenAI(api_key=api_key, base_url=url) as client:
-            try:
-                resposta = await client.chat.completions.create(**pedido)
-            except Exception as e:
-                if getattr(e, "status_code", None) != 400 or "temperature" not in str(e):
-                    raise
-                del pedido["temperature"]  # modelos novos que não deixam escolher a criatividade
-                resposta = await client.chat.completions.create(**pedido)
+            while True:
+                try:
+                    resposta = await client.chat.completions.create(**pedido)
+                    break
+                except Exception as e:
+                    recusado = self._campo_recusado(e, pedido)
+                    if not recusado:
+                        raise
+                    del pedido[recusado]
+            uso = None
             async for chunk in resposta:
                 if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
+                uso = uso_padrao_openai(getattr(chunk, "usage", None), provider, model_id, getattr(chunk, "model", None)) or uso
+            if uso:
+                yield uso
+
+    @staticmethod
+    def _campo_recusado(erro: Exception, pedido: Dict[str, Any]) -> Optional[str]:
+        """Nem todo modelo deixa escolher a criatividade, e nem todo servidor sabe dizer quanto gastou: tira e pede de novo."""
+        if getattr(erro, "status_code", None) not in (400, 422):
+            return None
+        for campo, sinais in (("temperature", ("temperature",)), ("stream_options", ("stream_options", "include_usage"))):
+            if campo in pedido and any(s in str(erro) for s in sinais):
+                return campo
+        return None
 
 
 api_model_manager = ApiModelManager()

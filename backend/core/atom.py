@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .ollama_client import ollama_manager
 from .api_client import api_model_manager
+from .precos import uso_do_gemini
 from ..tools.search_tool import (
     search_web,
     deep_search,
@@ -81,8 +82,9 @@ def arxiv_query(lower: str) -> str:
     return re.sub(r"^(?:de|do|da|dos|das|em|sobre)\s+", "", q)
 
 
-def english_query(q: str, session_key: Optional[str] = None) -> str:
-    """O arXiv só acha bem em inglês: traduz o assunto com o Gemini (rápido). Sem chave, usa como veio."""
+def english_query(q: str, session_key: Optional[str] = None, usos: Optional[List[Dict[str, Any]]] = None) -> str:
+    """O arXiv só acha bem em inglês: traduz o assunto com o Gemini (rápido). Sem chave, usa como veio.
+    O que a tradução gastou entra em `usos`."""
     if not q or not re.search(r"[a-zA-Z]", q):
         return q
     try:
@@ -95,7 +97,11 @@ def english_query(q: str, session_key: Optional[str] = None) -> str:
                   "Answer with the keywords only, no quotes: " + q)
         for m in ("gemini-flash-lite-latest", "gemini-flash-latest"):
             try:
-                out = (client.models.generate_content(model=m, contents=prompt).text or "").strip()
+                resposta = client.models.generate_content(model=m, contents=prompt)
+                uso = uso_do_gemini(getattr(resposta, "usage_metadata", None), m, getattr(resposta, "model_version", None))
+                if uso and usos is not None:
+                    usos.append({**uso, "para": "pesquisa"})
+                out = (resposta.text or "").strip()
                 if out:
                     return re.sub(r"[\"'\n]+", " ", out)[:120].strip()
             except Exception:
@@ -286,7 +292,10 @@ class AtomBrain:
             q = intent["query"]
             yield comecou("arxiv_search", "Procurando artigos no arXiv", q)
             google_key = session_key if str(target_model).startswith("api:google:") else None
-            q_en = await run_in_threadpool(english_query, q, google_key)
+            usos: List[Dict[str, Any]] = []
+            q_en = await run_in_threadpool(english_query, q, google_key, usos)
+            for uso in usos:
+                yield uso
             arxiv_res = await run_in_threadpool(search_arxiv, q_en, max_results=3)
             if q_en.lower() != q.lower():
                 arxiv_res = dict(arxiv_res)  # não mexe no resultado guardado no cache
@@ -377,7 +386,7 @@ class AtomBrain:
                 system_prompt=self.system_prompt
             )
         async for pedaco in resposta:
-            if isinstance(pedaco, dict):  # aviso de que o modelo mudou
+            if isinstance(pedaco, dict):  # aviso de que o modelo mudou, ou quanto a resposta gastou
                 yield pedaco
                 continue
             accumulated_response += pedaco

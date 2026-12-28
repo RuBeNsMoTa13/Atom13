@@ -19,6 +19,7 @@ except ImportError:
 from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager, modelo_recomendado
 from .core.erros import AtomErro, classificar
+from .core.precos import preco, uso_do_gemini
 from .core.jarvis import jarvis_brain
 from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
@@ -177,8 +178,9 @@ def text_to_speech(req: TTSRequest, request: Request):
         from google.genai import types
         from .core.api_client import genai_client, best_tts_model
         client = genai_client(key)
+        modelo = best_tts_model(client, key)
         resp = client.models.generate_content(
-            model=best_tts_model(client, key),
+            model=modelo,
             contents=text,
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
@@ -197,7 +199,9 @@ def text_to_speech(req: TTSRequest, request: Request):
             import re as _re
             m = _re.search(r"rate=(\d+)", mime)
             data = _pcm_to_wav(data, int(m.group(1)) if m else 24000)
-        return Response(content=data, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+        uso = uso_do_gemini(getattr(resp, "usage_metadata", None), modelo, getattr(resp, "model_version", None))
+        return Response(content=data, media_type="audio/wav",
+                        headers={"Cache-Control": "no-store", **({"X-Atom-Uso": json.dumps(uso)} if uso else {})})
     except Exception as e:
         return _falha(e, key=key)
 
@@ -218,7 +222,7 @@ def live_session(req: LiveSessionRequest, request: Request):
         _check_rate_limit(request, req.session_key, "live")
         from .core.api_client import genai_client, best_live_model, live_ephemeral_token, recursos_do_live
         model = best_live_model(genai_client(key), key, reserva=req.reserva)
-        info = {"success": True, "model": model, **recursos_do_live(model)}
+        info = {"success": True, "model": model, "preco": preco("google", model, esperar=2), **recursos_do_live(model)}
         if req.session_key:
             return {**info, "auth": "key"}
         return {**info, "auth": "token", "token": live_ephemeral_token(key)}
@@ -249,17 +253,18 @@ def live_tool(req: LiveToolRequest):
             return {"ok": False, "erro": "Isso só funciona no Atom instalado no PC."}
         if name == "buscar_artigos":
             assunto = str(a.get("assunto", "")).strip()
-            q_en = english_query(assunto, req.session_key)
+            usos: List[Dict[str, Any]] = []
+            q_en = english_query(assunto, req.session_key, usos)
             res = search_arxiv(q_en, max_results=int(a.get("quantidade", 3) or 3))
             if res.get("da_web"):
-                return {"ok": True, "fonte": "internet", "aviso": "O arXiv não respondeu. Diga isso e conte o que achou na internet.",
+                return {"ok": True, "usos": usos, "fonte": "internet", "aviso": "O arXiv não respondeu. Diga isso e conte o que achou na internet.",
                         "resultados": [{"titulo": r.get("title"), "site": r.get("url"), "trecho": (r.get("snippet") or "")[:400]}
                                        for r in res["da_web"]]}
             papers = [{
                 "titulo": p.get("title"), "autores": ", ".join((p.get("authors") or [])[:4]),
                 "ano": str(p.get("published", ""))[:4], "resumo": (p.get("summary") or "")[:600], "link": p.get("url"),
             } for p in (res.get("papers") or [])]
-            return {"ok": bool(papers), "fonte": "arXiv (arxiv.org)", "busca_em_ingles": q_en, "artigos": papers,
+            return {"ok": bool(papers), "usos": usos, "fonte": "arXiv (arxiv.org)", "busca_em_ingles": q_en, "artigos": papers,
                     "erro": None if papers else res.get("error", "Nenhum artigo encontrado.")}
         if name == "pesquisar_web":
             res = search_web(str(a.get("consulta", "")), max_results=5)
@@ -355,11 +360,19 @@ async def pull_model(req: PullModelRequest):
         }
     )
 
+@app.get("/api/models/price")
+def model_price(provider: str, model: str):
+    """Preço do modelo em dólares por 1 milhão de tokens. `preco` vazio = ninguém informou."""
+    return {"preco": preco(provider, model, esperar=2)}
+
+
 STT_MODEL = os.environ.get("ATOM_STT_MODEL", "gemini-flash-latest")
 
 
-def _transcribe_with_gemini(content: bytes, mime: str, session_key: Optional[str]) -> Optional[str]:
-    """Transcreve a fala com o Gemini (funciona online, sem ffmpeg). Devolve None se não houver chave."""
+def _transcribe_with_gemini(content: bytes, mime: str, session_key: Optional[str],
+                            usos: Optional[List[Dict[str, Any]]] = None) -> Optional[str]:
+    """Transcreve a fala com o Gemini (funciona online, sem ffmpeg). Devolve None se não houver chave.
+    O que gastou entra em `usos`."""
     key = api_model_manager.resolve_api_key({"provider": "google"}, session_key)
     if not key:
         return None
@@ -376,11 +389,16 @@ def _transcribe_with_gemini(content: bytes, mime: str, session_key: Optional[str
                 "Se não houver fala compreensível, responda apenas: [silencio]"
             )),
         ])]
+    modelo = STT_MODEL
     try:
-        resp = ask(STT_MODEL)
+        resp = ask(modelo)
     except Exception as e:
         logger.warning(f"[TRANSCRIÇÃO] {STT_MODEL} falhou ({e}); tentando o Flash mais novo")
-        resp = ask(best_flash_model(client, key))
+        modelo = best_flash_model(client, key)
+        resp = ask(modelo)
+    uso = uso_do_gemini(getattr(resp, "usage_metadata", None), modelo, getattr(resp, "model_version", None))
+    if uso and usos is not None:
+        usos.append(uso)
     text = (getattr(resp, "text", "") or "").strip()
     return "" if text.lower().strip("[] .") == "silencio" else text
 
@@ -415,10 +433,11 @@ def transcribe_audio(request: Request, audio: UploadFile = File(...), session_ke
     is_wav = content.startswith(b'RIFF')
     mime = "audio/wav" if is_wav else (audio.content_type or "audio/webm").split(";")[0]
     text, erro = "", None
+    usos: List[Dict[str, Any]] = []
     if len(content) >= 400:
         try:
             _check_rate_limit(request, session_key, "voz")
-            text = _transcribe_with_gemini(content, mime, session_key)
+            text = _transcribe_with_gemini(content, mime, session_key, usos)
         except Exception as e:
             text, erro = None, classificar(e, "google", STT_MODEL, session_key or "")
             logger.warning(f"[TRANSCRIÇÃO]: Gemini falhou ({erro.codigo}), tentando a reserva")
@@ -429,7 +448,7 @@ def transcribe_audio(request: Request, audio: UploadFile = File(...), session_ke
                 erro = erro or classificar(e, "google")
                 logger.warning(f"[TRANSCRIÇÃO]: reserva falhou ({e})")
                 return {"success": False, **erro.dados()}
-    return {"success": True, "text": text} if text else {"success": False, "code": "sem_fala"}
+    return {"usos": usos, **({"success": True, "text": text} if text else {"success": False, "code": "sem_fala"})}
 
 
 @app.post("/api/chat/stream")
