@@ -854,7 +854,20 @@ class JarvisApp {
   modelosDe(provider) {
     const lista = this.liveModels[provider] || [];
     const meus = this.meusModelos().filter((m) => m.provider === provider && !lista.some((x) => x.id === m.id));
-    return [...meus.map((m) => ({ ...m, titulo: m.name })), ...lista];
+    const falhos = ler('modelos_falhos');
+    return [...meus.map((m) => ({ ...m, titulo: m.name })), ...lista].map((m) => (falhos.includes(m.id) ? { ...m, falhou: true } : m));
+  }
+
+  /** O serviço recusou este modelo: a lista mostra isso até ele voltar a responder. */
+  marcarFalha(id, falhou = true) {
+    const antes = ler('modelos_falhos');
+    if (!id || antes.includes(id) === falhou) return;
+    guardar('modelos_falhos', falhou ? [...antes, id] : antes.filter((x) => x !== id));
+  }
+
+  /** Chave nova ou lista atualizada: o que falhou antes pode funcionar agora. Sem serviço, esquece todos. */
+  esquecerFalhas(provider = '') {
+    guardar('modelos_falhos', provider ? ler('modelos_falhos').filter((id) => partesDoModelo(id).servico !== provider) : []);
   }
 
   modelosDoPc() {
@@ -894,6 +907,7 @@ class JarvisApp {
     const res = await JarvisAPI.listProviderModels(provider, chave, { check: true });
     if (!res.success) return res;
     guardarChave(provider, chave);
+    this.esquecerFalhas(provider);
     delete this.ajustes.testes[provider]; // o resultado do botão Testar era da chave antiga
     this.guardarLista(provider, res);
     if (this.recomendados[provider]) this.escolherModelo(this.recomendados[provider]);
@@ -907,6 +921,7 @@ class JarvisApp {
 
   removerChave(provider) {
     tirarChave(provider);
+    this.esquecerFalhas(provider);
     delete this.liveModels[provider];
     delete this.recomendados[provider];
     delete this.problemas[provider];
@@ -1200,6 +1215,7 @@ class JarvisApp {
     const resposta = this.resposta = { balao: this.mensagens.chegando(), texto: '', ouvinte, controle: new AbortController() };
     const { balao } = resposta;
     const { signal } = resposta.controle;
+    let usado = this.currentModel; // a pessoa pode trocar de modelo enquanto a resposta chega
     let esperandoSim = false;
 
     this.isGenerating = true;
@@ -1277,7 +1293,9 @@ class JarvisApp {
 
       // O modelo escolhido saiu do ar: o servidor já respondeu com o recomendado da chave
       onModelChanged: ({ provider: de, from, to }) => {
-        this.escolherModelo(`api:${de}:${to}`);
+        this.marcarFalha(`api:${de}:${from}`);
+        usado = `api:${de}:${to}`;
+        this.escolherModelo(usado);
         balao.nota(`${nomeDoModelo(`api:${de}:${from}`)} não existe mais. Troquei para ${nomeDoModelo(`api:${de}:${to}`)}`);
       },
 
@@ -1302,6 +1320,7 @@ class JarvisApp {
         if (resposta.custo) balao.custo(dinheiro(resposta.custo));
         this.audio.playCompletionChime();
         if (final) {
+          this.marcarFalha(usado, false);
           this.messages.push({ role: 'assistant', content: final });
           this.saveConversation();
           this.reactor.flash('feliz', 1500);
@@ -1323,6 +1342,7 @@ class JarvisApp {
       },
 
       onError: (erro) => {
+        if (erro.code === 'modelo_indisponivel' && provider) this.marcarFalha(usado);
         if (resposta.texto) this.anotarInterrompida(resposta);
         this.guardarPedaco(resposta);
         this.terminarResposta();

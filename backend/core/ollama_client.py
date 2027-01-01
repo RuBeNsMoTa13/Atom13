@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import List, Dict, Any, AsyncGenerator, Optional
 import ollama
@@ -14,6 +15,7 @@ OLLAMA_NUM_CTX = 8192
 class OllamaManager:
     def __init__(self, host: str = "http://localhost:11434"):
         self.host = host
+        self._veem: Dict[str, bool] = {}
         try:
             self.client = ollama.Client(host=host, timeout=2.0)
             # Chat e download podem levar minutos num modelo local (carregar o modelo,
@@ -60,6 +62,22 @@ class OllamaManager:
             logger.warning(f"Erro ao listar modelos do Ollama: {e}")
             return []
 
+    async def recebe_imagem(self, model: str) -> Optional[bool]:
+        """Se o modelo enxerga imagens, perguntando ao Ollama. None = ele não respondeu."""
+        if model not in self._veem:
+            try:
+                dados = await asyncio.wait_for(self.async_client.show(model), 5)
+            except Exception as e:
+                logger.info(f"Não consegui saber se {model} enxerga imagens: {e}")
+                return None
+            sabe = dados.get("capabilities")
+            if sabe is None:  # Ollama antigo não diz; o leitor de imagem aparece entre as famílias
+                familias = (dados.get("details") or {}).get("families") or []
+                self._veem[model] = any(f in ("clip", "mllama") for f in familias)
+            else:
+                self._veem[model] = "vision" in sabe
+        return self._veem[model]
+
     async def pull_model_stream(self, model_name: str) -> AsyncGenerator[Dict[str, Any], None]:
         """Faz o pull de um novo modelo com streaming de progresso."""
         try:
@@ -69,6 +87,7 @@ class OllamaManager:
                 total = progress.get("total") or 0
                 percent = round((completed / total * 100), 1) if total > 0 else 0
                 
+                self._veem.pop(model_name, None)  # a versão nova pode enxergar
                 yield {
                     "status": progress.get("status", "baixando"),
                     "completed": completed,
@@ -85,13 +104,17 @@ class OllamaManager:
         model: str,
         messages: List[Dict[str, str]],
         temperature: float = 0.7,
-        system_prompt: Optional[str] = None
+        system_prompt: Optional[str] = None,
+        image: Optional[str] = None
     ) -> AsyncGenerator[str, None]:
-        """Gera resposta em streaming token por token. Problema vira AtomErro."""
+        """Gera resposta em streaming token por token. Problema vira AtomErro.
+        `image` é a tela em base64 puro, sem o começo "data:"; vai na última mensagem."""
         full_messages = []
         if system_prompt:
             full_messages.append({"role": "system", "content": system_prompt})
         full_messages.extend(messages)
+        if image and full_messages[-1]["role"] == "user":
+            full_messages[-1] = {**full_messages[-1], "images": [image]}
 
         options = {
             "temperature": temperature,

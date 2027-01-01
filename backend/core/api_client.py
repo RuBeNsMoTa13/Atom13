@@ -13,7 +13,7 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from ..seguranca import endereco_permitido
 from ..tools.system_tool import is_cloud_environment
 from .erros import AtomErro, classificar
-from .precos import previsao, uso_do_gemini, uso_padrao_openai
+from .precos import previsao, situacao, uso_do_gemini, uso_padrao_openai
 
 logger = logging.getLogger("atom.core.api_client")
 
@@ -77,7 +77,8 @@ def _versao(nome: str) -> float:
 
 
 def modelo_recomendado(provider: str, nomes: List[str]) -> Optional[str]:
-    """O melhor modelo para conversar entre os que a chave libera."""
+    """O melhor modelo para conversar entre os que a chave libera. Os que já saíram do ar só na falta de outro."""
+    nomes = [n for n in nomes if not situacao(provider, n).get("fora")] or nomes
     for pedaco in PREFERIDOS.get(provider, []):
         servem = [n for n in nomes if pedaco in n.lower()]
         servem = [n for n in servem if not any(x in n.lower() for x in SO_SE_NAO_HOUVER_OUTRO)] or servem
@@ -94,6 +95,11 @@ GEMINI_SKIP = (
     "image", "nano-banana", "audio", "live", "gemma", "antigravity", "computer-use", "deep-research",
     "learnlm", "agent", "codegen", "-code-", "search", "vision", "medlm", "embed",
 )
+
+
+def recebe_imagem(provider: str, model_id: str) -> bool:
+    """Na NVIDIA só os modelos de visão (VL/omni) aceitam imagem. Nos outros serviços, tenta: quem não aceita responde com erro."""
+    return provider != "nvidia" or any(t in (model_id or "").lower() for t in ("-vl", "omni", "vision", "vlm"))
 
 
 # Motivos do Google para cortar a resposta
@@ -563,8 +569,7 @@ class ApiModelManager:
             if not await run_in_threadpool(endereco_permitido, url, is_cloud_environment()):
                 raise AtomErro("so_no_pc", provider, model_id)
 
-        # Na NVIDIA só os modelos de visão (VL/omni) aceitam imagem; nos outros, manda só o texto
-        if provider == "nvidia" and not any(t in model_id.lower() for t in ("-vl", "omni", "vision", "vlm")):
+        if not recebe_imagem(provider, model_id):
             image = None
         conversa: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}] if system_prompt else []
         conversa += [{"role": m.get("role", "user"), "content": m.get("content", "")} for m in messages]

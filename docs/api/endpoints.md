@@ -59,6 +59,7 @@ Modelos baixados no Ollama, catálogo de modelos de API e quais serviços já t�
 Modelos que uma chave libera de verdade. A chave vai no corpo, nunca no endereço.
 - **Corpo:** `{ "provider": "google", "session_key": "AQ...", "check": true }`. Com `check`, confere se a chave vale.
 - **Resposta:** `{ "success": true, "models": [...], "recommended": "api:google:gemini-3.8-flash" }` ou `{ "success": false, "models": [], "code": "chave_recusada", ... }`.
+- **Cada modelo** traz `preco` (dólares por 1 milhão de tokens; `null` quando ninguém informou) e, se for o caso, `sai` (dia em que sai do ar), `fora` (já saiu) e `vira` (o modelo que responde no lugar dele).
 
 ### `POST /api/models/api`, `DELETE /api/models/api/{id}` e `POST /api/models/api/test`
 Cadastrar, apagar (os dois só no PC; na nuvem respondem `403`) e testar um modelo de API.

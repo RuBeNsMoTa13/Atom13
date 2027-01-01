@@ -9,6 +9,7 @@ import datetime
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -33,6 +34,7 @@ CAMPOS = {
     "imagem_entrada": "input_cost_per_image_token",
 }
 CONVERSAM = {"chat", "responses", "realtime", "audio_speech"}
+VERSAO_COM_DATA = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8})$")
 
 _nova: Dict[str, Dict[str, float]] = {}
 _quando = 0.0
@@ -51,6 +53,8 @@ def recortar(tabela: Dict[str, Any]) -> Dict[str, Dict[str, float]]:
                 continue
             recorte[f"{servico}/{nome[len(comeco):]}"] = {
                 campo: round(dados[original] * 1e6, 6) for campo, original in CAMPOS.items() if dados.get(original) is not None}
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(dados.get("deprecation_date") or "")):
+                recorte[f"{servico}/{nome[len(comeco):]}"]["sai"] = dados["deprecation_date"]  # o dia em que sai do ar
     return recorte
 
 
@@ -59,7 +63,7 @@ def _ler_recorte() -> Dict[str, Any]:
         return json.loads(RECORTE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         logger.error(f"Não consegui ler a tabela de preços: {e}")
-        return {"modelos": {}, "mudancas": []}
+        return {"modelos": {}, "mudancas": [], "trocados": {"modelos": {}}}
 
 
 _guardado = _ler_recorte()
@@ -89,8 +93,43 @@ def atualizar() -> Optional[threading.Thread]:
         return _busca
 
 
+def _linha(chave: str) -> Dict[str, Any]:
+    return _nova.get(chave) or _guardado["modelos"].get(chave) or {}
+
+
 def _na_tabela(chave: str) -> Optional[Dict[str, float]]:
-    return _nova.get(chave) or _guardado["modelos"].get(chave)
+    return {campo: valor for campo, valor in _linha(chave).items() if campo != "sai"} or None
+
+
+def _trocado(chave: str, hoje: datetime.date) -> Optional[Dict[str, Any]]:
+    """O Google aposentou o modelo, mas continua respondendo por ele com outro, e cobra o preço do outro."""
+    troca = _guardado["trocados"]["modelos"].get(chave)
+    return troca if troca and hoje.isoformat() >= troca.get("desde", "") else None
+
+
+def situacao(provider: str, modelo: str, hoje: Optional[datetime.date] = None) -> Dict[str, Any]:
+    """Se o modelo saiu ou vai sair do ar: {"fora": True, "sai": "2026-12-01", "vira": "gemini-3.8-flash"}. Vazio = segue no ar."""
+    hoje = hoje or datetime.date.today()
+    chave = f"{provider}/{(modelo or '').replace('models/', '')}"
+    troca = _trocado(chave, hoje)
+    if troca:
+        return {"fora": True, "vira": troca["vira"], **({"sai": troca["desde"]} if troca.get("desde") else {})}
+    sai = _linha(chave).get("sai")
+    return {"sai": sai, "fora": hoje.isoformat() >= sai} if sai else {}
+
+
+def com_precos(provider: str, modelos: List[Dict[str, Any]], esperar: float = 2) -> List[Dict[str, Any]]:
+    """A lista de modelos com o preço e a situação de cada um. `preco` vazio = ninguém informou."""
+    if provider not in SERVICOS:
+        return modelos
+    busca = atualizar()
+    if busca and any(not preco(provider, m["model_id"]) for m in modelos):
+        busca.join(esperar)  # modelo novo: o preço pode estar na tabela de hoje
+
+    def quanto(nome: str) -> Optional[Dict[str, Any]]:
+        return preco(provider, nome) or preco(provider, VERSAO_COM_DATA.sub("", nome))  # "gpt-6-luna-2026-10-01" é o gpt-6-luna
+
+    return [{**m, "preco": quanto(m["model_id"]), **situacao(provider, m["model_id"])} for m in modelos]
 
 
 def preco(provider: str, modelo: str, hoje: Optional[datetime.date] = None, esperar: float = 0) -> Optional[Dict[str, Any]]:
@@ -100,17 +139,20 @@ def preco(provider: str, modelo: str, hoje: Optional[datetime.date] = None, espe
         return {"entrada": 0, "saida": 0}
     if provider not in SERVICOS:
         return None
+    hoje = hoje or datetime.date.today()
     chave = f"{provider}/{nome}"
+    troca = _trocado(chave, hoje)
+    if troca:
+        chave = f"{provider}/{troca['vira']}"
     busca = atualizar()
     if busca and esperar and not _na_tabela(chave):
         busca.join(esperar)
     achado = _na_tabela(chave)
     if not achado:
         return None
-    hoje = hoje or datetime.date.today()
     for mudanca in _guardado["mudancas"]:
         antigo, novo = _guardado["modelos"].get(chave), mudanca["modelos"].get(chave)
-        if not novo or achado != antigo:  # a tabela do dia já traz outro preço: vale ela
+        if not novo or not antigo or any(achado[c] != antigo[c] for c in ("entrada", "saida")):  # a tabela do dia já traz outro preço: vale ela
             continue
         if hoje.isoformat() >= mudanca["a_partir"]:
             return {**achado, **novo}
@@ -191,7 +233,8 @@ if __name__ == "__main__":
         modelos = recortar(json.loads(resposta.read().decode("utf-8")))
     linhas = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(modelos.items()))
     mudancas = json.dumps(_guardado["mudancas"], ensure_ascii=False, indent=2).replace("\n", "\n  ")
+    trocados = json.dumps(_guardado["trocados"], ensure_ascii=False, indent=2).replace("\n", "\n  ")
     RECORTE.write_text(
         f'{{\n  "fonte": "{TABELA}",\n  "de": "{datetime.date.today()}",\n'
-        f'  "mudancas": {mudancas},\n  "modelos": {{\n{linhas}\n  }}\n}}\n', encoding="utf-8")
+        f'  "mudancas": {mudancas},\n  "trocados": {trocados},\n  "modelos": {{\n{linhas}\n  }}\n}}\n', encoding="utf-8")
     print(f"{len(modelos)} modelos em {RECORTE}")

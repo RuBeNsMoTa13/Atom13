@@ -80,14 +80,27 @@ export function fraseDoModelo(id) {
   if (de !== 'google') return '';
   if (/flash-lite/.test(nome)) return 'O mais rápido e econômico. Tem uso grátis';
   if (/flash/.test(nome)) return 'Rápido. Tem uso grátis';
-  if (/pro|argon/.test(nome)) return versao(nome) >= 3 ? 'Mais forte. Pago' : 'Mais forte';
+  if (/hydrogen|helium/.test(nome)) return 'Tem uso grátis';
+  if (/pro|argon|carbon|neon/.test(nome)) return versao(nome) >= 3 ? 'Mais forte. Pago' : 'Mais forte';
   return '';
 }
 
-/** O recomendado primeiro, depois os grátis e os mais novos. */
+const dataCurta = (data) => { const [ano, mes, dia] = data.split('-').map(Number); return `${dia === 1 ? '1º' : String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`; };
+
+/** Se o modelo saiu ou vai sair do ar, pelo que o serviço anunciou (`fora`, `sai`, `vira`) ou porque falhou aqui (`falhou`). */
+export function avisoDoModelo({ provider, fora, sai, vira, falhou }) {
+  if (vira) return `Aposentado${sai ? ` em ${dataCurta(sai)}` : ''}. Quem responde é o ${nomeDoModelo(`api:${provider}:${vira}`)}`;
+  if (fora) return `Saiu do ar em ${dataCurta(sai)}`;
+  if (falhou) return 'Não funcionou com a sua chave';
+  return sai ? `Sai do ar em ${dataCurta(sai)}` : '';
+}
+
+/** O recomendado primeiro, depois os grátis e os mais novos. Os que não estão mais disponíveis ficam no fim. */
 export function ordenarModelos(modelos, recomendado = '') {
+  const foraDoAr = (m) => (m.fora || m.falhou ? 1 : 0);
   const pago = (m) => /Pago/.test(fraseDoModelo(m.id)) ? 1 : 0;
   return [...modelos].sort((a, b) => (b.id === recomendado) - (a.id === recomendado)
+    || foraDoAr(a) - foraDoAr(b)
     || pago(a) - pago(b)
     || versao(b.model_id) - versao(a.model_id)
     || a.model_id.length - b.model_id.length

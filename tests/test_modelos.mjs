@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { servico, servicoDaChave, partesDoModelo, nomeDoModelo, fraseDoModelo, ordenarModelos, procurarModelo, modeloInicial } from '../public/js/modelos.js';
+import { servico, servicoDaChave, partesDoModelo, nomeDoModelo, fraseDoModelo, avisoDoModelo, ordenarModelos, procurarModelo, modeloInicial } from '../public/js/modelos.js';
 
 const m = (id) => ({ id, provider: partesDoModelo(id).servico, model_id: partesDoModelo(id).nome, name: partesDoModelo(id).nome });
 
@@ -72,4 +72,16 @@ test('ao abrir: usa o que a pessoa deixou, senão o recomendado de quem tem chav
   assert.equal(modeloInicial({ ...base, salvo: '' }), 'api:google:gemini-3.8-flash');
   assert.equal(modeloInicial({ ...base, salvo: '', servicosComChave: [], recomendados: {} }), 'llama3.2:3b');
   assert.equal(modeloInicial({ salvo: 'x', servicosComChave: [], recomendados: {}, locais: [], padraoLocal: '' }), '');
+});
+
+test('quem saiu do ar, ou falhou com esta chave, fica no fim e diz por quê', () => {
+  const lista = [{ ...m('api:google:gemini-3.7-flash'), fora: true, vira: 'gemini-3.8-flash' }, { ...m('api:google:gemini-3.8-flash'), falhou: true },
+    m('api:google:gemini-3.1-pro-preview'), m('api:google:gemini-2.5-flash-lite')];
+  assert.deepEqual(ordenarModelos(lista).map((x) => x.model_id), ['gemini-2.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-3.7-flash']);
+  assert.equal(avisoDoModelo(lista[0]), 'Aposentado. Quem responde é o Gemini 3.8 Flash');
+  assert.equal(avisoDoModelo({ provider: 'google', fora: true, sai: '2026-12-01', vira: 'gemini-3.8-flash' }), 'Aposentado em 1º/12/2026. Quem responde é o Gemini 3.8 Flash');
+  assert.equal(avisoDoModelo(lista[1]), 'Não funcionou com a sua chave');
+  assert.equal(avisoDoModelo({ fora: true, sai: '2026-07-24' }), 'Saiu do ar em 24/07/2026');
+  assert.equal(avisoDoModelo({ fora: false, sai: '2027-01-22' }), 'Sai do ar em 22/01/2027');
+  assert.equal(avisoDoModelo(lista[2]), '');
 });

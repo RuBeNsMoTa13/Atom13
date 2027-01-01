@@ -98,6 +98,14 @@ export function frasesDoPreco(preco, { local = false } = {}) {
   return frases;
 }
 
+/** O preço em uma linha curta, para a lista de modelos. undefined = nem foi perguntado. */
+export function precoCurto(preco) {
+  if (preco === undefined) return '';
+  if (!preco) return 'Sem preço informado';
+  if (!preco.entrada && !preco.saida) return 'Grátis';
+  return `Lê ${semSobra(preco.entrada)} · escreve ${semSobra(preco.saida)}`.replace(/US\$ /g, 'US$\u00a0');
+}
+
 const guardados = () => {
   try { const d = JSON.parse(localStorage.getItem(GUARDADO) || '{}'); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; }
 };

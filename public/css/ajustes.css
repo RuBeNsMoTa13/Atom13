@@ -43,6 +43,8 @@ button.linha[data-ajustes] > span:first-child { flex: 1 0 auto; max-width: 75%; 
 .linha.is-opcao { justify-content: flex-start; }
 .linha.is-opcao > span { flex: 1; }
 .linha.is-opcao[aria-checked="true"] { font-weight: 700; }
+.linha.is-fora > span { opacity: .75; }
+.linha small.linha-preco { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .bolinha { flex: none; width: 20px; height: 20px; border: 2px solid var(--border-muted); border-radius: 50%; }
 [aria-checked="true"] > .bolinha { border: 6px solid var(--botao); }
 .tema-amostra { display: flex; flex: none; overflow: hidden; width: 42px; height: 28px; border-radius: 9px; box-shadow: 0 0 0 1px var(--border-muted); }

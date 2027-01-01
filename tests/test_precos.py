@@ -106,3 +106,32 @@ def test_a_conta_nao_conta_como_resposta(monkeypatch):
     assert com_texto[0]["type"] == "uso_previsto" and com_texto[0]["entrada"] == 100
     assert com_texto[1:] == ["oi", conta]
     assert asyncio.run(ouvir([conta]))[1:] == [conta, "vazio"]
+
+
+# --- MODELOS QUE SAEM DO AR ---
+def test_modelo_aposentado_custa_o_preco_de_quem_responde():
+    """O Google responde o 2.5 Pro com o 3.8 Flash desde 1º de dezembro."""
+    assert precos.situacao("google", "gemini-2.5-pro", DEPOIS) == {"fora": True, "vira": "gemini-3.8-flash", "sai": "2026-12-01"}
+    assert precos.preco("google", "gemini-2.5-pro", DEPOIS) == precos.preco("google", "gemini-3.8-flash", DEPOIS)
+    assert precos.preco("google", "gemini-2.5-pro", datetime.date(2026, 11, 1))["saida"] == 10
+
+
+def test_data_de_saida_do_ar(monkeypatch):
+    monkeypatch.setattr(precos, "_nova", {"claude/x": {"entrada": 1, "saida": 2, "sai": "2027-01-01"}})
+    assert precos.situacao("claude", "x", ANTES) == {"sai": "2027-01-01", "fora": False}
+    assert precos.situacao("claude", "x", DEPOIS)["fora"] is True
+    assert precos.preco("claude", "x", DEPOIS) == {"entrada": 1, "saida": 2}  # a data não é preço
+    assert precos.situacao("google", "gemini-3.6-flash", DEPOIS) == {} == precos.situacao("nvidia", "x")
+
+
+def test_data_nova_na_tabela_nao_desfaz_o_aumento(monkeypatch):
+    velho = precos._guardado["modelos"]["google/gemini-3.6-flash"]
+    monkeypatch.setattr(precos, "_nova", {"google/gemini-3.6-flash": {**velho, "sai": "2027-09-01"}})
+    assert precos.preco("google", "gemini-3.6-flash", DEPOIS)["entrada"] == 1.5
+
+
+def test_lista_com_precos():
+    lista = precos.com_precos("google", [{"model_id": "gemini-3.5-flash-lite"}, {"model_id": "gemini-que-nao-existe"}])
+    assert lista[0]["preco"]["entrada"] == 0.3 and lista[1] == {"model_id": "gemini-que-nao-existe", "preco": None}
+    assert precos.com_precos("openai", [{"model_id": "gpt-6-luna-2026-10-01"}])[0]["preco"] == precos.preco("openai", "gpt-6-luna")
+    assert precos.com_precos("nvidia", [{"model_id": "x"}]) == [{"model_id": "x"}]

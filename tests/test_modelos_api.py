@@ -74,6 +74,7 @@ def test_a_chave_nunca_vai_no_texto_do_erro():
     ("deepseek", ["deepseek-v4-pro", "deepseek-flash"], "deepseek-flash"),
     ("xai", ["grok-4", "grok-4.7", "grok-code-fast-1"], "grok-4.7"),
     ("custom", ["meu-modelo", "outro"], "meu-modelo"),
+    ("deepseek", ["deepseek-v4-flash", "deepseek-v4-pro"], "deepseek-v4-pro"),  # o primeiro já saiu do ar
     ("google", [], None),
 ])
 def test_modelo_recomendado(provedor, nomes, melhor):
@@ -293,6 +294,62 @@ def test_baixar_modelo_do_ollama_aguenta_passo_sem_tamanho(monkeypatch):
 
     passos = asyncio.run(baixar())
     assert [p["percent"] for p in passos] == [0, 25.0, 0] and passos[-1]["done"] is True
+
+
+class OllamaDeMentira:
+    def __init__(self, **dados):
+        self.dados, self.perguntas, self.mensagens = dados, 0, None
+
+    async def show(self, modelo):
+        self.perguntas += 1
+        if "erro" in self.dados:
+            raise self.dados["erro"]
+        return self.dados
+
+    async def chat(self, model, messages, **_):
+        self.mensagens = messages
+
+        async def falar():
+            yield {"message": {"content": "ok"}}
+        return falar()
+
+
+@pytest.mark.parametrize("dados, ve", [
+    ({"capabilities": ["completion", "vision"]}, True), ({"capabilities": ["completion"]}, False),
+    ({"details": {"families": ["llama", "clip"]}}, True), ({"details": {"families": ["llama"]}}, False),
+    ({"erro": ConnectionError("fechado")}, None),
+])
+def test_tela_so_vai_para_o_modelo_do_ollama_que_enxerga(monkeypatch, dados, ve):
+    cliente = OllamaDeMentira(**dados)
+    monkeypatch.setattr(ollama_client.ollama_manager, "async_client", cliente)
+    monkeypatch.setattr(ollama_client.ollama_manager, "_veem", {})
+    pedido = {"model": "gemma4", "image_base64": "data:image/jpeg;base64,QUJD"}
+    lista = eventos(TestClient(app), **pedido)
+    eventos(TestClient(app), **pedido)
+    rotulos = [e["label"] for e in lista if e["type"] == "tool_start"]
+    ultima = cliente.mensagens[-1]
+    assert cliente.perguntas == (2 if ve is None else 1)  # sem resposta, pergunta de novo
+    assert ultima.get("images") == (["QUJD"] if ve else None)
+    assert rotulos == {True: ["Olhando a sua tela"], False: ["Este modelo não vê a tela. Respondo só ao texto"], None: []}[ve]
+    assert ("A TELA NÃO CHEGOU" in ultima["content"]) is (ve is False)
+
+
+@pytest.mark.parametrize("modelo, ve", [("nvidia/nemotron-3.5-lightning-30b-a3b", False), ("qwen/qwen3-vl", True)])
+def test_nvidia_que_so_le_texto_nao_diz_que_viu_a_tela(monkeypatch, modelo, ve):
+    recebido = {}
+
+    async def responder(**pedido):
+        recebido.update(pedido)
+        yield "ok"
+
+    monkeypatch.setattr(gerente, "chat_stream", responder)
+    # Com uma busca junto, o aviso da tela não pode se perder
+    monkeypatch.setattr(atom_core, "deep_search", lambda *a, **k: {"success": True, "results": []})
+    lista = eventos(TestClient(app), model=f"api:nvidia:{modelo}", image_base64="QUJD",
+                    messages=[{"role": "user", "content": "pesquise na internet sobre átomos"}])
+    assert any(e.get("label") == "Olhando a sua tela" for e in lista) is ve
+    assert bool(recebido["image_base64"]) is ve
+    assert ("A TELA NÃO CHEGOU" in recebido["messages"][-1]["content"]) is not ve
 
 
 # --- ARQUIVOS ---
