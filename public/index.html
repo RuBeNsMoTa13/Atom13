@@ -515,62 +515,45 @@
         </div>
       </section>
 
-    <!-- DRAWER: MODO FOCO & ATENÇÃO -->
-    <div class="hud-drawer" id="focus-drawer">
-      <div class="drawer-header">
-        <div class="drawer-title">
-          <h3>Ajustes do Foco</h3>
+    <!-- AJUSTES DO FOCO: lista curta; cada linha abre só o seu assunto (js/foco-ajustes.js) -->
+    <section class="ajustes foco-ajustes" id="focus-drawer" aria-label="Ajustes do Foco">
+      <header class="painel-topo">
+        <button type="button" id="foco-ajustes-voltar" class="painel-voltar" hidden>‹ <span>Ajustes</span></button>
+        <h2 id="foco-ajustes-titulo">Ajustes do Foco</h2>
+        <button type="button" class="painel-fechar" data-fechar-gaveta="focus-drawer"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg>Fechar</button>
+      </header>
+
+      <div class="ajustes-pagina" data-pagina="inicio" data-titulo="Ajustes do Foco">
+        <p class="rotulo">Webcam</p>
+        <div class="grupo">
+          <label class="linha"><span>Ligada<small id="foco-webcam-nota">A imagem não sai deste aparelho</small></span><input type="checkbox" class="interruptor" id="focus-use-webcam" checked></label>
+          <label class="linha"><span>Mostrar meu rosto aqui</span><input type="checkbox" class="interruptor" id="focus-show-face" checked></label>
+          <div class="linha"><span>Olhar<small>Um passo a passo de 10 segundos</small></span><button type="button" class="botao" data-foco-ir="calibrar">Calibrar</button></div>
+          <div class="linha"><span>Imagem solta na tela</span><button type="button" class="botao" id="focus-placement-btn">Destacar</button></div>
         </div>
-        <button class="close-drawer-btn" data-drawer="focus-drawer" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+        <div class="grupo">
+          <button type="button" class="linha vai" data-foco-ir="estudo"><span>Como você estuda</span><span class="linha-valor" id="foco-valor-estudo"></span></button>
+          <button type="button" class="linha vai" data-foco-ir="pomodoro"><span>Pomodoro</span><span class="linha-valor" id="foco-valor-pomodoro"></span></button>
+          <button type="button" class="linha vai" data-foco-ir="relogio"><span>Relógio</span><span class="linha-valor" id="foco-valor-relogio"></span></button>
+          <button type="button" class="linha vai" data-foco-ir="avisos"><span>Avisos e frases</span><span class="linha-valor" id="foco-valor-avisos"></span></button>
+          <button type="button" class="linha vai so-local" data-foco-ir="janelas"><span>Janelas que distraem</span><span class="linha-valor" id="foco-valor-janelas"></span></button>
+          <button type="button" class="linha vai" data-foco-ir="historico"><span>Histórico</span><span class="linha-valor" id="foco-valor-historico"></span></button>
+        </div>
       </div>
 
-      <div class="drawer-content focus-drawer-layout">
-        <!-- CONTEXTO DE ESTUDO -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Como você estuda</summary>
-          <div class="focus-field">
-                        <div class="atom-seg" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
-              <button type="button" class="atom-seg-btn active" data-study-mode="caderno" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg> PC + Caderno</button>
-              <button type="button" class="atom-seg-btn" data-study-mode="pc" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg> Somente PC</button>
-            </div>
-            <span class="settings-desc">Em <strong>PC + Caderno</strong>, olhar para baixo para ler ou escrever não conta como distração.</span>
-          </div>
+      <div class="ajustes-pagina" data-pagina="calibrar" data-titulo="Calibrar" hidden>
+        <div class="calibrar-camera" id="calibrar-camera"><video id="calibrar-video" autoplay muted playsinline></video><i id="calibrar-rosto" hidden></i></div>
+        <div class="calibrar-passo" role="status"><strong id="calibrar-titulo"></strong><span id="calibrar-frase"></span></div>
+        <div class="calibrar-passos" id="calibrar-passos" aria-hidden="true"></div>
+        <p class="nota" id="calibrar-depois"></p>
+        <button type="button" id="calibrar-botao" class="botao is-leve"></button>
+        <div class="grupo"><button type="button" class="linha vai" data-foco-ir="fino"><span>Ajuste fino<small>Mapa do olhar, pontos do rosto, inverter lados</small></span><span class="linha-valor" id="foco-valor-fino"></span></button></div>
+      </div>
 
-          <div class="focus-field">
-            <span class="hud-label">MONITORES NA MESA:</span>
-            <div class="atom-seg" id="focus-monitors-seg" role="radiogroup" aria-label="Quantidade de monitores">
-              <button type="button" class="atom-seg-btn active" data-dual-monitor="1" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-monitores"/></svg> 2 Monitores</button>
-              <button type="button" class="atom-seg-btn" data-dual-monitor="0" role="radio">1 Monitor</button>
-            </div>
-          </div>
-        </details>
-
-        <!-- WEBCAM LOCAL & CALIBRAÇÃO -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Webcam</summary>
-          <span class="settings-desc">A análise facial roda 100% no seu navegador via MediaPipe. Nenhuma imagem sai do seu computador.</span>
-
-          <label class="focus-check-row">
-            <span>Câmera ligada (atenção visual)</span>
-            <input type="checkbox" id="focus-use-webcam" checked>
-          </label>
-
-          <div class="focus-field">
-            <span class="hud-label">POSIÇÃO DA CÂMERA:</span>
-            <div class="atom-seg" id="focus-cam-placement-seg" role="radiogroup" aria-label="Posição da câmera">
-              <button type="button" class="atom-seg-btn active" data-cam-placement="docked" role="radio">Fixa no painel</button>
-              <button type="button" class="atom-seg-btn" data-cam-placement="floating" role="radio">Destacada</button>
-            </div>
-          </div>
-
-          <label class="focus-check-row">
-            <span>Mostrar landmarks oficiais (MediaPipe)</span>
-            <input type="checkbox" id="focus-show-landmarks">
-          </label>
-
-          <div class="focus-radar-wrap">
-            <span class="hud-label">MAPA DE ATENÇÃO 2D (CIMA / BAIXO / ESQ / DIR):</span>
-            <div class="focus-radar-2d" id="focus-radar-2d" title="Arraste os pinos para ajustar ou use os botões de calibração">
+      <div class="ajustes-pagina" data-pagina="fino" data-titulo="Ajuste fino" hidden>
+        <p class="rotulo">Mapa do olhar</p>
+        <div class="focus-radar-wrap">
+            <div class="focus-radar-2d" id="focus-radar-2d" title="Arraste os pinos para ajustar">
               <div class="focus-radar-axis-h"></div>
               <div class="focus-radar-axis-v"></div>
               <span class="focus-radar-lbl top">CIMA</span>
@@ -589,206 +572,157 @@
               <span id="focus-direction-readout" class="focus-direction-readout">Olhando: Centro</span>
               <span id="focus-cal-summary" class="focus-cal-summary">Padrão 2 monitores (Esq -38° ↔ Dir +38°)</span>
             </div>
-          </div>
-
-          <div id="focus-cal-guide" class="focus-cal-guide hidden">
-            <span id="focus-cal-guide-text">Olhe para o alvo... 3s</span>
-            <button type="button" id="focus-cal-cancel-btn" class="hud-btn-subtle">Cancelar</button>
-          </div>
-
-          <span class="settings-desc">Arraste os pinos no mapa ou clique no alvo e olhe durante 3s. O Atom detecta se o 2º monitor está à esquerda ou à direita.</span>
-
-          <div class="focus-cal-grid">
-            <button type="button" id="focus-cal-mon1-btn" class="hud-btn-subtle focus-cal-btn">1. Tela Principal</button>
-            <button type="button" id="focus-cal-mon2-btn" class="hud-btn-subtle focus-cal-btn">2. Outro Monitor</button>
-            <button type="button" id="focus-cal-notebook-btn" class="hud-btn-subtle focus-cal-btn">3. Caderno (Baixo)</button>
-            <button type="button" id="focus-cal-top-btn" class="hud-btn-subtle focus-cal-btn">4. Limite Cima</button>
-          </div>
-
-          <div class="focus-cal-footer">
-            <button type="button" id="focus-cal-reset-btn" class="hud-btn-subtle">Resetar calibração</button>
-            <label class="focus-check-row focus-check-compact">
-              <span>Inverter esquerda/direita</span>
-              <input type="checkbox" id="focus-mirror-yaw">
-            </label>
-          </div>
-        </details>
-
-        <!-- MONITOR DE JANELA ATIVA (WINDOWS LOCAL) -->
-        <details class="settings-section focus-group so-local" name="foco-ajustes">
-          <summary>Janelas que distraem</summary>
-          <label class="focus-check-row">
-            <span>Detectar apps/sites distrativos</span>
-            <input type="checkbox" id="focus-use-window" checked>
-          </label>
-
-          <div class="focus-window-box">
-            <span class="hud-label">JANELA ATIVA AGORA:</span>
-            <span id="focus-active-window-text" class="focus-active-window-line">Aguardando sessão...</span>
-            <button type="button" id="focus-whitelist-btn" class="hud-btn-subtle hidden">Liberar esta janela nesta sessão</button>
-          </div>
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-distracting-keywords">APPS / SITES DISTRATIVOS (SEPARADOS POR VÍRGULA):</label>
-            <textarea id="focus-distracting-keywords" class="focus-textarea-small"></textarea>
-          </div>
-
-          <div class="focus-field">
-            <label class="hud-label" for="focus-allowed-keywords">PALAVRAS DE ESTUDO PERMITIDAS (SEMPRE LIBERADAS):</label>
-            <textarea id="focus-allowed-keywords" class="focus-textarea-small"></textarea>
-          </div>
-        </details>
-
-        <!-- POMODORO & ALERTAS FALADOS -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Pomodoro <small id="foco-resumo-pomodoro"></small></summary>
-                    <label class="focus-check-row">
-            <span>Ativar ciclos Pomodoro</span>
-            <input type="checkbox" id="focus-pomodoro-enabled">
-          </label>
-          <span class="settings-desc">Mostra o relógio ao lado do Atom. No fim de cada ciclo o despertador treme e toca; clique nele para silenciar.</span>
-
-
-          <div class="focus-inline-group">
-            <div class="focus-field">
-              <label class="hud-label" for="focus-study-minutes">ESTUDO (MIN):</label>
-              <input type="number" id="focus-study-minutes" class="hud-input" min="1" max="180" value="25">
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-break-minutes">PAUSA (MIN):</label>
-              <input type="number" id="focus-break-minutes" class="hud-input" min="1" max="60" value="5">
-            </div>
-          </div>
-
-        </details>
-
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Relógio</summary>
-          <div class="focus-field">
-            <label class="hud-label" for="focus-pomodoro-theme">MODELO DO RELÓGIO:</label>
-            <select id="focus-pomodoro-theme" class="hud-input">
-              <option value="atom">Despertador clássico (digital)</option>
-              <option value="atom-flip">Flip</option>
-              <option value="atom-nixie">Nixie</option>
-              <option value="atom-tomate">Tomate</option>
-              <option value="atom-ampulheta">Ampulheta</option>
-              <option value="atom-cronometro">Cronômetro</option>
-              <option value="creme">Despertador retrô · Creme</option>
-              <option value="noite">Despertador retrô · Azul Noite</option>
-              <option value="anel">Anel minimalista</option>
-            </select>
-          </div>
-
-          <div class="focus-field">
-            <span class="hud-label">SOM DO RELÓGIO AO TOCAR:</span>
-            <div id="focus-alarm-sounds" class="focus-alarm-sounds" role="radiogroup" aria-label="Som do relógio"></div>
-            <label class="hud-label" for="focus-alarm-volume">VOLUME DO RELÓGIO:</label>
-            <input type="range" id="focus-alarm-volume" class="hud-slider" min="0" max="100" step="5" value="80">
-          </div>
-        </details>
-
-        <!-- ALERTAS DO ATOM (VOZ) -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Avisos e frases</summary>
-          <span class="settings-desc">Passou da tolerância distraído, o Atom fala. Depois ele espera o intervalo antes de falar de novo.</span>
-
-          <div class="focus-inline-group">
-            <div class="focus-field">
-              <label class="hud-label" for="focus-grace-seconds">TOLERÂNCIA ANTES DE FALAR (SEG):</label>
-              <input type="number" id="focus-grace-seconds" class="hud-input" min="0" max="60" value="8">
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-voice-cooldown">ESPERA ENTRE AVISOS (SEG):</label>
-              <input type="number" id="focus-voice-cooldown" class="hud-input" min="10" max="300" value="30">
-            </div>
-          </div>
-
-          <label class="focus-check-row">
-            <span>Atom falar alertas por voz</span>
-            <input type="checkbox" id="focus-voice-alerts" checked>
-          </label>
-
-          <label class="focus-check-row">
-            <span>Efeito sonoro discreto (bip)</span>
-            <input type="checkbox" id="focus-sound-alerts" checked>
-          </label>
-
-          <label class="focus-check-row">
-            <span>Notificações do navegador</span>
-            <input type="checkbox" id="focus-browser-notif" checked>
-          </label>
-
-          <details class="focus-phrases-box">
-            <summary>Frases que o Atom fala (dá pra personalizar)</summary>
-            <span class="settings-desc">A frase escrita é a que ele fala, e ele sorteia entre as da mesma situação. Edite para personalizar, ouça no botão ao lado e volte ao padrão no reset de cada frase.</span>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_away">DESVIOU O OLHAR DOS MONITORES:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_away"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_down">OLHANDO PARA BAIXO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_down"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-looking_up">OLHANDO PARA CIMA:</label>
-              <div class="focus-phrase-rows" data-phrase-box="looking_up"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-absent">AUSENTE DA MESA:</label>
-              <div class="focus-phrase-rows" data-phrase-box="absent"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-drowsy">SONOLENTO / OLHOS FECHADOS:</label>
-              <div class="focus-phrase-rows" data-phrase-box="drowsy"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-distracting_app">APP OU SITE DISTRATIVO (USE {APP} PARA O NOME):</label>
-              <div class="focus-phrase-rows" data-phrase-box="distracting_app"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-break_start">COMEÇO DA PAUSA DO POMODORO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="break_start"></div>
-            </div>
-            <div class="focus-field">
-              <label class="hud-label" for="focus-phrases-break_end">FIM DA PAUSA DO POMODORO:</label>
-              <div class="focus-phrase-rows" data-phrase-box="break_end"></div>
-            </div>
-            <div>
-              <button type="button" id="focus-phrases-reset-btn" class="hud-btn-subtle">Voltar todas as frases ao padrão</button>
-            </div>
-          </details>
-
-          <div>
-            <button type="button" id="focus-test-voice-btn" class="hud-btn-subtle"><svg class="ic" aria-hidden="true"><use href="#i-tocar"/></svg> Testar voz de alerta</button>
-          </div>
-        </details>
-
-        <!-- NÚMEROS DA SESSÃO -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Números da sessão <small id="foco-resumo-sessao"></small></summary>
-          <div class="focus-stats-grid">
-            <div class="focus-stat-box"><span class="focus-stat-label" id="focus-stat-phase">Tempo</span><span class="focus-stat-val" id="focus-stat-timer">00:00</span></div>
-            <div class="focus-stat-box"><span class="focus-stat-label">Taxa de foco</span><span class="focus-stat-val" id="focus-stat-percent">100%</span></div>
-            <div class="focus-stat-box"><span class="focus-stat-label">Focado</span><span class="focus-stat-val" id="focus-stat-focused">00m 00s</span></div>
-            <div class="focus-stat-box"><span class="focus-stat-label">Distraído ou ausente</span><span class="focus-stat-val" id="focus-stat-distracted">00m 00s</span></div>
-          </div>
-          <span id="focus-stat-streak" class="settings-desc">Melhor sequência: 00m 00s</span>
-          <button type="button" id="focus-break-btn" class="hud-btn-subtle hidden">Pausa agora</button>
-          <button type="button" id="focus-save-report-btn" class="hud-btn-subtle hidden"><svg class="ic" aria-hidden="true"><use href="#i-salvar"/></svg> Salvar relatório (.md)</button>
-        </details>
-
-        <!-- HISTÓRICO DE SESSÕES -->
-        <details class="settings-section focus-group" name="foco-ajustes">
-          <summary>Histórico</summary>
-          <div class="focus-status-row">
-            <span class="settings-desc">Sessões salvas neste navegador.</span>
-            <button type="button" id="focus-clear-history-btn" class="hud-btn-subtle text-red">Limpar</button>
-          </div>
-          <div id="focus-history-list" class="focus-history-list">
-            <div class="focus-history-empty">Nenhuma sessão de foco concluída ainda.</div>
-          </div>
-        </details>
+        </div>
+        <p class="nota">Arraste os pinos no mapa, ou toque em um alvo e olhe para ele por 3 segundos.</p>
+        <div id="focus-cal-guide" class="focus-cal-guide hidden" role="status">
+          <span id="focus-cal-guide-text"></span>
+          <button type="button" id="focus-cal-cancel-btn" class="botao">Cancelar</button>
+        </div>
+        <div class="focus-cal-grid">
+          <button type="button" id="focus-cal-mon1-btn" class="botao focus-cal-btn">Tela principal</button>
+          <button type="button" id="focus-cal-mon2-btn" class="botao focus-cal-btn">Outra tela</button>
+          <button type="button" id="focus-cal-notebook-btn" class="botao focus-cal-btn">Caderno</button>
+          <button type="button" id="focus-cal-top-btn" class="botao focus-cal-btn">Limite de cima</button>
+        </div>
+        <div class="grupo">
+          <label class="linha"><span>Pontos do rosto<small>Mostra na imagem o que o Atom está vendo</small></span><input type="checkbox" class="interruptor" id="focus-show-landmarks"></label>
+          <label class="linha"><span>Inverter os lados<small>Ligue se a esquerda e a direita estiverem trocadas</small></span><input type="checkbox" class="interruptor" id="focus-mirror-yaw"></label>
+          <button type="button" class="linha is-acao" id="focus-cal-reset-btn"><span>Voltar a calibração ao padrão</span></button>
+        </div>
       </div>
+
+      <div class="ajustes-pagina" data-pagina="estudo" data-titulo="Como você estuda" hidden>
+        <div class="escolha" id="focus-mode-seg" role="radiogroup" aria-label="Modo de estudo">
+          <button type="button" data-study-mode="caderno" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg>PC e caderno</button>
+          <button type="button" data-study-mode="pc" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg>Só PC</button>
+        </div>
+        <p class="nota">Com o caderno, olhar para baixo para ler ou escrever não conta como distração.</p>
+        <p class="rotulo">Telas na mesa</p>
+        <div class="escolha" id="focus-monitors-seg" role="radiogroup" aria-label="Telas na mesa">
+          <button type="button" data-dual-monitor="0" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-tela"/></svg>Uma</button>
+          <button type="button" data-dual-monitor="1" role="radio"><svg class="ic" aria-hidden="true"><use href="#i-monitores"/></svg>Duas</button>
+        </div>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="pomodoro" data-titulo="Pomodoro" hidden>
+        <div class="grupo">
+          <label class="linha"><span>Ligado<small>Mostra o relógio ao lado do Atom</small></span><input type="checkbox" class="interruptor" id="focus-pomodoro-enabled"></label>
+          <label class="linha"><span>Estudo</span><span class="linha-valor"><input type="number" id="focus-study-minutes" class="campo foco-numero" min="1" max="180" value="25" inputmode="numeric">min</span></label>
+          <label class="linha"><span>Pausa</span><span class="linha-valor"><input type="number" id="focus-break-minutes" class="campo foco-numero" min="1" max="60" value="5" inputmode="numeric">min</span></label>
+        </div>
+        <p class="nota">No fim de cada ciclo o despertador treme e toca. Toque nele para silenciar.</p>
+        <button type="button" id="focus-break-btn" class="botao is-largo hidden">Pausa agora</button>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="relogio" data-titulo="Relógio" hidden>
+        <div class="grupo">
+          <button type="button" class="linha vai" data-foco-ir="som"><span>Som</span><span class="linha-valor" id="foco-valor-som"></span></button>
+          <label class="linha"><span>Volume</span><span class="linha-valor"><input type="range" id="focus-alarm-volume" min="0" max="100" step="5" value="80"><output id="foco-volume"></output></span></label>
+        </div>
+        <p class="rotulo">Modelo</p>
+        <div class="grupo" id="focus-pomodoro-theme" role="radiogroup" aria-label="Modelo do relógio"></div>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="som" data-titulo="Som do relógio" hidden>
+        <p class="nota">Toque para escolher e ouvir.</p>
+        <div class="grupo" id="focus-alarm-sounds" role="radiogroup" aria-label="Som do relógio"></div>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="avisos" data-titulo="Avisos e frases" data-curto="Avisos" hidden>
+        <div class="grupo">
+          <label class="linha"><span>Falar comigo<small>O Atom avisa em voz alta</small></span><input type="checkbox" class="interruptor" id="focus-voice-alerts" checked></label>
+          <label class="linha"><span>Bip discreto</span><input type="checkbox" class="interruptor" id="focus-sound-alerts" checked></label>
+          <label class="linha"><span>Notificação do navegador</span><input type="checkbox" class="interruptor" id="focus-browser-notif" checked></label>
+        </div>
+        <div class="grupo">
+          <button type="button" class="linha vai" data-foco-ir="tolerancia"><span>Avisar depois de</span><span class="linha-valor" id="foco-valor-tolerancia"></span></button>
+          <button type="button" class="linha vai" data-foco-ir="espera"><span>Esperar entre avisos</span><span class="linha-valor" id="foco-valor-espera"></span></button>
+        </div>
+        <div class="grupo">
+          <button type="button" class="linha vai" data-foco-ir="frases"><span>Frases do Atom</span><span class="linha-valor" id="foco-valor-frases"></span></button>
+          <div class="linha"><span>Ouvir um aviso</span><button type="button" id="focus-test-voice-btn" class="botao">Ouvir</button></div>
+        </div>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="tolerancia" data-titulo="Avisar depois de" hidden>
+        <div class="grupo"><label class="linha"><span>Distraído por</span><span class="linha-valor"><input type="range" id="focus-grace-seconds" min="0" max="60" step="1" value="8"><output id="foco-tolerancia"></output></span></label></div>
+        <p class="nota">Passou desse tempo distraído, o Atom avisa.</p>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="espera" data-titulo="Esperar entre avisos" hidden>
+        <div class="grupo"><label class="linha"><span>Esperar</span><span class="linha-valor"><input type="range" id="focus-voice-cooldown" min="10" max="300" step="5" value="30"><output id="foco-espera"></output></span></label></div>
+        <p class="nota">Depois de falar, o Atom espera esse tempo antes de avisar de novo.</p>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="frases" data-titulo="Frases do Atom" hidden>
+        <p class="nota">O Atom sorteia uma frase da situação. Mude o texto do seu jeito.</p>
+          <details class="grupo foco-frases"><summary class="linha"><span>Desviou o olhar da tela</span></summary><div class="focus-phrase-rows" data-phrase-box="looking_away"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Olhando para baixo</span></summary><div class="focus-phrase-rows" data-phrase-box="looking_down"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Olhando para cima</span></summary><div class="focus-phrase-rows" data-phrase-box="looking_up"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Saiu da mesa</span></summary><div class="focus-phrase-rows" data-phrase-box="absent"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Com sono, olhos fechados</span></summary><div class="focus-phrase-rows" data-phrase-box="drowsy"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Janela que distrai</span></summary><div class="focus-phrase-rows" data-phrase-box="distracting_app"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Começo da pausa</span></summary><div class="focus-phrase-rows" data-phrase-box="break_start"></div></details>
+          <details class="grupo foco-frases"><summary class="linha"><span>Fim da pausa</span></summary><div class="focus-phrase-rows" data-phrase-box="break_end"></div></details>
+        <button type="button" id="focus-phrases-reset-btn" class="botao is-leve">Voltar todas ao padrão</button>
+      </div>
+
+      <div class="ajustes-pagina so-local" data-pagina="janelas" data-titulo="Janelas que distraem" hidden>
+        <div class="grupo">
+          <label class="linha"><span>Ligado<small>Avisa quando um aplicativo ou site distrai</small></span><input type="checkbox" class="interruptor" id="focus-use-window" checked></label>
+          <div class="linha"><span>Janela de agora<small id="focus-active-window-text">Aguardando sessão...</small></span><button type="button" id="focus-whitelist-btn" class="botao hidden" title="Não conta como distração nesta sessão">Liberar</button></div>
+        </div>
+        <label class="rotulo" for="focus-distracting-keywords">O que distrai, separado por vírgula</label>
+        <textarea id="focus-distracting-keywords" class="campo" rows="6"></textarea>
+        <label class="rotulo" for="focus-allowed-keywords">O que é estudo e sempre pode</label>
+        <textarea id="focus-allowed-keywords" class="campo" rows="4"></textarea>
+      </div>
+
+      <div class="ajustes-pagina" data-pagina="historico" data-titulo="Histórico" hidden>
+        <p class="rotulo">Esta sessão</p>
+        <div class="grupo">
+          <div class="linha"><span id="focus-stat-phase">Tempo</span><span class="linha-valor" id="focus-stat-timer">00:00</span></div>
+          <div class="linha"><span>Foco</span><span class="linha-valor" id="focus-stat-percent">100%</span></div>
+          <div class="linha"><span>Focado</span><span class="linha-valor" id="focus-stat-focused">00m 00s</span></div>
+          <div class="linha"><span>Distraído ou ausente</span><span class="linha-valor" id="focus-stat-distracted">00m 00s</span></div>
+          <div class="linha"><span>Melhor sequência</span><span class="linha-valor" id="focus-stat-streak">00m 00s</span></div>
+        </div>
+        <button type="button" id="focus-save-report-btn" class="botao is-largo hidden"><svg class="ic" aria-hidden="true"><use href="#i-salvar"/></svg>Salvar relatório</button>
+        <p class="rotulo">Sessões salvas neste navegador</p>
+        <div id="focus-history-list" class="ajustes-lista"></div>
+        <div class="linha-botoes" id="foco-limpar"></div>
+      </div>
+    </section>
+
+    <!-- ARQUIVOS: no PC a lista fica à direita e a leitura abre ao lado dela -->
+    <section class="ajustes" id="researches-drawer" aria-label="Arquivos">
+      <header class="painel-topo">
+        <h2>Arquivos</h2>
+        <button type="button" class="painel-fechar" data-fechar-gaveta="researches-drawer"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg>Fechar</button>
+      </header>
+      <div class="ajustes-pagina">
+        <div class="grupo" id="researches-list"></div>
+        <p class="nota" id="arquivos-vazio" hidden>Nenhum arquivo ainda. Peça ao Atom: "Salve um arquivo Markdown sobre IA".</p>
+        <div class="grupo so-local"><button type="button" id="open-research-folder-btn" class="linha vai"><span>Abrir a pasta no Windows</span></button></div>
+      </div>
+    </section>
+
+    <!-- LEITURA DE UM ARQUIVO -->
+    <div class="leitura hidden" id="dossier-modal" role="dialog" aria-modal="true" aria-labelledby="modal-dossier-title">
+      <article class="leitura-janela">
+        <header class="leitura-topo">
+          <button type="button" id="leitura-voltar" class="leitura-btn leitura-voltar">‹ Arquivos</button>
+          <h2 id="leitura-titulo"></h2>
+          <button type="button" id="modal-open-win-btn" class="leitura-btn so-local"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg><span>Abrir<i> no Windows</i></span></button>
+          <button type="button" id="modal-download-btn" class="leitura-btn"><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</button>
+          <button type="button" id="close-modal-btn" class="leitura-btn"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg>Fechar</button>
+        </header>
+        <div class="leitura-corpo" id="leitura-corpo" tabindex="-1">
+          <h1 id="modal-dossier-title"></h1>
+          <p id="leitura-data" class="leitura-data"></p>
+          <div id="modal-dossier-content" class="leitura-texto"></div>
+        </div>
+      </article>
     </div>
 
       <!-- MODO GESTOS: usar o Atom sem tocar na tela (mão pela webcam e voz) -->
@@ -944,19 +878,6 @@
       <button type="button" data-mobile-tab="mais" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-mais"/></svg><span>Mais</span></button>
     </nav>
 
-    <!-- ARQUIVOS -->
-    <div class="hud-drawer" id="researches-drawer">
-      <div class="drawer-header">
-        <div class="drawer-title"><h3>ARQUIVOS</h3></div>
-        <button class="close-drawer-btn" data-drawer="researches-drawer" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-      </div>
-
-      <div class="drawer-content">
-        <div class="researches-list" id="researches-list"></div>
-      </div>
-      <div class="drawer-pe so-local"><button type="button" id="open-research-folder-btn" class="botao"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>Abrir a pasta no Windows</button></div>
-    </div>
-
     <!-- DRAWER: MEU VAULT (notas do Obsidian da própria pessoa, só leitura) -->
     <div class="hud-drawer" id="vault-drawer">
       <div class="drawer-header">
@@ -969,22 +890,6 @@
     <!-- Véu do painel do Modo Foco: clicar fora NÃO fecha, só o X -->
     <div id="focus-drawer-scrim" class="focus-drawer-scrim hidden" aria-hidden="true"></div>
 
-    <!-- LEITURA DE UM ARQUIVO -->
-    <div class="leitura hidden" id="dossier-modal" role="dialog" aria-modal="true" aria-labelledby="modal-dossier-title">
-      <article class="leitura-janela">
-        <header class="leitura-topo">
-          <button type="button" id="leitura-voltar" class="leitura-btn leitura-voltar">‹ Arquivos</button>
-          <button type="button" id="modal-open-win-btn" class="leitura-btn so-local"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg><span>Abrir<i> no Windows</i></span></button>
-          <button type="button" id="modal-download-btn" class="leitura-btn"><svg class="ic" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</button>
-          <button type="button" id="close-modal-btn" class="leitura-btn"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg>Fechar</button>
-        </header>
-        <div class="leitura-corpo" id="leitura-corpo" tabindex="-1">
-          <h1 id="modal-dossier-title"></h1>
-          <p id="leitura-data" class="leitura-data"></p>
-          <div id="modal-dossier-content" class="leitura-texto"></div>
-        </div>
-      </article>
-    </div>
 
   </div>
 

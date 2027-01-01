@@ -107,16 +107,6 @@
 }
 
 /* Gaveta Modo Foco */
-.focus-drawer-layout {
-  gap: 14px;
-}
-.focus-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
 .focus-status-pill {
   display: inline-flex;
   align-items: center;
@@ -146,153 +136,6 @@
   border-color: var(--border-muted);
   color: var(--text-primary);
 }
-.focus-reason-text {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-}
-.focus-session-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.focus-session-controls .hidden,
-.focus-hidden {
-  display: none !important;
-}
-
-.focus-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.focus-stat-box {
-  background: var(--bg-space);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.focus-stat-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.focus-stat-val {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.focus-inline-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.focus-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.focus-check-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.focus-check-row input[type="checkbox"] {
-  accent-color: var(--accent-red);
-  width: 15px;
-  height: 15px;
-  cursor: pointer;
-}
-
-.focus-phrases-box {
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 8px 10px;
-}
-.focus-phrases-box summary {
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-}
-.focus-phrases-box .focus-field {
-  margin-top: 8px;
-}
-.focus-phrase-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: stretch;
-  margin-top: 8px;
-  min-width: 0;
-}
-.focus-phrase-input {
-  flex: 1 1 100%;
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  line-height: 1.45;
-}
-.focus-phrase-row .focus-phrase-btn {
-  flex: 1;
-  min-height: 38px;
-}
-.focus-phrase-btn {
-  flex: 0 0 auto;
-  padding: 6px 8px;
-  font-size: 11px;
-}
-.focus-phrase-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.focus-phrase-add {
-  margin-top: 6px;
-  font-size: 11px;
-}
-.focus-alarm-row {
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 5px 6px 5px 10px;
-}
-.focus-alarm-row.is-selected {
-  border-color: var(--accent-red);
-  background: rgba(225, 29, 29, 0.08);
-}
-.focus-alarm-pick {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  cursor: pointer;
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  text-align: left;
-}
-.focus-alarm-pick small {
-  color: var(--text-muted);
-  font-size: 10.5px;
-}
-
 /* Véu atrás do painel do Modo Foco: clicar fora não fecha, só o X */
 .focus-drawer-scrim {
   position: fixed;
@@ -417,6 +260,8 @@
   border-color: var(--accent-red);
   color: #ffffff;
 }
+/* Mostrar meu rosto desligado: a imagem some, a câmera continua vendo */
+.focus-cam-widget.sem-rosto:not(.is-floating) .focus-pip-stage { aspect-ratio: auto !important; height: 1px; opacity: 0; }
 .focus-pip-stage {
   position: relative;
   width: 100%;
@@ -815,7 +660,6 @@
   .atom-pomodoro-clock.is-ending .pomo-bell { animation-duration: 0.6s; }
 }
 
-
 /* Mapa de Atenção 2D (Cima, Baixo, Esquerda, Direita + Caderno) */
 .focus-radar-wrap {
   display: flex;
@@ -937,9 +781,8 @@
 .focus-radar-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  gap: 4px;
+  font: 400 14px/1.4 var(--font-hud);
 }
 .focus-direction-readout { color: var(--text-primary); }
 .focus-cal-summary { color: var(--text-muted); }
@@ -965,58 +808,12 @@
   gap: 6px;
 }
 .focus-cal-btn {
-  justify-content: center;
-  font-size: 11px;
-  padding: 7px 8px;
+  min-height: 46px;
+  white-space: normal;
 }
 .focus-cal-btn.hidden { display: none; }
 .focus-cal-btn.is-calibrated {
-  border-color: #10b981;
-  color: var(--text-primary);
-}
-.focus-cal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.focus-check-compact {
-  font-size: 11px;
-  gap: 6px;
-}
-
-.focus-window-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: var(--bg-space);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 10px;
-}
-.focus-active-window-line {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-primary);
-  word-break: break-word;
-}
-.focus-textarea-small {
-  width: 100%;
-  min-height: 54px;
-  resize: vertical;
-  background: var(--bg-space);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  color: var(--text-primary);
-  padding: 7px 9px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.focus-textarea-small:focus {
-  outline: none;
-  border-color: var(--accent-red);
+  box-shadow: inset 0 0 0 1.5px #10b981;
 }
 
 .focus-alert-banner {
@@ -1030,85 +827,14 @@
 }
 .focus-alert-banner.hidden { display: none; }
 
-.focus-history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.focus-history-item {
-  background: var(--bg-space);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.focus-history-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-.focus-history-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.focus-history-empty {
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 12px 6px;
-}
-
 /* Restaura rótulos e descrições dentro das gavetas mesmo abaixo de 1040px */
 .hud-drawer .hud-label,
 .focus-cam-widget .hud-label {
   display: block !important;
   font-size: 10px;
 }
-.hud-drawer .settings-desc {
-  display: block !important;
-}
 
 @media (max-width: 900px), (max-height: 500px) {
-  .hud-drawer .focus-field,
-  .hud-drawer .focus-phrases-box {
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-  .hud-drawer .settings-section { padding: 12px; }
-  .focus-phrases-box summary {
-    font-size: 14px;
-    padding: 8px 0;
-  }
-  .focus-phrase-input {
-    font-size: 14px; /* evita zoom automático do iPhone ao tocar */
-    min-height: 52px;
-  }
-  .focus-alarm-row { flex-wrap: nowrap; }
-  .focus-alarm-pick { font-size: 13px; }
-  #focus-drawer .atom-seg {
-    display: flex;
-    width: 100%;
-  }
-  #focus-drawer .atom-seg-btn {
-    flex: 1;
-    justify-content: center;
-    padding: 8px;
-    font-size: 12px;
-  }
-  .focus-stats-grid,
-  .focus-inline-group,
-  .focus-cal-grid {
-    grid-template-columns: 1fr;
-  }
   .focus-pose-readout {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1116,24 +842,6 @@
     overflow: hidden;
   }
 }
-
-.focus-history-researched {
-  margin: 6px 0;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.focus-history-researched ul {
-  margin: 3px 0 0;
-  padding-left: 16px;
-}
-.focus-history-researched li {
-  color: var(--text-primary);
-  line-height: 1.45;
-}
-.focus-history-researched small {
-  color: var(--text-muted);
-}
-
 
 /* Celular: a câmera destacada é pequena, começa no alto (longe do relógio e do Enviar) e arrasta de qualquer lugar */
 @media (max-width: 900px), (max-height: 500px) {
@@ -1170,7 +878,4 @@
 /* Celular: tamanhos de botão pensados pro dedo (alvo mínimo ~44px) */
 @media (max-width: 900px), (max-height: 500px) {
   .hud-action-btn, .hud-btn-subtle { min-height: 44px; padding: 10px 14px; font-size: 13px; }
-  .focus-check-row { min-height: 48px; }
-  .focus-check-row input[type="checkbox"] { width: 24px; height: 24px; }
-  .hud-input, select.hud-input { min-height: 46px; font-size: 14px; }
 }

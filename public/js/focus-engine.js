@@ -73,6 +73,7 @@ export const DEFAULT_FOCUS_CONFIG = {
   cameraPlacement: 'docked', // 'docked' | 'floating'
   pipSize: 'md', // 'sm' | 'md' | 'lg' | 'xl'
   showLandmarks: false,
+  showFace: true, // a imagem da webcam na tela; sem ela, a câmera continua vendo
   mirrorYaw: false,
   pipPos: null,
   calibration: {

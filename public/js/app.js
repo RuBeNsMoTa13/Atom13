@@ -18,7 +18,7 @@ import { gasto, dinheiro, valorDe } from './gasto.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
-import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
+import { comecoDoArquivo, dataPorExtenso, lerArquivo, quandoFoi } from './arquivo-texto.js';
 import { celular, aoMudarDeTela, telaAcesa } from './tela.js';
 import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
 
@@ -213,9 +213,9 @@ class JarvisApp {
     });
 
     // Gavetas
-    document.querySelectorAll('.close-drawer-btn[data-drawer]').forEach((btn) => {
+    document.querySelectorAll('.close-drawer-btn[data-drawer], [data-fechar-gaveta]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        el(btn.dataset.drawer).classList.remove('open');
+        el(btn.dataset.drawer || btn.dataset.fecharGaveta).classList.remove('open');
         this.gavetasMudaram();
       });
     });
@@ -233,7 +233,7 @@ class JarvisApp {
       this.fecharLeitura();
       if (!this.researchesDrawer.classList.contains('open')) this.toggleDrawer('researches-drawer');
     });
-    this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura) this.fecharLeitura(); });
+    this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura && this.leituraPorCima) this.fecharLeitura(); });
 
     // Tocar fora fecha o menu Mais, o Vestiário e o Tema
     document.addEventListener('pointerdown', (e) => {
@@ -360,7 +360,8 @@ class JarvisApp {
       if (this.ajustes.pagina === 'inicio') this.ajustes.fechar(); else this.ajustes.voltar();
       return true;
     }
-    const gaveta = document.querySelector('.hud-drawer.open');
+    if (this.focusDrawer.classList.contains('open') && this.focus.ajustes.voltar()) return true;
+    const gaveta = [this.researchesDrawer, this.focusDrawer, this.vaultDrawer].find((d) => d.classList.contains('open'));
     if (gaveta) { gaveta.classList.remove('open'); this.gavetasMudaram(); return true; }
     if (!el('history-panel').classList.contains('hidden')) { this.toggleHistory(false); return true; }
     return false;
@@ -518,6 +519,7 @@ class JarvisApp {
     this.fecharGavetas();
     if (abrir) {
       drawer.classList.add('open');
+      if (id === 'focus-drawer') this.focus.ajustes.abrir();
       if (id === 'researches-drawer') this.loadResearches();
       if (id === 'vault-drawer') this.vault.show();
     }
@@ -1033,46 +1035,46 @@ class JarvisApp {
     }
 
     el('toggle-researches-btn').dataset.count = String(items.length);
-    this.researchesList.innerHTML = items.length ? ''
-      : '<div class="empty-dossier-state">Nenhum arquivo ainda. Peça ao Atom: <em>"Salve um arquivo Markdown sobre IA"</em></div>';
+    el('arquivos-vazio').hidden = items.length > 0;
+    this.researchesList.replaceChildren(...items.map((item) => this.linhaDoArquivo(item)));
+  }
 
-    items.forEach((item) => {
-      const card = document.createElement('div');
-      card.className = 'dossier-card';
-      const texto = item.local ? item.content : item.preview;
-      const { titulo } = lerArquivo(texto, item.filename);
-      const conv = item.local && item.convId ? Conversas.get(item.convId) : null;
-      const convLine = item.local
-        ? (conv
-          ? `<button type="button" class="dossier-conv" title="Abrir a conversa de onde veio">${ic('livro')} Da conversa: ${escapar(conv.title)}</button>`
-          : `<span class="dossier-conv off">Da conversa: ${escapar(item.convTitle || 'apagada')}${item.convTitle ? ' (apagada)' : ''}</span>`)
-        : '<span class="dossier-conv off">Salvo na pasta do PC</span>';
-      card.innerHTML = `
-        <div class="dossier-head">
-          <button type="button" class="dossier-title">${ic('arquivo')} ${escapar(titulo)}</button>
-          <div class="research-item-actions">
-            <span class="dossier-date">${dataPorExtenso(item.local ? item.created : item.modified, true)}</span>
-            <button type="button" class="research-download-icon-btn dl" title="Baixar arquivo (.md)" aria-label="Baixar ${escapar(titulo)}">${ic('baixar')}</button>
-            ${item.local ? `<button type="button" class="research-download-icon-btn del" title="Apagar este arquivo" aria-label="Apagar ${escapar(titulo)}">${ic('lixeira')}</button>` : ''}
-          </div>
-        </div>
-        <p class="dossier-preview">${escapar(comecoDoArquivo(texto) || 'Arquivo vazio')}</p>
-        ${convLine}
-      `;
-      card.querySelector('.dl').addEventListener('click', (e) => { e.stopPropagation(); this.downloadFile(item.filename); });
-      card.querySelector('.del')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        Arquivos.remove(item.filename);
-        this.loadResearches();
-      });
-      card.querySelector('button.dossier-conv')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.fecharGavetas();
-        this.openConversation(item.convId);
-      });
-      card.addEventListener('click', () => this.openDossierModal(item.filename));
-      this.researchesList.appendChild(card);
-    });
+  /** Nome, quando e de onde veio. Baixar, abrir a conversa e apagar ficam nos três pontos. */
+  linhaDoArquivo(item) {
+    const texto = item.local ? item.content : item.preview;
+    const { titulo } = lerArquivo(texto, item.filename);
+    const conv = item.local && item.convId ? Conversas.get(item.convId) : null;
+    const foco = /Taxa de Foco\W*(\d+)%/i.exec(texto || '');
+    const origem = foco ? `${foco[1]}% de foco`
+      : conv ? `Da conversa “${conv.title}”`
+      : item.local ? (item.convTitle ? `Da conversa “${item.convTitle}” (apagada)` : '') : 'Salvo na pasta do PC';
+    const row = document.createElement('div');
+    row.className = `linha arquivo${item.filename === this.lendo ? ' is-aberto' : ''}`;
+    row.dataset.arquivo = item.filename;
+    row.innerHTML = `
+      <button type="button" class="arquivo-abrir" title="${escapar(comecoDoArquivo(texto) || 'Arquivo vazio')}"><span>${escapar(titulo)}</span><small>${escapar([quandoFoi(item.local ? item.created : item.modified), origem].filter(Boolean).join('. '))}</small></button>
+      <button type="button" class="arquivo-mais" aria-expanded="false" aria-label="Mais opções de ${escapar(titulo)}" title="Mais opções">${ic('mais')}</button>
+      <div class="linha-botoes" hidden></div>`;
+    row.querySelector('.arquivo-abrir').addEventListener('click', () => this.openDossierModal(item.filename));
+    const mais = row.querySelector('.arquivo-mais');
+    const botoes = row.querySelector('.linha-botoes');
+    const abrir = (sim) => {
+      botoes.hidden = !sim;
+      mais.setAttribute('aria-expanded', String(sim));
+      if (!sim) return;
+      botoes.replaceChildren(botao('Baixar', () => this.downloadFile(item.filename)));
+      if (conv) botoes.append(botao('Abrir a conversa', () => { this.fecharGavetas(); this.fecharLeitura(); this.openConversation(item.convId); }));
+      if (!item.local && !this.isWeb) botoes.append(botao('Abrir no Windows', () => JarvisAPI.openResearch(item.filename)));
+      if (item.local) {
+        botoes.append(botao('Apagar', () => perguntarNaLinha(botoes, 'Apagar este arquivo?', () => {
+          Arquivos.remove(item.filename);
+          if (this.lendo === item.filename) this.fecharLeitura();
+          this.loadResearches();
+        }, () => abrir(true))));
+      }
+    };
+    mais.addEventListener('click', () => abrir(botoes.hidden));
+    return row;
   }
 
   downloadFile(filename) {
@@ -1089,6 +1091,9 @@ class JarvisApp {
     this.logTerminal(`[DOWNLOAD]: Baixando ${filename}...`, 'sys');
   }
 
+  /** No PC a leitura ocupa o meio da tela, ao lado da lista; no celular e nos Gestos ela fica por cima de tudo. */
+  get leituraPorCima() { return celular() || this.modos.comAMao; }
+
   /** Janela de leitura: só o título, a data e o texto. Os dados técnicos do arquivo ficam de fora. */
   async openDossierModal(filename) {
     const saved = Arquivos.get(filename);
@@ -1097,6 +1102,7 @@ class JarvisApp {
       : { titulo: 'Não consegui abrir este arquivo', data: '', texto: this.avisoDe(res).texto };
 
     el('modal-dossier-title').textContent = titulo;
+    el('leitura-titulo').textContent = titulo;
     el('leitura-data').textContent = dataPorExtenso(saved?.created || data);
     el('modal-dossier-content').innerHTML = this.renderMarkdown(texto);
     el('modal-download-btn').hidden = !res.success;
@@ -1107,13 +1113,24 @@ class JarvisApp {
       this.logTerminal(`[SISTEMA]: Abrindo ${filename} no Windows...`, 'cmd');
     };
 
+    this.lendo = filename;
+    this.marcarArquivoAberto();
+    if (this.leituraPorCima) this.leitura.setAttribute('aria-modal', 'true'); else this.leitura.removeAttribute('aria-modal');
     this.leitura.classList.remove('hidden');
     el('leitura-corpo').scrollTop = 0;
     el('leitura-corpo').focus({ preventScroll: true });
     this.audio.playToolBeep();
   }
 
-  fecharLeitura() { this.leitura.classList.add('hidden'); }
+  fecharLeitura() {
+    this.leitura.classList.add('hidden');
+    this.lendo = null;
+    this.marcarArquivoAberto();
+  }
+
+  marcarArquivoAberto() {
+    this.researchesList.querySelectorAll('.arquivo').forEach((a) => a.classList.toggle('is-aberto', a.dataset.arquivo === this.lendo));
+  }
 
   /* ==========================================================================
      CONVERSA: MANDAR A PERGUNTA E RECEBER A RESPOSTA

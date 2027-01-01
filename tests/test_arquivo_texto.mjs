@@ -1,7 +1,7 @@
 /** Leitura dos arquivos salvos (rodar: node --test tests/test_arquivo_texto.mjs). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { comecoDoArquivo, dataPorExtenso, lerArquivo } from '../public/js/arquivo-texto.js';
+import { comecoDoArquivo, dataPorExtenso, lerArquivo, quandoFoi } from '../public/js/arquivo-texto.js';
 
 const NOVO = `---
 title: "Sono \\"leve\\" e profundo"
@@ -81,4 +81,15 @@ test('data por extenso, da gravação ou do navegador', () => {
   assert.match(dataPorExtenso('25/12/2020 04:10:00'), /2020/);
   assert.match(dataPorExtenso(`25/12/${ano} 04:10:00`, true), /^25\/12,? 04:10$/); // na lista de arquivos
   assert.equal(dataPorExtenso(''), '');
+});
+
+test('nas listas, a data é dita como a gente fala', () => {
+  const agora = new Date(2027, 0, 1, 0, 30);
+  assert.equal(quandoFoi(new Date(2027, 0, 1, 0, 10).getTime(), agora), 'Hoje, 00:10');
+  assert.equal(quandoFoi('31/12/2026 21:30', agora), 'Ontem, 21:30');
+  assert.equal(quandoFoi('23/12/2026', agora), '23 de dezembro'); // virou o ano, mas é recente
+  assert.equal(quandoFoi('23/12/2025', agora), '23 de dezembro de 2025');
+  assert.equal(quandoFoi(new Date(2027, 0, 1).getTime(), new Date(2027, 2, 1)), '1 de janeiro');
+  assert.equal(quandoFoi('', agora), '');
+  assert.equal(quandoFoi(undefined, agora), '');
 });

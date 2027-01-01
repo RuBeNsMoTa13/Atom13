@@ -149,7 +149,18 @@ body.primeira-vez :is(.conversa-msgs, .conversa-pe, #new-chat-btn), body.primeir
 .leitura-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); font: 500 15px/1 var(--font-hud); white-space: nowrap; cursor: pointer; }
 .leitura-btn .ic { width: 18px; height: 18px; }
 .leitura-btn:hover { background: var(--sel); color: var(--text-primary); }
-.leitura-voltar { display: none; }
+.leitura-voltar, #leitura-titulo { display: none; }
+/* No PC a leitura fica no meio, no lugar do Atom, com a lista ou a conversa ao lado. Nos Gestos ela abre por cima */
+@media (min-width: 901px) and (min-height: 501px) {
+  .hud-cockpit:has(> .leitura:not(.hidden)) > .hud-centerstage { display: none; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura { position: static; display: block; grid-area: 1 / 2; z-index: auto; min-width: 0; min-height: 0; padding: 0 20px 16px; background: none; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura.hidden { display: none; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura-janela { width: 100%; height: 100%; box-shadow: none; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) #leitura-titulo { display: block; flex: 1; min-width: 0; margin: 0 8px 0 12px; overflow: hidden; font: 700 18px/1.25 var(--font-hud); text-overflow: ellipsis; white-space: nowrap; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura-corpo { padding: 4px 24px 36px; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura-corpo > * { max-width: 720px; }
+  body:not([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .leitura-corpo h1 { display: none; }
+}
 #modal-open-win-btn i { font-style: normal; }
 /* Janela estreita na Python: só "Abrir", para o botão de voltar caber */
 @media (max-width: 520px) { #modal-open-win-btn i { display: none; } .leitura-topo { gap: 0; } #modal-open-win-btn { padding-inline: 8px; } }
