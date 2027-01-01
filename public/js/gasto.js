@@ -4,7 +4,10 @@
  * As contas não tocam na tela (testado em tests/test_gasto.mjs).
  */
 
+import { guardar, ler } from './preferencias.js';
+
 const GUARDADO = 'atom_gastos';
+const LIBERADO = 'atom_limite_liberado';
 const DIAS_GUARDADOS = 62; // o mês atual inteiro e o anterior
 
 export const USOS = { conversa: 'Conversa', aovivo: 'Ao vivo', voz: 'Voz do Gemini', transcricao: 'Ouvir você', pesquisa: 'Tradução da pesquisa' };
@@ -57,19 +60,22 @@ export function resumir(dias, agora = new Date()) {
   const hoje = diaDe(agora);
   const total = () => ({ vezes: 0, custo: 0, semPreco: 0 });
   const juntar = (a, b) => { a.vezes += b.vezes; a.custo += b.custo; a.semPreco += b.semPreco; };
-  const r = { hoje: total(), mes: total(), desde: Object.keys(dias).sort()[0] || null, linhas: [] };
+  const r = { hoje: total(), mes: total(), desde: Object.keys(dias).sort()[0] || null, linhas: [], linhasHoje: [] };
   const linhas = new Map();
+  const doMaior = (a, b) => b.custo - a.custo || b.vezes - a.vezes;
   Object.entries(dias).forEach(([dia, usos]) => {
     if (dia.slice(0, 7) !== hoje.slice(0, 7)) return;
     Object.entries(usos).forEach(([chave, uso]) => {
       const [para, provider, ...modelo] = chave.split('|');
-      if (!linhas.has(chave)) linhas.set(chave, { para, provider, modelo: modelo.join('|'), ...total() });
+      const quem = { para, provider, modelo: modelo.join('|') };
+      if (!linhas.has(chave)) linhas.set(chave, { ...quem, ...total() });
       juntar(linhas.get(chave), uso);
       juntar(r.mes, uso);
-      if (dia === hoje) juntar(r.hoje, uso);
+      if (dia === hoje) { juntar(r.hoje, uso); r.linhasHoje.push({ ...quem, ...uso }); }
     });
   });
-  r.linhas = [...linhas.values()].sort((a, b) => b.custo - a.custo || b.vezes - a.vezes);
+  r.linhas = [...linhas.values()].sort(doMaior);
+  r.linhasHoje.sort(doMaior);
   return r;
 }
 
@@ -106,6 +112,27 @@ export function precoCurto(preco) {
   return `Lê ${semSobra(preco.entrada)} · escreve ${semSobra(preco.saida)}`.replace(/US\$ /g, 'US$\u00a0');
 }
 
+/** "0,50", "US$ 2" ou "1.5" vira número. null = não é um valor que sirva de limite. */
+export function lerValor(texto) {
+  const t = String(texto).replace(/US\$|\s/gi, '').replace(',', '.');
+  const n = /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN;
+  return n >= 0.01 && n <= 1000 ? Math.round(n * 100) / 100 : null;
+}
+
+/** Já gastou o que queria hoje? `liberado` = a pessoa mandou continuar hoje, até esse total. Sem limite (0), nunca. */
+export function chegouNoLimite(custoDeHoje, limite, liberado, hoje) {
+  if (!(limite > 0)) return false;
+  return custoDeHoje >= (liberado?.dia === hoje ? Math.max(limite, liberado.ate) : limite);
+}
+
+const MENSAGENS_RELIDAS = 12;
+/** Gastar menos: a IA relê só o final da conversa, começando sempre por uma pergunta. */
+export function soOFinal(mensagens) {
+  const fim = mensagens.slice(-MENSAGENS_RELIDAS);
+  while (fim.length > 1 && fim[0].role !== 'user') fim.shift();
+  return fim;
+}
+
 const guardados = () => {
   try { const d = JSON.parse(localStorage.getItem(GUARDADO) || '{}'); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; }
 };
@@ -120,5 +147,24 @@ export const gasto = {
     this.aoMudar?.();
     return custoDe(uso);
   },
-  resumo: () => resumir(guardados())
+  resumo: () => resumir(guardados()),
+
+  /** O limite vale para tudo o que é cobrado, de qualquer serviço: quem gasta pergunta aqui antes. */
+  get limite() { return ler('limite_dia'); },
+  mudarLimite(valor) {
+    guardar('limite_dia', valor || 0);
+    try { localStorage.removeItem(LIBERADO); } catch (e) {}
+    this.aoMudar?.();
+  },
+  parado() {
+    let liberado = null;
+    try { liberado = JSON.parse(localStorage.getItem(LIBERADO) || 'null'); } catch (e) {}
+    return chegouNoLimite(this.resumo().hoje.custo, this.limite, liberado, diaDe(new Date()));
+  },
+  /** Continuar mesmo assim: libera mais um tanto igual, só hoje. Depois avisa de novo. */
+  get proximoAviso() { return this.resumo().hoje.custo + this.limite; },
+  liberarMais() {
+    try { localStorage.setItem(LIBERADO, JSON.stringify({ dia: diaDe(new Date()), ate: this.proximoAviso })); } catch (e) {}
+    this.aoMudar?.();
+  }
 };

@@ -1,7 +1,7 @@
 // Quanto a IA gastou: a conta, o que fica guardado por dia e o que aparece na tela.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { custoDe, usoDoAoVivo, somar, resumir, dinheiro, valorDe, frasesDoPreco, precoCurto, diaDe } from '../public/js/gasto.js';
+import { custoDe, usoDoAoVivo, somar, resumir, dinheiro, valorDe, frasesDoPreco, precoCurto, diaDe, chegouNoLimite, lerValor, soOFinal } from '../public/js/gasto.js';
 
 const FLASH = { entrada: 0.75, cache: 0.075, saida: 3.75 };
 const LIVE = { entrada: 0.75, cache: 0.0375, saida: 4.5, audio_entrada: 3, audio_saida: 12, imagem_entrada: 1 };
@@ -88,4 +88,36 @@ test('na lista, o preço cabe em uma linha e o que falta não parece grátis', (
   assert.equal(precoCurto({ entrada: 0, saida: 0 }), 'Grátis');
   assert.equal(precoCurto(null), 'Sem preço informado');
   assert.equal(precoCurto(undefined), '');
+});
+
+test('o limite do dia só para quando existe, e continuar libera mais um tanto só hoje', () => {
+  const hoje = '2027-01-01';
+  assert.equal(chegouNoLimite(99, 0, null, hoje), false);
+  assert.equal(chegouNoLimite(0.49, 0.5, null, hoje), false);
+  assert.equal(chegouNoLimite(0.5, 0.5, null, hoje), true);
+  assert.equal(chegouNoLimite(0.6, 0.5, { dia: hoje, ate: 1.05 }, hoje), false);
+  assert.equal(chegouNoLimite(1.05, 0.5, { dia: hoje, ate: 1.05 }, hoje), true);
+  assert.equal(chegouNoLimite(0.6, 0.5, { dia: '2026-12-31', ate: 5 }, hoje), true);
+});
+
+test('o valor do limite aceita vírgula e recusa o que não serve', () => {
+  assert.deepEqual(['0,75', 'US$ 2', '1.5', ',5'].map(lerValor), [0.75, 2, 1.5, 0.5]);
+  assert.deepEqual(['', '0', '-1', 'abc', '1,2,3', '5000'].map(lerValor), [null, null, null, null, null, null]);
+});
+
+test('gastar menos manda só o final da conversa, começando por uma pergunta', () => {
+  const papo = Array.from({ length: 21 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: String(i) }));
+  const final = soOFinal(papo);
+  assert.equal(final[0].role, 'user');
+  assert.equal(final.length, 11);
+  assert.equal(final.at(-1), papo.at(-1));
+  assert.deepEqual(soOFinal(papo.slice(0, 3)), papo.slice(0, 3));
+});
+
+test('hoje aparece separado do mês, com uma linha por serviço', () => {
+  const ontem = somar({}, uso(), 'conversa', new Date(2027, 0, 1));
+  const dias = somar(somar(ontem, uso({ provider: 'openai', modelo: 'gpt-realtime-2.1-mini' }), 'aovivo', new Date(2027, 0, 2)), uso({ modelo: 'gemini-live-1' }), 'aovivo', new Date(2027, 0, 2));
+  const r = resumir(dias, new Date(2027, 0, 2));
+  assert.deepEqual(r.linhasHoje.map((l) => l.provider).sort(), ['google', 'openai']);
+  assert.equal(r.linhas.length, 3);
 });

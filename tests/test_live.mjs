@@ -158,3 +158,12 @@ test('ao trocar a voz no meio da fala, o que foi dito fica guardado uma vez só'
   live.fecharVez(); live.stop(true);
   assert.deepEqual(falas, [['oi', 'Olá, tudo']]);
 });
+
+test('Gastar menos pede para o Google esquecer o começo; sem ele, o pedido não muda', async () => {
+  const pedidos = [];
+  const anota = (ws, msg) => { if (msg.setup) pedidos.push(msg.setup); aceita(ws); };
+  await ligar({ google: anota });
+  await ligar({ google: anota, economia: true });
+  assert.equal(pedidos[0].contextWindowCompression, undefined);
+  assert.ok(pedidos[1].contextWindowCompression.slidingWindow.targetTokens < pedidos[1].contextWindowCompression.triggerTokens);
+});
