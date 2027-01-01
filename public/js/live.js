@@ -26,7 +26,7 @@ registerProcessor('atom-mic', AtomMic);
 `;
 
 /** Erro com nome, para a tela mostrar a frase certa (avisos.js). `microfone` = o navegador não deixou usar o microfone. */
-export const problema = (dados) => Object.assign(new Error(dados.code), { dados: { provider: 'google', ...dados } });
+const problema = (dados) => Object.assign(new Error(dados.code), { dados: { provider: 'google', ...dados } });
 
 /** O Google fecha a conexão com uma frase em inglês: descobre qual é o problema. */
 export function codigoDaQueda(motivo) {

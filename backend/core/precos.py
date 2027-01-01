@@ -29,7 +29,7 @@ SERVICOS = {
     "mistral": ("mistral", "mistral/"),
 }
 CAMPOS = {
-    "entrada": "input_cost_per_token", "cache": "cache_read_input_token_cost", "saida": "output_cost_per_token",
+    "entrada": "input_cost_per_token", "cache": "cache_read_input_token_cost", "cache_audio": "cache_read_input_audio_token_cost", "saida": "output_cost_per_token",
     "audio_entrada": "input_cost_per_audio_token", "audio_saida": "output_cost_per_audio_token",
     "imagem_entrada": "input_cost_per_image_token",
 }

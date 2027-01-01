@@ -178,8 +178,9 @@ def _ordem_do_live(nome: str) -> tuple:
     return (0, float(antiga.group(1)) if antiga else 0.0, nome)
 
 
-def best_live_model(client, key: str = "", reserva: bool = False) -> str:
-    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera. `reserva` = o seguinte."""
+def best_live_model(client, key: str = "", reserva: bool = False, pedido: str = "") -> str:
+    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera. `reserva` = o seguinte.
+    `pedido` = a pessoa escolheu um: vale ele, ou um erro se a chave não libera. Nunca troca sem avisar."""
     if os.environ.get("ATOM_LIVE_MODEL"):
         return os.environ["ATOM_LIVE_MODEL"]
     if key not in _live_model_cache:
@@ -193,9 +194,15 @@ def best_live_model(client, key: str = "", reserva: bool = False) -> str:
         except Exception as e:
             logger.warning(f"Não consegui listar modelos Live do Gemini: {e}")
         if not nomes:
+            if pedido:
+                return pedido
             return "gemini-3.8-live" if reserva else "gemini-live-1"  # sem guardar: a lista pode voltar
         _live_model_cache[key] = sorted(nomes, key=lambda n: _ordem_do_live(n.lower()), reverse=True)
     nomes = _live_model_cache[key]
+    if pedido:
+        if pedido not in nomes:
+            raise AtomErro("modelo_indisponivel", "google", pedido)
+        return pedido
     return nomes[min(int(reserva), len(nomes) - 1)]
 
 
@@ -204,6 +211,26 @@ def recursos_do_live(modelo: str) -> Dict[str, Any]:
     `idioma`: sem ele a voz sai com sotaque de inglês; os 2.x descobrem sozinhos e recusam o campo."""
     familia, versao, _ = _ordem_do_live(modelo.lower())
     return {"paralelo": bool(familia) or versao != 3.1, "idioma": "pt-BR" if familia or versao >= 3.8 else None}
+
+
+# Os modelos do GPT que atendem ligação. Só estes: um nome qualquer vindo da tela poderia custar bem mais.
+GPT_DA_LIGACAO = ("gpt-realtime-2.1-mini", "gpt-realtime-2.1")
+# Quem escreve na tela o que a pessoa falou. É cobrado à parte, por minuto de fala.
+# Preço de 31/12/2026: https://developers.openai.com/api/docs/pricing
+TRANSCRICAO_DO_GPT = {"modelo": "gpt-transcribe", "por_minuto": 0.0045}
+
+
+def gpt_client_secret(key: str, modelo: str) -> str:
+    """Chave de curta duração (2 min para conectar) para o navegador ligar direto na OpenAI sem ver a chave de verdade."""
+    import httpx
+    r = httpx.post("https://api.openai.com/v1/realtime/client_secrets", timeout=20,
+                   headers={"Authorization": f"Bearer {key}"},
+                   json={"expires_after": {"anchor": "created_at", "seconds": 120}, "session": {"type": "realtime", "model": modelo}})
+    if r.status_code >= 400:
+        erro = RuntimeError(r.text[:500])
+        erro.status_code = r.status_code  # classificar() usa o número para dizer o que houve
+        raise erro
+    return r.json()["value"]
 
 
 def live_ephemeral_token(key: str) -> str:

@@ -208,6 +208,8 @@ def text_to_speech(req: TTSRequest, request: Request):
 
 class LiveSessionRequest(BaseModel):
     session_key: Optional[str] = None
+    provider: str = "google"
+    model: Optional[str] = None  # o que a pessoa escolheu; vazio = o Gemini mais novo
     reserva: bool = False  # o modelo mais novo não abriu com esta chave: tenta o seguinte
 
 
@@ -215,19 +217,40 @@ class LiveSessionRequest(BaseModel):
 def live_session(req: LiveSessionRequest, request: Request):
     """Prepara o Ao vivo (voz em tempo real com o Gemini). O navegador conecta direto no Google:
     com a chave colada na aba ele usa a própria chave; com a chave da Vercel recebe um token de uso único."""
+    if req.provider == "openai":
+        return _ligacao_do_gpt(req, request)
+    if req.provider != "google":
+        return _falha(AtomErro("modelo_indisponivel", req.provider), 400)
     key = api_model_manager.resolve_api_key({"provider": "google"}, req.session_key)
     if not key:
         return _falha(AtomErro("sem_chave", "google"), 400)
     try:
         _check_rate_limit(request, req.session_key, "live")
         from .core.api_client import genai_client, best_live_model, live_ephemeral_token, recursos_do_live
-        model = best_live_model(genai_client(key), key, reserva=req.reserva)
+        model = best_live_model(genai_client(key), key, reserva=req.reserva, pedido=req.model or "")
         info = {"success": True, "model": model, "preco": preco("google", model, esperar=2), **recursos_do_live(model)}
         if req.session_key:
             return {**info, "auth": "key"}
         return {**info, "auth": "token", "token": live_ephemeral_token(key)}
     except Exception as e:
         return _falha(e, key=key)
+
+
+def _ligacao_do_gpt(req: LiveSessionRequest, request: Request):
+    """A ligação do GPT é sempre paga: no site, só com a chave da própria pessoa, nunca com a do dono."""
+    from .core.api_client import GPT_DA_LIGACAO, TRANSCRICAO_DO_GPT, gpt_client_secret
+    colada = (req.session_key or "").strip()
+    key = colada or (None if is_cloud_environment() else api_model_manager.resolve_api_key({"provider": "openai"}))
+    if not key:
+        return _falha(AtomErro("sem_chave", "openai"), 400, "openai")
+    model = req.model or GPT_DA_LIGACAO[0]
+    if model not in GPT_DA_LIGACAO:
+        return _falha(AtomErro("modelo_indisponivel", "openai", model), 400, "openai")
+    try:
+        return {"success": True, "model": model, "preco": preco("openai", model, esperar=2), "transcricao": TRANSCRICAO_DO_GPT,
+                "auth": "token", "token": gpt_client_secret(key, model)}
+    except Exception as e:
+        return _falha(e, provider="openai", key=key)
 
 
 class LiveToolRequest(BaseModel):
