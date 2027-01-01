@@ -25,7 +25,7 @@ UM_DIA = 24 * 3600
 SERVICOS = {
     "google": ("gemini", "gemini/"), "openai": ("openai", ""), "claude": ("anthropic", ""), "groq": ("groq", "groq/"),
     "openrouter": ("openrouter", "openrouter/"), "deepseek": ("deepseek", "deepseek/"), "xai": ("xai", "xai/"),
-    "mistral": ("mistral", "mistral/"),
+    "mistral": ("mistral", "mistral/"), "meta": ("meta", "meta/"),
 }
 CAMPOS = {
     "entrada": "input_cost_per_token", "cache": "cache_read_input_token_cost", "saida": "output_cost_per_token",
