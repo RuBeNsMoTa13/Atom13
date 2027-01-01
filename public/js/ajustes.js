@@ -36,13 +36,13 @@ const VOZES = [
 const ANDAMENTO = [[/manifest/i, 'Procurando o modelo'], [/verifying|sha256/i, 'Conferindo'], [/writing|removing/i, 'Quase pronto'], [/success/i, 'Pronto']];
 
 /** Em que pé está a voz do Atom, para a tela de Voz e os Ajustes do Gestos. */
-export function notaDaVozDoAtom({ estado, baixado, guardada }) {
+export function notaDaVozDoAtom({ estado, baixado, guardada }, botao = 'Baixar') {
   return {
     baixando: guardada ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. Até lá, falo com a do navegador.`,
     abrindo: 'Abrindo. Leva alguns segundos.',
     indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
     erro: 'Não consegui abrir a minha voz. Vou tentar de novo sozinho; até lá, falo com a do navegador.',
-    falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
+    falta: `A economia de dados está ligada, então não baixei esta voz. Se quiser, toque em ${botao}: são ${emMB(TOTAL)} MB, uma vez só.`
   }[estado] || 'Oficial, grátis e sem chave.';
 }
 
@@ -465,7 +465,7 @@ export class AjustesController {
     const { estado } = voz;
     el('voz-atom-nota').textContent = notaDaVozDoAtom(voz);
     const b = el('voz-atom-botao');
-    b.hidden = !['falta', 'erro', 'indisponivel', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
+    b.hidden = !['falta', 'erro', 'indisponivel', 'pronta'].includes(estado) || (!['falta', 'pronta'].includes(estado) && !escolhida);
     b.textContent = { falta: 'Baixar', erro: 'Tentar de novo', indisponivel: 'Tentar de novo' }[estado] || 'Ouvir';
   }
 
