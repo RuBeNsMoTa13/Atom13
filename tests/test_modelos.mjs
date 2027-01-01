@@ -7,7 +7,7 @@ const m = (id) => ({ id, provider: partesDoModelo(id).servico, model_id: partesD
 test('reconhece o serviço pelo começo da chave, e não chuta quando não dá para saber', () => {
   const chaves = {
     AIzaSyA1234567890: 'google', 'AQ.Ab8RN6': 'google', 'sk-ant-api03-xyz': 'claude', 'sk-or-v1-abc': 'openrouter',
-    'sk-proj-abc': 'openai', gsk_abc: 'groq', 'xai-abc': 'xai', 'nvapi-abc': 'nvidia'
+    'sk-proj-abc': 'openai', gsk_abc: 'groq', 'xai-abc': 'xai', 'nvapi-abc': 'nvidia', LLM_123_abc: 'meta'
   };
   for (const [chave, dono] of Object.entries(chaves)) assert.equal(servicoDaChave(`  ${chave} `), dono, chave);
   assert.equal(servicoDaChave(`sk-${'0123456789abcdef'.repeat(2)}`), 'deepseek');
@@ -34,6 +34,7 @@ test('nome do modelo fica como a pessoa conhece', () => {
     'api:deepseek:deepseek-v4-pro': 'DeepSeek V4 Pro',
     'api:openrouter:openrouter/free': 'OpenRouter Free',
     'api:nvidia:nvidia/nemotron-3.5-lightning-30b-a3b': 'Nemotron 3.5 Lightning 30B A3B',
+    'api:meta:muse-ember-1.1': 'Muse Ember 1.1',
     'llama3.2:3b': 'Llama 3.2 3B',
     'qwen3:8b': 'Qwen 3 8B',
     'gemma4:latest': 'Gemma 4'
