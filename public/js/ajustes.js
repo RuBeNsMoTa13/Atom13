@@ -11,7 +11,7 @@ import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
 import { botao, perguntarNaLinha } from './mensagens.js';
-import { gasto, valorDe, frasesDoPreco, precoCurto, USOS } from './gasto.js';
+import { dinheiro, gasto, lerValor, valorDe, frasesDoPreco, precoCurto, USOS } from './gasto.js';
 import { celular, aoMudarDeTela } from './tela.js';
 
 const el = (id) => document.getElementById(id);
@@ -61,6 +61,7 @@ export class AjustesController {
       if (linha) this.ir(linha.dataset.ajustes);
     });
     this.ligarInicio();
+    this.ligarGasto();
     this.ligarModelo();
     this.ligarChaves();
     this.ligarVoz();
@@ -120,7 +121,7 @@ export class AjustesController {
   /** Redesenha a página aberta. O app chama sempre que modelo, chave ou voz muda. */
   pintar() {
     this.pintarInicio();
-    ({ modelo: () => this.pintarModelo(), gasto: () => this.pintarGasto(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
+    ({ modelo: () => this.pintarModelo(), gasto: () => this.pintarGasto(), limite: () => this.pintarLimite(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
       voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
     this.app.modos?.gestos.pintarQuemFala();
   }
@@ -148,13 +149,47 @@ export class AjustesController {
 
   /* ---------- gasto ---------- */
 
+  ligarGasto() {
+    el('gastar-menos').addEventListener('change', (e) => guardar('gastar_menos', e.target.checked));
+    el('limite-valores').innerHTML = [0, 0.25, 0.5, 1, 2].map((v) =>
+      `<button type="button" role="radio" class="linha is-opcao" data-limite="${v}"><span>${v ? dinheiro(v) : 'Sem limite'}</span><i class="bolinha"></i></button>`).join('');
+    el('limite-valores').addEventListener('click', (e) => {
+      const opcao = e.target.closest('[data-limite]');
+      if (!opcao) return;
+      el('limite-outro').value = '';
+      gasto.mudarLimite(Number(opcao.dataset.limite));
+    });
+    this.paginas.limite.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const valor = lerValor(el('limite-outro').value);
+      el('limite-situacao').textContent = valor ? `Pronto: eu paro em ${dinheiro(valor)} por dia.` : 'Escreva um valor em dólares, de 0,01 a 1000. Por exemplo: 0,75.';
+      if (valor) gasto.mudarLimite(valor);
+    });
+  }
+
+  pintarLimite() {
+    el('limite-valores').querySelectorAll('[data-limite]').forEach((o) => o.setAttribute('aria-checked', String(Number(o.dataset.limite) === gasto.limite)));
+    const outro = el('limite-outro');
+    const deFora = gasto.limite && !el('limite-valores').querySelector('[aria-checked="true"]');
+    if (document.activeElement !== outro && deFora) outro.value = gasto.limite.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+  }
+
   pintarGasto() {
-    const { hoje, mes, linhas, desde } = gasto.resumo();
+    const { hoje, mes, linhas, linhasHoje, desde } = gasto.resumo();
+    const { limite } = gasto;
+    const emLinhas = (lista) => lista.map((l) => `<div class="linha"><span>${USOS[l.para] || escapar(l.para)}`
+      + `<small>${escapar(nomeDoModelo(`api:${l.provider}:${l.modelo}`))}, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</small></span><span class="linha-valor">${valorDe(l)}</span></div>`).join('');
     el('gasto-hoje').textContent = valorDe(hoje);
+    el('gasto-barra').hidden = !limite;
+    el('gasto-barra').firstElementChild.style.width = `${limite ? Math.min(100, (hoje.custo / limite) * 100) : 0}%`;
+    el('gasto-do-limite').textContent = !limite ? 'Sem limite por dia' : hoje.custo >= limite ? `Chegou ao seu limite de ${dinheiro(limite)} por dia` : `de ${dinheiro(limite)}, o seu limite por dia`;
+    el('valor-limite').textContent = limite ? dinheiro(limite) : 'Escolher';
+    el('gastar-menos').checked = ler('gastar_menos');
+    el('gasto-onde-hoje').hidden = !linhasHoje.length;
+    el('gasto-linhas-hoje').innerHTML = emLinhas(linhasHoje);
     el('gasto-mes').textContent = valorDe(mes);
-    el('gasto-linhas').innerHTML = linhas.map((l) => `<div class="linha"><span>${escapar(nomeDoModelo(`api:${l.provider}:${l.modelo}`))}`
-      + `<small>${USOS[l.para] || l.para}, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</small></span><span class="linha-valor">${valorDe(l)}</span></div>`).join('');
-    el('gasto-onde').hidden = !linhas.length;
+    el('gasto-linhas').innerHTML = emLinhas(linhas);
+    el('gasto-onde').hidden = mes.vezes === hoje.vezes; // no primeiro dia seria a mesma lista duas vezes
     el('gasto-desde').textContent = desde ? `Conta só este navegador, desde ${desde.split('-').reverse().join('/')}.` : 'Conta só este navegador, a partir de agora.';
     this.pintarPreco();
   }

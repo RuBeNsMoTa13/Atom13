@@ -668,6 +668,11 @@ export class JarvisAudio {
 
       // Se tiver dados de áudio reais (> 800 bytes)
       if (audioBlob.size > 800) {
+        if (this.podeTranscrever && !this.podeTranscrever()) { // chegou ao limite de gasto do dia
+          this.legenda(null);
+          if (this.onStateChange) this.onStateChange('IDLE');
+          return;
+        }
         this.isTranscribing = true;
         if (this.onStateChange) this.onStateChange('THINKING');
         this.legenda('Entendendo o que você falou');
@@ -868,7 +873,8 @@ export class JarvisAudio {
   }
 
   startSpeech(cleanText) {
-    if (this.voiceEngine !== 'natural') { this.falarAqui(cleanText); return; }
+    // A voz do Gemini é paga: no limite de gasto do dia, falo com a minha
+    if (this.voiceEngine !== 'natural' || gasto.parado()) { this.falarAqui(cleanText); return; }
     const speaking = this.speakNatural(cleanText, this.geminiVoice);
     const token = this.speechToken;
     speaking.then(() => { this.falhaDoGemini = null; }, (erro) => {

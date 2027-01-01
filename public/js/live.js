@@ -73,7 +73,7 @@ export class AtomLive {
     try { if (this.h[name]) this.h[name](...args); } catch (e) { console.warn('[LIVE]', name, e); }
   }
 
-  async start({ voice = 'Fenrir', systemPrompt = '', sessionKey = null, functions = [], reserva = false } = {}) {
+  async start({ voice = 'Fenrir', systemPrompt = '', sessionKey = null, functions = [], economia = false, reserva = false } = {}) {
     if (this.active) return;
     this.active = true;
     this.emit('onState', 'CONNECTING');
@@ -106,6 +106,8 @@ export class AtomLive {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           inputAudioTranscription: {},
           outputAudioTranscription: {},
+          // O Google cobra de novo, a cada vez, tudo o que já foi dito. Gastar menos: o começo da conversa sai
+          ...(economia ? { contextWindowCompression: { triggerTokens: 10000, slidingWindow: { targetTokens: 4000 } } } : {}),
           tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: this.paralelo ? functions.map((f) => ({ ...f, behavior: 'NON_BLOCKING' })) : functions }] : [])
         }
       });
@@ -122,7 +124,7 @@ export class AtomLive {
       // O modelo mais novo pode não abrir com esta chave: tenta uma vez o seguinte
       if (!reserva && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
         this.emit('onFallback', erro.code);
-        return this.start({ voice, systemPrompt, sessionKey, functions, reserva: true });
+        return this.start({ voice, systemPrompt, sessionKey, functions, economia, reserva: true });
       }
       this.emit('onError', erro);
     }

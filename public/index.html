@@ -52,7 +52,7 @@
     <!-- TOPO (PC). No celular tudo isto fica na aba Mais -->
     <header class="topo">
       <span class="topo-logo">AT<b>OM</b></span>
-      <button type="button" class="gasto" data-acao="gasto" title="Modelo em uso e gasto de hoje"><span class="gasto-modelo" data-modelo-atual></span><span data-gasto-hoje></span></button>
+      <button type="button" class="gasto" data-acao="gasto" title="Modelo em uso e gasto de hoje"><span class="gasto-modelo" data-modelo-atual></span><span class="gasto-agora" hidden>Ao vivo agora <b data-gasto-agora></b></span><span class="gasto-dia">Gasto hoje <b data-gasto-hoje></b></span></button>
       <nav class="topo-nav" aria-label="Menu do Atom">
         <button type="button" id="toggle-vault-btn" class="topo-btn" data-gaveta="vault-drawer" title="Suas notas do Obsidian"><svg class="ic" aria-hidden="true"><use href="#i-caderno"/></svg>Meu vault</button>
         <button type="button" id="toggle-researches-btn" class="topo-btn" data-gaveta="researches-drawer" data-count="0" title="Arquivos que o Atom salvou"><svg class="ic" aria-hidden="true"><use href="#i-pasta"/></svg>Arquivos</button>
@@ -371,8 +371,16 @@
 
         <div class="ajustes-pagina" data-pagina="gasto" data-titulo="Gasto" hidden>
           <div class="grupo">
-            <div class="linha"><span>Hoje</span><strong id="gasto-hoje"></strong></div>
+            <div class="gasto-total"><span>Gasto hoje</span><strong id="gasto-hoje"></strong><div id="gasto-barra" class="gasto-barra" aria-hidden="true" hidden><i></i></div><span id="gasto-do-limite"></span></div>
+            <button type="button" class="linha" data-ajustes="limite"><span>Limite por dia</span><span class="linha-valor" id="valor-limite"></span></button>
             <div class="linha"><span>Este mês</span><strong id="gasto-mes"></strong></div>
+          </div>
+          <div class="grupo">
+            <label class="linha"><span>Gastar menos<small>Conversa longa fica cara porque a IA relê tudo a cada resposta. Ligado, ela relê só o final e pode esquecer o começo. O Ao vivo também desliga depois de 2 minutos de silêncio.</small></span><input type="checkbox" id="gastar-menos" class="interruptor"></label>
+          </div>
+          <div id="gasto-onde-hoje" class="ajustes-lista">
+            <h3 class="rotulo">Onde foi hoje</h3>
+            <div class="grupo" id="gasto-linhas-hoje"></div>
           </div>
           <h3 class="rotulo">Modelo em uso</h3>
           <div class="grupo">
@@ -385,6 +393,16 @@
           </div>
           <p class="nota">É uma estimativa, em dólares. Se a sua chave é do uso grátis, nada disso é cobrado. <span id="gasto-desde"></span></p>
         </div>
+
+        <form class="ajustes-pagina" data-pagina="limite" data-titulo="Limite por dia" hidden>
+          <p class="nota">Quando o gasto do dia chegar neste valor, eu paro e pergunto antes de gastar mais.</p>
+          <div class="grupo" id="limite-valores" role="radiogroup" aria-label="Limite por dia"></div>
+          <label class="rotulo" for="limite-outro">Outro valor, em dólares</label>
+          <input type="text" id="limite-outro" class="campo" inputmode="decimal" placeholder="0,75" autocomplete="off">
+          <button type="submit" class="botao is-main is-largo">Usar este valor</button>
+          <p class="nota" id="limite-situacao" role="status"></p>
+          <p class="nota">Vale para tudo o que é cobrado neste aparelho, pela minha estimativa. Não é um bloqueio na sua conta do Google ou de outro serviço.</p>
+        </form>
 
         <form class="ajustes-pagina" data-pagina="digitar" data-titulo="Digitar o modelo" hidden>
           <label class="rotulo" for="digitar-servico">Serviço</label>
@@ -871,7 +889,7 @@
     </div>
 
     <!-- ABAS DO CELULAR: Chat / Modos / Mais, Atom fixo no topo (só aparece no mobile) -->
-    <button type="button" class="gasto gasto-cel" data-acao="gasto" aria-label="Ver o gasto"><span class="gasto-modelo" data-modelo-atual></span><span data-gasto-hoje></span></button>
+    <button type="button" class="gasto gasto-cel" data-acao="gasto" aria-label="Ver o gasto"><span class="gasto-modelo" data-modelo-atual></span><span class="gasto-agora" hidden>Ao vivo agora <b data-gasto-agora></b></span><span class="gasto-dia">Gasto hoje <b data-gasto-hoje></b></span></button>
     <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Navegação do celular">
       <button type="button" data-mobile-tab="chat" class="mobile-tab is-active"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></button>
       <button type="button" data-mobile-tab="modos" class="mobile-tab"><svg class="ic" aria-hidden="true"><use href="#i-raio"/></svg><span>Modos</span></button>

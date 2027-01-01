@@ -15,7 +15,7 @@ import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
 import { TOTAL, emMB } from './voz-atom.js';
 import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
-import { gasto, dinheiro, valorDe } from './gasto.js';
+import { custoDe, dinheiro, gasto, soOFinal, valorDe } from './gasto.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
@@ -83,7 +83,8 @@ class JarvisApp {
     this.mensagens = new Mensagens(el('chat-messages'));
     this.setupConversaMode();
     this.ajustes = new AjustesController(this);
-    gasto.aoMudar = () => this.pintarGasto();
+    gasto.aoMudar = () => { this.pintarGasto(); this.conferirLimite(); };
+    this.audio.podeTranscrever = () => !this.hasKeyFor('google') || !this.pararNoLimite();
     this.setupEventListeners();
     this.setupKeyboardShortcuts();
     this.setupLive();
@@ -384,7 +385,9 @@ class JarvisApp {
     });
     const espera = navigator.onLine === false ? 'Sem internet' : 'Preparando';
     const modelo = this.preparando && !this.currentModel ? espera : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
-    document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = modelo; });
+    // No Ao vivo quem responde é outro modelo. Nos Ajustes continua o da Conversa, que é o que se troca lá
+    const aoVivo = this.liveOn && (this.live.model ? nomeDoModelo(`api:${this.live.provider || 'google'}:${this.live.model}`) : 'Ao vivo');
+    document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = (!e.closest('.ajustes') && aoVivo) || modelo; });
     this.pintarGasto();
     document.body.classList.toggle('sem-chave', semChave);
     document.body.classList.toggle('primeira-vez', primeiraVez);
@@ -398,9 +401,57 @@ class JarvisApp {
     const mostrar = !!this.currentModel && !this.precisaDeChave();
     document.body.classList.toggle('com-gasto', mostrar);
     if (!mostrar) return;
-    const valor = `${valorDe(gasto.resumo().hoje)} hoje`;
+    const valor = valorDe(gasto.resumo().hoje);
     document.querySelectorAll('[data-gasto-hoje]').forEach((e) => { e.textContent = valor; });
+    document.querySelectorAll('.gasto-agora').forEach((e) => { e.hidden = !this.liveOn; });
+    if (this.liveOn) document.querySelectorAll('[data-gasto-agora]').forEach((e) => { e.textContent = valorDe(this.ligacao); });
     if (this.ajustes.aberto) this.ajustes.pintar();
+  }
+
+  /* ---------- limite de gasto por dia ---------- */
+
+  /** O modelo da Conversa é cobrado? O do PC, o grátis e o que não informa o preço não entram no limite. */
+  modeloPago() {
+    const { servico: de } = partesDoModelo(this.currentModel);
+    if (!de || de === 'custom') return false;
+    const modelo = (this.liveModels[de] || []).find((m) => m.id === this.currentModel);
+    return !modelo || !!(modelo.preco && (modelo.preco.entrada || modelo.preco.saida));
+  }
+
+  /** Antes de tudo o que é cobrado: no limite, mostra o balão e devolve true. `retomar` = o que fazer se a pessoa continuar. */
+  pararNoLimite(retomar = null) {
+    if (!gasto.parado()) return false;
+    this.abrirBalaoDoLimite(retomar);
+    return true;
+  }
+
+  /** O gasto mudou: se acabou de chegar ao limite, avisa uma vez e, no Ao vivo, desliga quando ele terminar a frase. */
+  conferirLimite() {
+    if (!gasto.parado()) { this.avisouLimite = false; return; }
+    if (this.liveOn) {
+      const { live } = this;
+      // Espera o resto do recado que trouxe a conta: ele pode ter o fim da frase
+      if (!live.playing) setTimeout(() => { if (this.liveOn && live === this.live && !live.playing && gasto.parado()) this.desligarNoLimite(); });
+      return;
+    }
+    if (this.avisouLimite || this.ajustes.aberto) return;
+    this.abrirBalaoDoLimite();
+  }
+
+  desligarNoLimite() {
+    this.live.fecharVez();
+    this.stopLive();
+    this.abrirBalaoDoLimite(() => this.startLive(), true);
+  }
+
+  abrirBalaoDoLimite(retomar = null, eraAoVivo = false) {
+    this.avisouLimite = true;
+    this.abrirBalao('gasto', {
+      titulo: 'Você chegou ao limite de hoje',
+      texto: `Já foram ${valorDe(gasto.resumo().hoje)}${eraAoVivo ? ', então desliguei o Ao vivo' : ''}. Só volto a gastar se você quiser. Se continuar, aviso de novo em ${dinheiro(gasto.proximoAviso)}.`,
+      botao: 'Continuar mesmo assim',
+      acao: () => { gasto.liberarMais(); retomar?.(); }
+    });
   }
 
   /** Falar vira Enviar enquanto ouve e Parar enquanto o Atom responde ou fala. */
@@ -1188,6 +1239,7 @@ class JarvisApp {
       this.mensagens.pessoa(text);
       this.messages.push({ role: 'user', content: text });
       this.saveConversation();
+      this.ultimoSom = Date.now();
       this.live.sendText(text);
       return;
     }
@@ -1211,6 +1263,12 @@ class JarvisApp {
         this.mensagens.tirarAvisos(); // um só, mesmo que a pessoa insista
         this.avisar(erro);
       }
+      return;
+    }
+
+    // No limite do dia, a pergunta fica na caixa até a pessoa decidir
+    if (this.modeloPago() && this.pararNoLimite(ouvinte ? null : () => this.handleUserSubmit())) {
+      if (ouvinte) { this.escreverNaCaixa(''); ouvinte.aoResponder('', 'Você chegou ao limite de gasto de hoje. Toque em Continuar mesmo assim e pergunte de novo.'); }
       return;
     }
 
@@ -1256,7 +1314,7 @@ class JarvisApp {
     if (signal.aborted) return; // apertou parar enquanto procurava
 
     await JarvisAPI.chatStream({
-      messages: this.messages,
+      messages: ler('gastar_menos') ? soOFinal(this.messages) : this.messages,
       model: this.currentModel,
       temperature: ler('criatividade'),
       autonomous: !this.isWeb && el('autonomous-toggle').checked, // comandos só existem no PC
@@ -1403,6 +1461,7 @@ class JarvisApp {
       this.loadModels().then(() => this.handleUserSubmit());
       return;
     }
+    if (this.modeloPago() && this.pararNoLimite(() => this.repetir())) return;
     if (this.falhou.parcial) { this.falhou.parcial.remove(); this.messages.pop(); }
     this.falhou = null;
     this.refazer = false;
@@ -1449,6 +1508,7 @@ class JarvisApp {
 
   rodarAprovado(id) {
     if (this.isGenerating) return;
+    if (this.modeloPago() && this.pararNoLimite(() => this.rodarAprovado(id))) return;
     this.conversaPaused = false;
     this.responder({ comando: id });
   }
@@ -1617,6 +1677,7 @@ class JarvisApp {
 
   setupLive() {
     this.liveOn = false;
+    this.ligacao = { custo: 0, semPreco: 0 }; // quanto custou a ligação em andamento
     this.live = this.criarLive();
   }
 
@@ -1624,17 +1685,23 @@ class JarvisApp {
     const live = new AtomLive({
       onState: (st) => {
         if (!this.liveOn) return;
+        if (st === 'SPEAKING') this.ultimoSom = Date.now();
+        if (st === 'LISTENING') this.conferirLimite(); // terminou a frase
         this.ferramenta = st === 'CONNECTING' ? 'Conectando' : '';
         this.reactor.setState({ CONNECTING: 'THINKING', LISTENING: 'LISTENING', SPEAKING: 'SPEAKING' }[st] || 'IDLE');
       },
-      onUserText: (txt) => this.mostrarFala(`Você: "${txt}"`),
-      onAtomText: (txt) => this.mostrarFala(`Atom: ${txt}`),
+      onUserText: (txt) => { this.ultimoSom = Date.now(); this.mostrarFala(`Você: "${txt}"`); },
+      onAtomText: (txt) => { this.ultimoSom = Date.now(); this.mostrarFala(`Atom: ${txt}`); },
       onTurn: (u, a) => {
         if (u) { this.mensagens.pessoa(u); this.messages.push({ role: 'user', content: u }); }
         if (a) { this.mensagens.atom(a); this.messages.push({ role: 'assistant', content: a }); }
         this.saveConversation();
       },
-      onUso: (uso) => gasto.anotar(uso, 'aovivo'),
+      onUso: (uso) => {
+        const custo = custoDe(uso);
+        if (custo === null) this.ligacao.semPreco++; else this.ligacao.custo += custo;
+        gasto.anotar(uso, 'aovivo');
+      },
       onToolCall: (calls) => calls.forEach((c) => this.rodarNoAoVivo(c, live)),
       onMouth: (v) => this.reactor.setAudioLevel(v),
       onEnding: () => { this.liveAcabando = true; this.mostrarFala('O Ao vivo desliga em instantes: é o limite de tempo do Google.'); },
@@ -1699,6 +1766,7 @@ class JarvisApp {
   }
 
   async resultadoNoAoVivo(c) {
+    this.ultimoSom = Date.now();
     let result;
     try {
       if (c.name === 'procurar_nas_notas') return await this.vault.liveTool(c.args);
@@ -1777,6 +1845,7 @@ class JarvisApp {
     this.fecharBalaoDoLive();
     if (this.liveOn) { this.stopLive(); return; }
     if (!this.hasKeyFor('google')) { if (!aberto) this.abrirBalaoDoLive(true); return; }
+    if (this.pararNoLimite(() => this.toggleLive())) return;
     this.startLive();
     if (!ler('live_explicado')) { guardar('live_explicado', true); this.abrirBalaoDoLive(false); }
   }
@@ -1814,7 +1883,7 @@ class JarvisApp {
   abrirBalao(de, { titulo, texto, botao, acao }) {
     const balao = el('balao-live');
     balao.dataset.de = de;
-    balao.setAttribute('role', de === 'voz' ? 'alert' : 'dialog');
+    balao.setAttribute('role', de === 'live' ? 'dialog' : 'alert');
     el('balao-live-titulo').textContent = titulo;
     el('balao-live-texto').textContent = texto;
     el('balao-live-chave').textContent = botao || '';
@@ -1829,7 +1898,8 @@ class JarvisApp {
   posicionarBalaoDoLive() {
     const balao = el('balao-live');
     if (balao.hidden) return;
-    const alvos = balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
+    const alvos = balao.dataset.de === 'gasto' ? [...document.querySelectorAll('.gasto')]
+      : balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
     const botao = alvos.find((b) => b?.offsetParent);
     balao.classList.toggle('sem-ponta', !botao);
     const { offsetWidth: w, offsetHeight: h } = balao;
@@ -1867,7 +1937,7 @@ class JarvisApp {
   }
 
   async startLive() {
-    if (this.liveOn || !this.hasKeyFor('google')) return;
+    if (this.liveOn || !this.hasKeyFor('google') || this.pararNoLimite(() => this.startLive())) return;
     // Para o modo normal antes: nada de duas vozes ao mesmo tempo
     this.pararResposta();
     this.fecharQuadro();
@@ -1878,6 +1948,7 @@ class JarvisApp {
     clearTimeout(this.resumeTimer);
 
     this.liveOn = true;
+    this.ligacao = { custo: 0, semPreco: 0 };
     this.liveAcabando = false;
     this.audio.blocked = true; // trava a fala normal enquanto o Ao vivo estiver ligado
     document.documentElement.dataset.live = '1';
@@ -1900,14 +1971,26 @@ class JarvisApp {
   async conectarAoVivo() {
     const { live } = this;
     const voice = this.audio.liveVoice;
-    await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), functions: this.liveFunctions() });
+    await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), functions: this.liveFunctions(), economia: ler('gastar_menos') });
     if (!this.liveOn || !live.active || live !== this.live) return;
     this.logTerminal(`[AO VIVO]: conectado (${this.live.model}), voz ${voice}.`, 'sys');
     this.mostrarFala('Pode falar');
+    this.pintarEstado(); // agora já se sabe qual modelo atendeu
+    this.ultimoSom = Date.now();
+    clearInterval(this.silencioTimer);
+    this.silencioTimer = setInterval(() => this.desligarNoSilencio(), 5000);
     clearInterval(this.liveFrameTimer);
     this.liveFrameTimer = setInterval(() => {
       if (this.liveOn && this.isScreenSharing) this.live.sendFrame(this.captureScreenFrame());
     }, 1500);
+  }
+
+  /** Gastar menos: com o Ao vivo ligado o Google cobra até o silêncio. Ninguém falou por 2 minutos, desliga. */
+  desligarNoSilencio() {
+    if (!this.liveOn || !ler('gastar_menos') || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
+    this.live.fecharVez();
+    this.stopLive();
+    this.mostrarFala('Desliguei o Ao vivo depois de 2 minutos de silêncio, para gastar menos.', ['Religar', () => this.startLive()]);
   }
 
   stopLive() {
@@ -1917,6 +2000,7 @@ class JarvisApp {
     this.audio.blocked = false;
     delete document.documentElement.dataset.live;
     clearInterval(this.liveFrameTimer);
+    clearInterval(this.silencioTimer);
     this.live.stop(true);
     this.mostrarFala(null);
     this.reactor.setAudioLevel(null);

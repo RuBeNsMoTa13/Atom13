@@ -17,6 +17,8 @@ const ESCOLHAS = {
   voz_velocidade: numero(0.8, 1.5, 1.05),
   voz_tom: numero(0.6, 1.4, 0.95),
   criatividade: numero(0, 1, 0.7),
+  limite_dia: numero(0, 1000, 0), // quanto a pessoa quer gastar por dia, em dólares. 0 = sem limite
+  gastar_menos: ligado(false),
   modelos_falhos: { // os que o serviço recusou ao usar: ["api:google:gemini-x"]
     ler: (t) => { try { const l = JSON.parse(t || '[]'); return Array.isArray(l) ? l.filter((id) => typeof id === 'string') : []; } catch (e) { return []; } },
     escrever: (l) => JSON.stringify(l)

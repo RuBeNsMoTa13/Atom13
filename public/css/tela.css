@@ -80,7 +80,9 @@ body.side-panel-open .hud-cockpit { grid-template-columns: 312px minmax(0, 1fr) 
 .com-gasto .topo .gasto { display: flex; }
 .gasto:hover { color: var(--text-primary); }
 .gasto:focus-visible { outline: 2px solid var(--cyan-core); outline-offset: -2px; }
-.gasto > span:last-child { flex: none; }
+.gasto > :is(.gasto-dia, .gasto-agora) { flex: none; color: var(--text-secondary); }
+.gasto b { color: var(--text-primary); font-weight: 700; }
+.gasto-agora[hidden], html[data-live] .gasto-modelo { display: none; } /* no Ao vivo, só os valores */
 .gasto-modelo { overflow: hidden; text-overflow: ellipsis; }
 .gasto-modelo::after { content: '·'; margin-left: 8px; }
 body[data-modo-atom="conversa"][data-mobile-tab="chat"] .gasto-modelo { display: none; }
@@ -254,8 +256,11 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   html.atom-grande .hud-centerstage .atom-pomodoro-clock .atom-pomo-btn { height: 26px; min-height: 26px; padding: 0 12px; font-size: 11.5px; }
 
   /* O gasto: uma linha fina embaixo de tudo, acima das abas */
-  body.com-gasto { --abas: calc(86px + env(safe-area-inset-bottom)); }
-  .com-gasto .gasto-cel { display: flex; flex: none; justify-content: center; min-height: 26px; margin: 0; padding: 0 16px; border-radius: 0; background: var(--bg-card); font-size: 13px; }
+  body.com-gasto { --abas: calc(100px + env(safe-area-inset-bottom)); }
+  .com-gasto .gasto-cel { display: flex; flex: none; justify-content: space-between; min-height: 40px; margin: 0; padding: 0 20px; border-radius: 0; background: var(--bg-card); font-size: 15px; }
+  .gasto-cel .gasto-modelo::after { content: none; }
+  .gasto-cel .gasto-dia { margin-left: auto; }
+  .gasto-cel .gasto-dia::after { content: '›'; margin-left: 8px; }
   .com-gasto .mobile-tabbar { padding-top: 0; }
 
   /* Abas */
@@ -316,8 +321,8 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   .palco-atalhos button { flex-direction: row; gap: 6px; min-height: 40px; padding: 0 10px; font-size: 14px; }
   .palco-atalhos .ic { width: 18px; height: 18px; }
   .mobile-tabbar { padding: 0 8px env(safe-area-inset-bottom); }
-  body.com-gasto { --abas: calc(66px + env(safe-area-inset-bottom)); }
-  .com-gasto .gasto-cel { min-height: 22px; }
+  body.com-gasto { --abas: calc(74px + env(safe-area-inset-bottom)); }
+  .com-gasto .gasto-cel { min-height: 30px; font-size: 14px; }
   .mobile-tab { flex-direction: row; gap: 8px; min-height: 44px; font-size: 14px; }
   .mobile-tab .ic { width: 18px; height: 18px; }
   .mobile-menu-sheet { left: auto; width: min(420px, calc(100vw - 24px)); }
