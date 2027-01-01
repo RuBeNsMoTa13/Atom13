@@ -46,7 +46,9 @@ def get_environment_info() -> Dict[str, Any]:
 
 # Comandos de alta periculosidade que exigem confirmação explícita no modo seguro
 DANGEROUS_PATTERNS = [
-    r"\bformat\b",
+    # Formatar disco ("format d:", "format.com", "Format-Volume"). Ficam de fora "Get-Date -Format", "--format",
+    # "'{0}'.Format(", "Format-Table" e afins, "npm run format" e arquivos como format.py, que só mexem com texto.
+    r"(?<![-.])(?<!::)(?<!\brun )\bformat\b(?!-(?:table|list|wide|custom|hex)\b)(?!\.(?!(?:com|exe)\b)\w)",
     r"\bdel\s+/[sfq]",
     r"\brmdir\s+/[sq]",
     r"\bRemove-Item\b.*(-Recurse|-Force)",
