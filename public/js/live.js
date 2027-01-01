@@ -26,7 +26,7 @@ registerProcessor('atom-mic', AtomMic);
 `;
 
 /** Erro com nome, para a tela mostrar a frase certa (avisos.js). `microfone` = o navegador não deixou usar o microfone. */
-const problema = (dados) => Object.assign(new Error(dados.code), { dados: { provider: 'google', ...dados } });
+export const problema = (dados) => Object.assign(new Error(dados.code), { dados: { provider: 'google', ...dados } });
 
 /** O Google fecha a conexão com uma frase em inglês: descobre qual é o problema. */
 export function codigoDaQueda(motivo) {
@@ -44,7 +44,7 @@ function toBase64(bytes) {
   return btoa(bin);
 }
 
-function fromBase64(b64) {
+export function fromBase64(b64) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -61,6 +61,9 @@ export class AtomLive {
    */
   constructor(h = {}) {
     this.h = h;
+    this.provider = 'google';
+    this.taxaMic = IN_RATE; // quantas amostras de som por segundo este serviço recebe
+    this.temReserva = true; // se o modelo não abrir, pode tentar o seguinte
     this.ws = null;
     this.active = false;
     this.sources = new Set();
@@ -83,52 +86,59 @@ export class AtomLive {
       const res = await fetch('/api/live/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_key: sessionKey, reserva })
-      }).catch(() => { throw problema({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' }); });
+        body: JSON.stringify({ provider: this.provider, model: this.pedido || null, session_key: sessionKey, reserva })
+      }).catch(() => { throw this.problema({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' }); });
       const info = await res.json().catch(() => ({}));
-      if (!res.ok || !info.success) throw problema({ ...info, code: info.code || 'servico_fora' });
+      if (!res.ok || !info.success) throw this.problema({ ...info, code: info.code || 'servico_fora' });
       if (!this.active) return;
 
-      const url = info.auth === 'token'
-        ? `${WS_BASE}.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(info.token)}`
-        : `${WS_BASE}.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(sessionKey)}`;
       this.model = info.model;
       this.preco = info.preco;
-      this.paralelo = !!info.paralelo;
-
-      await this.openSocket(url, {
-        setup: {
-          model: `models/${info.model}`,
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, ...(info.idioma ? { languageCode: info.idioma } : {}) }
-          },
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          // O Google cobra de novo, a cada vez, tudo o que já foi dito. Gastar menos: o começo da conversa sai
-          ...(economia ? { contextWindowCompression: { triggerTokens: 10000, slidingWindow: { targetTokens: 4000 } } } : {}),
-          tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: this.paralelo ? functions.map((f) => ({ ...f, behavior: 'NON_BLOCKING' })) : functions }] : [])
-        }
-      });
+      await this.conectar(info, { voice, systemPrompt, sessionKey, functions, economia });
       if (!this.active) return;
       await this.startPlayback();
       await this.startMic();
       this.emit('onState', 'LISTENING');
     } catch (e) {
       if (!e.dados) console.warn('[LIVE]', e);
-      const erro = e.dados || problema({ code: 'servico_fora' }).dados;
+      const erro = e.dados || this.problema({ code: 'servico_fora' }).dados;
       const stillWanted = this.active; // se a pessoa desligou no meio, não tenta de novo
       this.stop(true);
       if (!stillWanted) return;
       // O modelo mais novo pode não abrir com esta chave: tenta uma vez o seguinte
-      if (!reserva && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
+      if (this.temReserva && !reserva && ['servico_fora', 'modelo_indisponivel', 'desconhecido'].includes(erro.code)) {
         this.emit('onFallback', erro.code);
         return this.start({ voice, systemPrompt, sessionKey, functions, economia, reserva: true });
       }
       this.emit('onError', erro);
     }
   }
+
+  /** Abre a ligação com o Google. Cada serviço tem a sua (live-gpt.js). */
+  async conectar(info, { voice, systemPrompt, sessionKey, functions, economia }) {
+    const url = info.auth === 'token'
+      ? `${WS_BASE}.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(info.token)}`
+      : `${WS_BASE}.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(sessionKey)}`;
+    this.paralelo = !!info.paralelo;
+
+    await this.openSocket(url, {
+      setup: {
+        model: `models/${info.model}`,
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, ...(info.idioma ? { languageCode: info.idioma } : {}) }
+        },
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        // O Google cobra de novo, a cada vez, tudo o que já foi dito. Gastar menos: o começo da conversa sai
+        ...(economia ? { contextWindowCompression: { triggerTokens: 10000, slidingWindow: { targetTokens: 4000 } } } : {}),
+        tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: this.paralelo ? functions.map((f) => ({ ...f, behavior: 'NON_BLOCKING' })) : functions }] : [])
+      }
+    });
+  }
+
+  problema(dados) { return problema({ provider: this.provider, ...dados }); }
 
   openSocket(url, setupMsg) {
     return new Promise((resolve, reject) => {
@@ -212,7 +222,7 @@ export class AtomLive {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
       });
     } catch (e) {
-      throw problema({ code: 'microfone', nome: e.name === 'TypeError' ? 'NotAllowedError' : e.name });
+      throw this.problema({ code: 'microfone', nome: e.name === 'TypeError' ? 'NotAllowedError' : e.name });
     }
   }
 
@@ -225,14 +235,14 @@ export class AtomLive {
     URL.revokeObjectURL(url);
     const src = this.inCtx.createMediaStreamSource(this.micStream);
     this.micNode = new AudioWorkletNode(this.inCtx, 'atom-mic');
-    const ratio = this.inCtx.sampleRate / IN_RATE;
+    const ratio = this.inCtx.sampleRate / this.taxaMic;
     let pending = [];
     let pendingLen = 0;
     let carry = 0;
     let levelTick = 0;
     this.micNode.port.onmessage = (ev) => {
       const input = ev.data;
-      // Reamostra para 16 kHz (média simples entre amostras)
+      // Reamostra para a taxa do serviço (média simples entre amostras)
       const outLen = Math.floor((input.length - carry) / ratio);
       const out = new Int16Array(Math.max(0, outLen));
       let sum = 0;
@@ -252,16 +262,21 @@ export class AtomLive {
         const db = 20 * Math.log10(Math.sqrt(sum / out.length) + 1e-8);
         this.emit('onMicLevel', Math.max(0, Math.min(100, Math.round((db + 60) * 2))));
       }
-      if (pendingLen >= IN_RATE / 10) { // manda a cada ~100 ms
+      if (pendingLen >= this.taxaMic / 10) { // manda a cada ~100 ms
         const all = new Int16Array(pendingLen);
         let o = 0;
         pending.forEach((c) => { all.set(c, o); o += c.length; });
         pending = [];
         pendingLen = 0;
-        this.send({ realtimeInput: { audio: { data: toBase64(new Uint8Array(all.buffer)), mimeType: `audio/pcm;rate=${IN_RATE}` } } });
+        this.enviarSom(toBase64(new Uint8Array(all.buffer)));
       }
     };
     src.connect(this.micNode);
+  }
+
+  /** Um pedaço de ~100 ms do microfone, em PCM de 16 bits e base64. */
+  enviarSom(data) {
+    this.send({ realtimeInput: { audio: { data, mimeType: `audio/pcm;rate=${this.taxaMic}` } } });
   }
 
   /** Quadro da tela compartilhada (JPEG em base64, sem o prefixo data:) para o Atom ver. */
