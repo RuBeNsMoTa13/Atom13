@@ -167,8 +167,6 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   transition: right .3s cubic-bezier(.16, 1, .3, 1), visibility .3s;
 }
 .hud-drawer.open { right: 0; visibility: visible; box-shadow: -8px 0 30px rgba(0, 0, 0, .25); }
-.drawer-pe { flex: none; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-color); }
-.drawer-pe .botao { width: 100%; }
 
 /* Vestiário e Tema: embaixo do botão no PC, folha que sobe no celular */
 .atom-pop {
@@ -292,9 +290,6 @@ html[data-live] :is(#mic-toggle-btn, #composer-mic-btn, .linha:has(#conversa-tog
   .close-drawer-btn { width: 44px; height: 44px; flex: none; }
   .hud-drawer .drawer-title { flex: 1 1 0; min-width: 0; }
   .hud-drawer .drawer-header h3 { margin: 0; overflow: hidden; font: 700 16px/1.2 var(--font-hud); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
-  .hud-drawer .settings-section, .hud-drawer .settings-section * { max-width: 100%; box-sizing: border-box; }
-  .hud-drawer .settings-section { min-width: 0; }
-  .hud-drawer .settings-section > div { flex-wrap: wrap; }
   .atom-body-cat { font: 600 12.5px/1.3 var(--font-hud); letter-spacing: 0; text-transform: none; }
   .atom-body-card { padding: 6px 2px 8px; border-radius: 12px; }
   .atom-body-mini { width: 58px; height: 58px; }

@@ -885,7 +885,11 @@ export class JarvisAudio {
   falarAqui(cleanText) {
     if (this.voiceEngine !== 'navegador') this.vozAtom.garantir();
     if (this.voiceEngine === 'navegador' && !this.isPreview) { this.speakBrowser(cleanText); return; }
-    if (!this.vozAtom.atende || !this.audioCtx) { this.speakBrowser(cleanText); return; }
+    if (!this.vozAtom.atende || !this.audioCtx) {
+      if (this.vozAtom.estado === 'falta' && !this.isPreview) this.onVozPorBaixar?.();
+      this.speakBrowser(cleanText);
+      return;
+    }
     const fala = this.abrirFala(() => cleanText);
     fala.dizer(cleanText);
     fala.fim();

@@ -77,11 +77,10 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
 
 /* Operador sem amarelo */
 
-
 /* ---------- Ícones próprios (sprite em index.html) ---------- */
 .ic { width: 16px; height: 16px; flex-shrink: 0; vertical-align: -3px; display: inline-block; }
 .hud-btn-subtle, .hud-action-btn { display: inline-flex; align-items: center; gap: 6px; }
-.close-drawer-btn, .research-download-icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+.close-drawer-btn { display: inline-flex; align-items: center; justify-content: center; }
 
 /* Avatar do Atom: o próprio rostinho */
 
@@ -92,10 +91,6 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
 /* Cabeçalho acima das gavetas (Sistema, Dossiês): os menus de Temas e Vestiário abrem por cima delas */
 
 /* ---------- Vozes ---------- */
-.atom-seg { display: inline-flex; border: 1px solid var(--border-muted); border-radius: 4px; overflow: hidden; margin: 6px 0 8px; }
-.atom-seg-btn { padding: 8px 14px; background: transparent; border: none; color: var(--text-secondary); font-family: var(--font-sans); font-size: 13px; cursor: pointer; }
-.atom-seg-btn + .atom-seg-btn { border-left: 1px solid var(--border-muted); }
-.atom-seg-btn.active { background: var(--botao); color: #fff; }
 
 /* Microfone: vira "parar" enquanto o Atom responde ou fala; sem pulsar à toa */
 
@@ -112,31 +107,3 @@ body { background-color: var(--bg-space); transition: background-color .3s; }
 }
 
 /* Arquivos: de qual conversa veio */
-.dossier-conv {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  max-width: 100%;
-  padding: 0;
-  background: none;
-  border: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--accent-red);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.dossier-conv:hover { text-decoration: underline; }
-.dossier-conv.off { color: var(--text-dim); cursor: default; text-decoration: none; }
-.dossier-card .research-item-actions button.research-download-icon-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-muted);
-  padding: 2px;
-}
-.dossier-card .research-item-actions button.research-download-icon-btn:hover { color: var(--accent-red); }

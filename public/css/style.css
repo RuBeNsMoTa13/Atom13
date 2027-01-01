@@ -82,18 +82,7 @@ html, body {
 }
 
 /* Permitir seleção e cópia de texto em todas as áreas de conteúdo */
-.msg-content,
-.msg-content *,
-input,
-textarea,
-pre,
-code,
-.dossier-body,
-.dossier-body *,
-.terminal-output,
-.terminal-output *,
-.terminal-content,
-.terminal-content * {
+.msg-content, .msg-content *, input, textarea, pre, code, .terminal-output, .terminal-output *, .terminal-content, .terminal-content * {
   user-select: text !important;
   -webkit-user-select: text !important;
 }
@@ -471,105 +460,8 @@ code,
 }
 
 /* ITENS DE PESQUISA / DOSSIÊS */
-.researches-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.dossier-card {
-  background: var(--bg-card);
-  border: 1px solid color-mix(in srgb, var(--accent-red) 15%, transparent);
-  border-radius: var(--border-radius-md);
-  padding: 14px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.dossier-card:hover {
-  border-color: var(--cyan-core);
-  box-shadow: 0 0 12px var(--cyan-glow);
-  transform: translateY(-2px);
-}
-.dossier-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-.dossier-title {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  font-family: var(--font-hud);
-  font-size: 12px;
-  color: var(--text-primary);
-  font-weight: 700;
-}
-.dossier-date {
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
-}
-.dossier-preview {
-  font-size: 11px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-.empty-dossier-state {
-  text-align: center;
-  padding: 40px 20px;
-  color: var(--text-dim);
-  font-size: 12px;
-}
 
 /* FORMULÁRIOS DE CONFIGURAÇÃO */
-.settings-section {
-  background: color-mix(in srgb, var(--bg-card) 50%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-red) 12%, transparent);
-  border-radius: var(--border-radius-md);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.settings-section h4 {
-  font-family: var(--font-hud);
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  color: var(--cyan-core);
-}
-.settings-desc {
-  font-size: 11px;
-  color: var(--text-dim);
-  line-height: 1.4;
-}
-.hud-input {
-  flex: 1;
-  background: color-mix(in srgb, var(--bg-card) 50%, transparent);
-  border: 1px solid var(--cyan-border);
-  border-radius: 4px;
-  color: var(--text-primary);
-  padding: 8px 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  outline: none;
-}
-.hud-input:focus {
-  border-color: var(--cyan-core);
-}
-.hud-slider {
-  flex: 1;
-  accent-color: var(--cyan-core);
-  cursor: pointer;
-}
 
 /* ==========================================================================
    MODAL DE VISUALIZAÇÃO DE DOSSIÊ MARKDOWN
@@ -796,59 +688,10 @@ code,
 }
 
 /* BOTÕES DE DOWNLOAD DE DOSSIÊ E RELATÓRIO */
-.dossier-download-btn {
-  background: var(--red-bg-subtle);
-  border: 1px solid var(--accent-red);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  padding: 5px 10px;
-  border-radius: var(--border-radius-sm);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-  transition: all 0.2s ease;
-}
-
-.dossier-download-btn:hover {
-  background: var(--accent-red);
-  color: #fff;
-  box-shadow: 0 0 12px var(--accent-glow);
-  transform: translateY(-1px);
-}
 
 /* CARD DE RELATÓRIO CRIADO NO CHAT */
 
 /* ITEM DE DOSSIÊ COM BOTÃO DE DOWNLOAD NA LISTA */
-.research-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.research-download-icon-btn {
-  background: transparent;
-  border: 1px solid var(--border-color);
-  color: var(--text-muted);
-  font-size: 12px;
-  padding: 4px 8px;
-  border-radius: 2px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.research-download-icon-btn:hover {
-  border-color: var(--accent-red);
-  color: var(--accent-red);
-  background: var(--red-bg-subtle);
-}
 
 /* Sem barras de rolagem visíveis (Rubens prefere assim); a rolagem continua funcionando */
 * { scrollbar-width: none; -ms-overflow-style: none; }

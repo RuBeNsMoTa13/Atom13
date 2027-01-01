@@ -117,6 +117,22 @@ def test_so_pedido_claro_vira_comando(frase, comando):
     assert atom_core.atom_brain.detect_intent(frase).get("command") == comando
 
 
+@pytest.mark.parametrize("comando", [
+    "format d:", "format.com d: /q", 'cmd /c "format e: /y"', "Format-Volume -DriveLetter D",
+    "C:\\Windows\\System32\\format.com d:", "echo y|format d:", "ls;FORMAT d:", "(format d:)", "shutdown /s",
+])
+def test_formatar_disco_e_perigoso(comando):
+    assert system_tool.is_dangerous_command(comando)
+
+
+@pytest.mark.parametrize("comando", [
+    "Get-Date -Format yyyy", "docker ps --format json", "Get-Process | Format-Table", "ps | format-list", "npm run format",
+    "python format.py", "'{0}'.Format(1)", "[string]::Format('a')",
+])
+def test_formatar_texto_nao_e_perigoso(comando):
+    assert not system_tool.is_dangerous_command(comando)
+
+
 # --- CONFIRMAÇÃO ---
 @pytest.fixture
 def rodados(monkeypatch):

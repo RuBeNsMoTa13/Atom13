@@ -12,7 +12,7 @@ from typing import AsyncGenerator, Dict, Any, List, Optional
 from starlette.concurrency import run_in_threadpool
 
 from .ollama_client import ollama_manager
-from .api_client import api_model_manager
+from .api_client import _parse_image_base64, api_model_manager, recebe_imagem
 from .precos import uso_do_gemini
 from ..tools.search_tool import (
     search_web,
@@ -233,11 +233,24 @@ class AtomBrain:
         def terminou(tool: str, res: Dict[str, Any]) -> Dict[str, Any]:
             return {"type": "tool_end", "tool": tool, "success": res.get("success", False), "data": res}
 
-        context_injection = ""
+        context_injection, aviso_da_tela = "", ""
 
+        api_model_cfg = api_model_manager.get_model(target_model)
         if has_image:
-            yield comecou("vision_analysis", "Olhando a sua tela")
-            yield terminou("vision_analysis", {"success": True})
+            if api_model_cfg:
+                ve = recebe_imagem(api_model_cfg.get("provider", ""), api_model_cfg.get("model_id", ""))
+            else:
+                ve = await ollama_manager.recebe_imagem(target_model)
+            if ve:
+                yield comecou("vision_analysis", "Olhando a sua tela")
+                yield terminou("vision_analysis", {"success": True})
+            else:
+                image_base64 = None
+            if ve is False:
+                yield comecou("vision_analysis", "Este modelo não vê a tela. Respondo só ao texto")
+                yield terminou("vision_analysis", {"success": False})
+                aviso_da_tela = ("\n[A TELA NÃO CHEGOU]: a pessoa está mostrando a tela, mas este modelo não recebe imagens. Não descreva "
+                                 "nem suponha o que há nela. Se a pergunta depender da tela, diga isso e sugira escolher outro modelo.")
 
         # --- EXECUÇÃO DE FERRAMENTAS ---
         if tool_name == "open_app":
@@ -351,6 +364,8 @@ class AtomBrain:
                 f"{vault_context}\n"
             )
 
+        context_injection += aviso_da_tela
+
         # Montar mensagens com injeção de contexto se houver
         augmented_messages = list(messages)
         if context_injection:
@@ -368,7 +383,6 @@ class AtomBrain:
         yield {"type": "stream_start", "model": target_model}
 
         accumulated_response = ""
-        api_model_cfg = api_model_manager.get_model(target_model)
         if api_model_cfg:
             resposta = api_model_manager.chat_stream(
                 model_cfg=api_model_cfg,
@@ -383,7 +397,8 @@ class AtomBrain:
                 model=target_model,
                 messages=augmented_messages,
                 temperature=temperature,
-                system_prompt=self.system_prompt
+                system_prompt=self.system_prompt,
+                image=(_parse_image_base64(image_base64) or [None])[0]
             )
         async for pedaco in resposta:
             if isinstance(pedaco, dict):  # aviso de que o modelo mudou, ou quanto a resposta gastou

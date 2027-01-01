@@ -13,12 +13,13 @@ import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
+import { TOTAL, emMB } from './voz-atom.js';
 import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
 import { gasto, dinheiro, valorDe } from './gasto.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
 import { SERVICOS, modeloInicial, nomeDoModelo, partesDoModelo, servico } from './modelos.js';
 import { chaveDe, guardar, guardarChave, ler, tirarChave } from './preferencias.js';
-import { comecoDoArquivo, dataPorExtenso, lerArquivo } from './arquivo-texto.js';
+import { comecoDoArquivo, dataPorExtenso, lerArquivo, quandoFoi } from './arquivo-texto.js';
 import { celular, aoMudarDeTela, telaAcesa } from './tela.js';
 import { escapar, linkSeguro, markdownSeguro } from './texto-seguro.js';
 
@@ -30,6 +31,7 @@ const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 const PODE_MOSTRAR_TELA = !!navigator.mediaDevices?.getDisplayMedia;
 const SAUDACAO = `Oi! Sou o Atom, assistente do Rubens Mota. Posso pesquisar na web, buscar artigos no arXiv${PODE_MOSTRAR_TELA
   ? ', salvar arquivos Markdown e, se você deixar, enxergar a sua tela' : ' e salvar arquivos Markdown'}. Como posso ajudar?`;
+const BAIXANDO_A_VOZ = 'Estou baixando a minha voz. Quando acabar, já falo com ela.';
 const ESPERAS = [5, 10, 20, 30]; // segundos entre uma tentativa e outra de achar os modelos
 /** Teclas de atalho não valem enquanto a pessoa está em um destes. */
 const ESCREVENDO = 'input:not([type="checkbox"], [type="range"]), textarea, select, [contenteditable="true"]';
@@ -213,9 +215,9 @@ class JarvisApp {
     });
 
     // Gavetas
-    document.querySelectorAll('.close-drawer-btn[data-drawer]').forEach((btn) => {
+    document.querySelectorAll('.close-drawer-btn[data-drawer], [data-fechar-gaveta]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        el(btn.dataset.drawer).classList.remove('open');
+        el(btn.dataset.drawer || btn.dataset.fecharGaveta).classList.remove('open');
         this.gavetasMudaram();
       });
     });
@@ -233,7 +235,7 @@ class JarvisApp {
       this.fecharLeitura();
       if (!this.researchesDrawer.classList.contains('open')) this.toggleDrawer('researches-drawer');
     });
-    this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura) this.fecharLeitura(); });
+    this.leitura.addEventListener('click', (e) => { if (e.target === this.leitura && this.leituraPorCima) this.fecharLeitura(); });
 
     // Tocar fora fecha o menu Mais, o Vestiário e o Tema
     document.addEventListener('pointerdown', (e) => {
@@ -360,7 +362,8 @@ class JarvisApp {
       if (this.ajustes.pagina === 'inicio') this.ajustes.fechar(); else this.ajustes.voltar();
       return true;
     }
-    const gaveta = document.querySelector('.hud-drawer.open');
+    if (this.focusDrawer.classList.contains('open') && this.focus.ajustes.voltar()) return true;
+    const gaveta = [this.researchesDrawer, this.focusDrawer, this.vaultDrawer].find((d) => d.classList.contains('open'));
     if (gaveta) { gaveta.classList.remove('open'); this.gavetasMudaram(); return true; }
     if (!el('history-panel').classList.contains('hidden')) { this.toggleHistory(false); return true; }
     return false;
@@ -518,6 +521,7 @@ class JarvisApp {
     this.fecharGavetas();
     if (abrir) {
       drawer.classList.add('open');
+      if (id === 'focus-drawer') this.focus.ajustes.abrir();
       if (id === 'researches-drawer') this.loadResearches();
       if (id === 'vault-drawer') this.vault.show();
     }
@@ -563,7 +567,7 @@ class JarvisApp {
   setupVestiario() {
     el('wardrobe-btn').addEventListener('click', () => this.alternarVestiario());
     el('balao-live-fechar').addEventListener('click', () => this.fecharBalaoDoLive());
-    el('balao-live-chave').addEventListener('click', () => { this.fecharBalaoDoLive(); this.ajustes.abrir('chaves'); });
+    el('balao-live-chave').addEventListener('click', () => { this.fecharBalaoDoLive(); this.acaoDoBalao(); });
     window.addEventListener('resize', () => this.posicionarBalaoDoLive());
     el('tema-btn').addEventListener('click', () => this.alternarTema());
     el('tema-fechar').addEventListener('click', () => this.alternarTema(false));
@@ -854,7 +858,20 @@ class JarvisApp {
   modelosDe(provider) {
     const lista = this.liveModels[provider] || [];
     const meus = this.meusModelos().filter((m) => m.provider === provider && !lista.some((x) => x.id === m.id));
-    return [...meus.map((m) => ({ ...m, titulo: m.name })), ...lista];
+    const falhos = ler('modelos_falhos');
+    return [...meus.map((m) => ({ ...m, titulo: m.name })), ...lista].map((m) => (falhos.includes(m.id) ? { ...m, falhou: true } : m));
+  }
+
+  /** O serviço recusou este modelo: a lista mostra isso até ele voltar a responder. */
+  marcarFalha(id, falhou = true) {
+    const antes = ler('modelos_falhos');
+    if (!id || antes.includes(id) === falhou) return;
+    guardar('modelos_falhos', falhou ? [...antes, id] : antes.filter((x) => x !== id));
+  }
+
+  /** Chave nova ou lista atualizada: o que falhou antes pode funcionar agora. Sem serviço, esquece todos. */
+  esquecerFalhas(provider = '') {
+    guardar('modelos_falhos', provider ? ler('modelos_falhos').filter((id) => partesDoModelo(id).servico !== provider) : []);
   }
 
   modelosDoPc() {
@@ -894,6 +911,7 @@ class JarvisApp {
     const res = await JarvisAPI.listProviderModels(provider, chave, { check: true });
     if (!res.success) return res;
     guardarChave(provider, chave);
+    this.esquecerFalhas(provider);
     delete this.ajustes.testes[provider]; // o resultado do botão Testar era da chave antiga
     this.guardarLista(provider, res);
     if (this.recomendados[provider]) this.escolherModelo(this.recomendados[provider]);
@@ -907,6 +925,7 @@ class JarvisApp {
 
   removerChave(provider) {
     tirarChave(provider);
+    this.esquecerFalhas(provider);
     delete this.liveModels[provider];
     delete this.recomendados[provider];
     delete this.problemas[provider];
@@ -1018,46 +1037,46 @@ class JarvisApp {
     }
 
     el('toggle-researches-btn').dataset.count = String(items.length);
-    this.researchesList.innerHTML = items.length ? ''
-      : '<div class="empty-dossier-state">Nenhum arquivo ainda. Peça ao Atom: <em>"Salve um arquivo Markdown sobre IA"</em></div>';
+    el('arquivos-vazio').hidden = items.length > 0;
+    this.researchesList.replaceChildren(...items.map((item) => this.linhaDoArquivo(item)));
+  }
 
-    items.forEach((item) => {
-      const card = document.createElement('div');
-      card.className = 'dossier-card';
-      const texto = item.local ? item.content : item.preview;
-      const { titulo } = lerArquivo(texto, item.filename);
-      const conv = item.local && item.convId ? Conversas.get(item.convId) : null;
-      const convLine = item.local
-        ? (conv
-          ? `<button type="button" class="dossier-conv" title="Abrir a conversa de onde veio">${ic('livro')} Da conversa: ${escapar(conv.title)}</button>`
-          : `<span class="dossier-conv off">Da conversa: ${escapar(item.convTitle || 'apagada')}${item.convTitle ? ' (apagada)' : ''}</span>`)
-        : '<span class="dossier-conv off">Salvo na pasta do PC</span>';
-      card.innerHTML = `
-        <div class="dossier-head">
-          <button type="button" class="dossier-title">${ic('arquivo')} ${escapar(titulo)}</button>
-          <div class="research-item-actions">
-            <span class="dossier-date">${dataPorExtenso(item.local ? item.created : item.modified, true)}</span>
-            <button type="button" class="research-download-icon-btn dl" title="Baixar arquivo (.md)" aria-label="Baixar ${escapar(titulo)}">${ic('baixar')}</button>
-            ${item.local ? `<button type="button" class="research-download-icon-btn del" title="Apagar este arquivo" aria-label="Apagar ${escapar(titulo)}">${ic('lixeira')}</button>` : ''}
-          </div>
-        </div>
-        <p class="dossier-preview">${escapar(comecoDoArquivo(texto) || 'Arquivo vazio')}</p>
-        ${convLine}
-      `;
-      card.querySelector('.dl').addEventListener('click', (e) => { e.stopPropagation(); this.downloadFile(item.filename); });
-      card.querySelector('.del')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        Arquivos.remove(item.filename);
-        this.loadResearches();
-      });
-      card.querySelector('button.dossier-conv')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.fecharGavetas();
-        this.openConversation(item.convId);
-      });
-      card.addEventListener('click', () => this.openDossierModal(item.filename));
-      this.researchesList.appendChild(card);
-    });
+  /** Nome, quando e de onde veio. Baixar, abrir a conversa e apagar ficam nos três pontos. */
+  linhaDoArquivo(item) {
+    const texto = item.local ? item.content : item.preview;
+    const { titulo } = lerArquivo(texto, item.filename);
+    const conv = item.local && item.convId ? Conversas.get(item.convId) : null;
+    const foco = /Taxa de Foco\W*(\d+)%/i.exec(texto || '');
+    const origem = foco ? `${foco[1]}% de foco`
+      : conv ? `Da conversa “${conv.title}”`
+      : item.local ? (item.convTitle ? `Da conversa “${item.convTitle}” (apagada)` : '') : 'Salvo na pasta do PC';
+    const row = document.createElement('div');
+    row.className = `linha arquivo${item.filename === this.lendo ? ' is-aberto' : ''}`;
+    row.dataset.arquivo = item.filename;
+    row.innerHTML = `
+      <button type="button" class="arquivo-abrir" title="${escapar(comecoDoArquivo(texto) || 'Arquivo vazio')}"><span>${escapar(titulo)}</span><small>${escapar([quandoFoi(item.local ? item.created : item.modified), origem].filter(Boolean).join('. '))}</small></button>
+      <button type="button" class="arquivo-mais" aria-expanded="false" aria-label="Mais opções de ${escapar(titulo)}" title="Mais opções">${ic('mais')}</button>
+      <div class="linha-botoes" hidden></div>`;
+    row.querySelector('.arquivo-abrir').addEventListener('click', () => this.openDossierModal(item.filename));
+    const mais = row.querySelector('.arquivo-mais');
+    const botoes = row.querySelector('.linha-botoes');
+    const abrir = (sim) => {
+      botoes.hidden = !sim;
+      mais.setAttribute('aria-expanded', String(sim));
+      if (!sim) return;
+      botoes.replaceChildren(botao('Baixar', () => this.downloadFile(item.filename)));
+      if (conv) botoes.append(botao('Abrir a conversa', () => { this.fecharGavetas(); this.fecharLeitura(); this.openConversation(item.convId); }));
+      if (!item.local && !this.isWeb) botoes.append(botao('Abrir no Windows', () => JarvisAPI.openResearch(item.filename)));
+      if (item.local) {
+        botoes.append(botao('Apagar', () => perguntarNaLinha(botoes, 'Apagar este arquivo?', () => {
+          Arquivos.remove(item.filename);
+          if (this.lendo === item.filename) this.fecharLeitura();
+          this.loadResearches();
+        }, () => abrir(true))));
+      }
+    };
+    mais.addEventListener('click', () => abrir(botoes.hidden));
+    return row;
   }
 
   downloadFile(filename) {
@@ -1074,6 +1093,9 @@ class JarvisApp {
     this.logTerminal(`[DOWNLOAD]: Baixando ${filename}...`, 'sys');
   }
 
+  /** No PC a leitura ocupa o meio da tela, ao lado da lista; no celular e nos Gestos ela fica por cima de tudo. */
+  get leituraPorCima() { return celular() || this.modos.comAMao; }
+
   /** Janela de leitura: só o título, a data e o texto. Os dados técnicos do arquivo ficam de fora. */
   async openDossierModal(filename) {
     const saved = Arquivos.get(filename);
@@ -1082,6 +1104,7 @@ class JarvisApp {
       : { titulo: 'Não consegui abrir este arquivo', data: '', texto: this.avisoDe(res).texto };
 
     el('modal-dossier-title').textContent = titulo;
+    el('leitura-titulo').textContent = titulo;
     el('leitura-data').textContent = dataPorExtenso(saved?.created || data);
     el('modal-dossier-content').innerHTML = this.renderMarkdown(texto);
     el('modal-download-btn').hidden = !res.success;
@@ -1092,13 +1115,24 @@ class JarvisApp {
       this.logTerminal(`[SISTEMA]: Abrindo ${filename} no Windows...`, 'cmd');
     };
 
+    this.lendo = filename;
+    this.marcarArquivoAberto();
+    if (this.leituraPorCima) this.leitura.setAttribute('aria-modal', 'true'); else this.leitura.removeAttribute('aria-modal');
     this.leitura.classList.remove('hidden');
     el('leitura-corpo').scrollTop = 0;
     el('leitura-corpo').focus({ preventScroll: true });
     this.audio.playToolBeep();
   }
 
-  fecharLeitura() { this.leitura.classList.add('hidden'); }
+  fecharLeitura() {
+    this.leitura.classList.add('hidden');
+    this.lendo = null;
+    this.marcarArquivoAberto();
+  }
+
+  marcarArquivoAberto() {
+    this.researchesList.querySelectorAll('.arquivo').forEach((a) => a.classList.toggle('is-aberto', a.dataset.arquivo === this.lendo));
+  }
 
   /* ==========================================================================
      CONVERSA: MANDAR A PERGUNTA E RECEBER A RESPOSTA
@@ -1200,6 +1234,7 @@ class JarvisApp {
     const resposta = this.resposta = { balao: this.mensagens.chegando(), texto: '', ouvinte, controle: new AbortController() };
     const { balao } = resposta;
     const { signal } = resposta.controle;
+    let usado = this.currentModel; // a pessoa pode trocar de modelo enquanto a resposta chega
     let esperandoSim = false;
 
     this.isGenerating = true;
@@ -1277,7 +1312,9 @@ class JarvisApp {
 
       // O modelo escolhido saiu do ar: o servidor já respondeu com o recomendado da chave
       onModelChanged: ({ provider: de, from, to }) => {
-        this.escolherModelo(`api:${de}:${to}`);
+        this.marcarFalha(`api:${de}:${from}`);
+        usado = `api:${de}:${to}`;
+        this.escolherModelo(usado);
         balao.nota(`${nomeDoModelo(`api:${de}:${from}`)} não existe mais. Troquei para ${nomeDoModelo(`api:${de}:${to}`)}`);
       },
 
@@ -1302,6 +1339,7 @@ class JarvisApp {
         if (resposta.custo) balao.custo(dinheiro(resposta.custo));
         this.audio.playCompletionChime();
         if (final) {
+          this.marcarFalha(usado, false);
           this.messages.push({ role: 'assistant', content: final });
           this.saveConversation();
           this.reactor.flash('feliz', 1500);
@@ -1323,6 +1361,7 @@ class JarvisApp {
       },
 
       onError: (erro) => {
+        if (erro.code === 'modelo_indisponivel' && provider) this.marcarFalha(usado);
         if (resposta.texto) this.anotarInterrompida(resposta);
         this.guardarPedaco(resposta);
         this.terminarResposta();
@@ -1516,7 +1555,12 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
-    this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
+    this.audio.vozAtom.aoMudar = (estado) => {
+      this.ajustes.pintar();
+      // Acabou de baixar (ou não deu): o "Estou baixando" não vale mais
+      if (['pronta', 'erro', 'indisponivel'].includes(estado) && el('speech-transcript').textContent === BAIXANDO_A_VOZ) this.mostrarFala(null);
+    };
+    this.audio.onVozPorBaixar = () => this.avisarDaVozPorBaixar();
     // A internet voltou, ou a pessoa voltou para a página: se a voz tinha falhado, tenta já
     const tentarJa = () => { if (this.audio.ttsEnabled && this.audio.vozAtom.estado === 'erro') this.audio.vozAtom.garantir({ insistir: true }); };
     window.addEventListener('online', tentarJa);
@@ -1729,7 +1773,7 @@ class JarvisApp {
 
   toggleLive() {
     if (this.preparando) return;
-    const aberto = !el('balao-live').hidden;
+    const aberto = !el('balao-live').hidden && el('balao-live').dataset.de === 'live';
     this.fecharBalaoDoLive();
     if (this.liveOn) { this.stopLive(); return; }
     if (!this.hasKeyFor('google')) { if (!aberto) this.abrirBalaoDoLive(true); return; }
@@ -1739,28 +1783,60 @@ class JarvisApp {
 
   /** Balão que sai do botão Ao vivo: diz o que falta para ligar ou, na primeira vez, o que o modo faz. */
   abrirBalaoDoLive(semChave) {
+    this.abrirBalao('live', semChave ? {
+      titulo: 'O Ao vivo só funciona com a chave do Google',
+      texto: 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.',
+      botao: 'Pôr chave do Google', acao: () => this.ajustes.abrir('chaves')
+    } : {
+      titulo: 'Você está no Ao vivo',
+      texto: 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.'
+    });
+    el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
+  }
+
+  /** O Atom falou com a voz do navegador porque a economia de dados segurou a dele: oferece baixar, uma vez só. */
+  avisarDaVozPorBaixar() {
+    if (ler('voz_economia_avisada') || this.modos.modo !== 'conversa' || this.ajustes.aberto || !el('balao-live').hidden) return;
+    guardar('voz_economia_avisada', true);
+    // Não pega o foco: a pessoa pode estar escrevendo
+    this.abrirBalao('voz', {
+      titulo: 'Esta ainda não é a minha voz',
+      texto: `A economia de dados está ligada, então falei com a do navegador. A minha tem ${emMB(TOTAL)} MB e baixa uma vez só.`,
+      botao: 'Baixar a voz do Atom',
+      acao: () => {
+        this.audio.vozAtom.garantir({ insistir: true });
+        this.mostrarFala(BAIXANDO_A_VOZ);
+      }
+    });
+  }
+
+  /** Com botão, é vermelho: falta alguma coisa. `de` = quem abriu, para a ponta mirar o lugar certo. */
+  abrirBalao(de, { titulo, texto, botao, acao }) {
     const balao = el('balao-live');
-    el('balao-live-titulo').textContent = semChave ? 'O Ao vivo só funciona com a chave do Google' : 'Você está no Ao vivo';
-    el('balao-live-texto').textContent = semChave
-      ? 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.'
-      : 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.';
-    el('balao-live-chave').hidden = !semChave;
-    balao.classList.toggle('is-falta', semChave);
+    balao.dataset.de = de;
+    balao.setAttribute('role', de === 'voz' ? 'alert' : 'dialog');
+    el('balao-live-titulo').textContent = titulo;
+    el('balao-live-texto').textContent = texto;
+    el('balao-live-chave').textContent = botao || '';
+    el('balao-live-chave').hidden = !botao;
+    this.acaoDoBalao = acao;
+    balao.classList.toggle('is-falta', !!botao);
     balao.hidden = false;
     this.posicionarBalaoDoLive();
-    el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
   }
 
   /** Em cima do botão no PC, embaixo dele no topo do celular; a ponta sempre mira o botão. */
   posicionarBalaoDoLive() {
     const balao = el('balao-live');
     if (balao.hidden) return;
-    const botao = [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')].find((b) => b.offsetParent);
+    const alvos = balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
+    const botao = alvos.find((b) => b?.offsetParent);
     balao.classList.toggle('sem-ponta', !botao);
     const { offsetWidth: w, offsetHeight: h } = balao;
     const r = botao?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: (innerHeight + h) / 2, bottom: 0 };
     const meio = r.left + r.width / 2;
-    const x = Math.max(16, Math.min(meio - w / 2, innerWidth - w - 24));
+    // O da voz abre para a direita: centralizado, taparia o botão de parar a fala
+    const x = Math.max(16, Math.min(balao.dataset.de === 'voz' ? r.left - 8 : meio - w / 2, innerWidth - w - 24));
     const embaixo = r.top - h - 40 < 0;
     balao.classList.toggle('is-embaixo', embaixo);
     balao.classList.toggle('x-na-esquerda', embaixo && meio > x + w - 60); // a ponta não pode cair em cima do X

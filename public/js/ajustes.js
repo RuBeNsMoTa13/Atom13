@@ -4,14 +4,14 @@
  */
 import { JarvisAPI } from './api.js';
 import { THEMES } from './themes.js';
-import { SERVICOS, servico, fraseDoModelo, nomeDoModelo, ordenarModelos, partesDoModelo, procurarModelo } from './modelos.js';
+import { SERVICOS, servico, fraseDoModelo, avisoDoModelo, nomeDoModelo, ordenarModelos, partesDoModelo, procurarModelo } from './modelos.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone } from './avisos.js';
 import { TOTAL, emMB } from './voz-atom.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
 import { botao, perguntarNaLinha } from './mensagens.js';
-import { gasto, valorDe, frasesDoPreco, USOS } from './gasto.js';
+import { gasto, valorDe, frasesDoPreco, precoCurto, USOS } from './gasto.js';
 import { celular, aoMudarDeTela } from './tela.js';
 
 const el = (id) => document.getElementById(id);
@@ -36,13 +36,13 @@ const VOZES = [
 const ANDAMENTO = [[/manifest/i, 'Procurando o modelo'], [/verifying|sha256/i, 'Conferindo'], [/writing|removing/i, 'Quase pronto'], [/success/i, 'Pronto']];
 
 /** Em que pé está a voz do Atom, para a tela de Voz e os Ajustes do Gestos. */
-export function notaDaVozDoAtom({ estado, baixado, guardada }) {
+export function notaDaVozDoAtom({ estado, baixado, guardada }, botao = 'Baixar') {
   return {
     baixando: guardada ? 'Abrindo. Leva alguns segundos.' : `Baixando: ${emMB(baixado)} de ${emMB(TOTAL)} MB. Até lá, falo com a do navegador.`,
     abrindo: 'Abrindo. Leva alguns segundos.',
     indisponivel: 'Este aparelho ou navegador não consegue gerar a minha voz. Falo com a do navegador.',
     erro: 'Não consegui abrir a minha voz. Vou tentar de novo sozinho; até lá, falo com a do navegador.',
-    falta: `Oficial, grátis e sem chave. Baixa ${emMB(TOTAL)} MB uma vez só.`
+    falta: `A economia de dados está ligada, então não baixei esta voz. Se quiser, toque em ${botao}: são ${emMB(TOTAL)} MB, uma vez só.`
   }[estado] || 'Oficial, grátis e sem chave.';
 }
 
@@ -179,6 +179,7 @@ export class AjustesController {
     el('modelo-atualizar').addEventListener('click', async () => {
       const situacao = el('modelo-atualizar').querySelector('.linha-valor');
       situacao.textContent = 'Atualizando';
+      app.esquecerFalhas();
       const deu = await app.loadModels();
       situacao.textContent = deu ? 'Pronto' : 'Sem resposta';
       setTimeout(() => { situacao.textContent = ''; }, 2500);
@@ -194,6 +195,7 @@ export class AjustesController {
     lista.replaceChildren();
     app.servicosProntos().forEach((s) => this.grupoDeModelos(lista, SERVICOS[s].nome, app.modelosDe(s), { servicoId: s, busca }));
     if (app.localModels.length) this.grupoDeModelos(lista, 'No seu PC, sem internet', app.modelosDoPc(), { servicoId: 'ollama', busca });
+    if (lista.querySelector('.linha-preco')) lista.insertAdjacentHTML('afterbegin', '<p class="nota">Preços em dólares, por milhão de tokens.</p>');
     if (!lista.children.length) {
       const frase = app.preparando ? 'Preparando' : busca ? 'Não achei nenhum modelo com esse nome.' : 'Conecte uma chave para ver os modelos dela.';
       lista.innerHTML = `<p class="nota">${frase}</p>`;
@@ -213,6 +215,7 @@ export class AjustesController {
       if (!erro) lista.insertAdjacentHTML('beforeend', `<p class="nota">${app.preparando ? 'Preparando' : 'Esta chave não liberou nenhum modelo de conversa.'}</p>`);
       return;
     }
+    if (!['ollama', 'custom'].includes(servicoId) && achados.every((m) => !m.preco)) lista.insertAdjacentHTML('beforeend', `<p class="nota">${escapar(SERVICOS[servicoId].nome)}: preço não informado.</p>`);
     const todos = !!busca || this.abertos.has(servicoId);
     const visiveis = todos ? achados : achados.slice(0, PRINCIPAIS);
     const emUso = achados.find((m) => m.id === app.currentModel);
@@ -224,10 +227,16 @@ export class AjustesController {
     grupo.setAttribute('aria-label', titulo);
     const nomes = visiveis.map((m) => m.titulo || nomeDoModelo(m.id));
     visiveis.forEach((m, i) => {
+      const aviso = avisoDoModelo(m);
       // Dois modelos com o mesmo nome (uma versão com data, por exemplo): mostra o nome inteiro para distinguir
       const repetido = nomes.filter((n) => n === nomes[i]).length > 1;
-      const frases = [m.id === recomendado && 'Recomendado', repetido ? m.model_id : m.detalhe || fraseDoModelo(m.id)].filter(Boolean);
-      grupo.append(this.linhaDeEscolha(nomes[i], frases.join('. '), m.id === app.currentModel, () => this.escolher(m.id)));
+      const frases = [m.id === recomendado && 'Recomendado', repetido ? m.model_id : m.detalhe || (aviso && m.fora ? '' : fraseDoModelo(m.id))].filter(Boolean);
+      const linha = this.linhaDeEscolha(nomes[i], frases.join('. '), m.id === app.currentModel, () => this.escolher(m.id));
+      const preco = precoCurto(m.preco);
+      if (preco) linha.firstElementChild.insertAdjacentHTML('beforeend', `<small class="linha-preco">${escapar(preco)}</small>`);
+      if (aviso) linha.firstElementChild.insertAdjacentHTML('beforeend', `<small class="is-erro">${escapar(aviso)}</small>`);
+      linha.classList.toggle('is-fora', !!(m.fora || m.falhou));
+      grupo.append(linha);
     });
     if (visiveis.length < achados.length) {
       const mais = document.createElement('button');
@@ -456,7 +465,7 @@ export class AjustesController {
     const { estado } = voz;
     el('voz-atom-nota').textContent = notaDaVozDoAtom(voz);
     const b = el('voz-atom-botao');
-    b.hidden = !['falta', 'erro', 'indisponivel', 'pronta'].includes(estado) || (estado !== 'pronta' && !escolhida);
+    b.hidden = !['falta', 'erro', 'indisponivel', 'pronta'].includes(estado) || (!['falta', 'pronta'].includes(estado) && !escolhida);
     b.textContent = { falta: 'Baixar', erro: 'Tentar de novo', indisponivel: 'Tentar de novo' }[estado] || 'Ouvir';
   }
 

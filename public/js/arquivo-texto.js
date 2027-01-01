@@ -44,6 +44,19 @@ export function comecoDoArquivo(markdown, tamanho = 140) {
   return limpo.length > tamanho ? `${limpo.slice(0, tamanho).replace(/\s+\S*$/, '')}…` : limpo;
 }
 
+/** Nas listas: "Hoje, 04:10", "Ontem, 21:30" ou "23 de dezembro". */
+export function quandoFoi(quando, agora = new Date()) {
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})(?:\D+(\d{2}):(\d{2}))?/.exec(quando || '');
+  const data = br ? new Date(br[3], br[2] - 1, br[1], br[4] || 0, br[5] || 0) : new Date(quando || NaN);
+  if (Number.isNaN(data.getTime())) return '';
+  const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dias = Math.round((dia(agora) - dia(data)) / 864e5);
+  const hora = br && !br[4] ? '' : `, ${data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  if (dias === 0) return `Hoje${hora}`;
+  if (dias === 1) return `Ontem${hora}`;
+  return data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', ...(data.getFullYear() === agora.getFullYear() || (dias > 0 && dias < 180) ? {} : { year: 'numeric' }) });
+}
+
 /** "25 de dezembro às 04:10", ou "25/12, 04:10" quando o lugar é apertado (`curta`).
     Aceita data do JavaScript ou o texto "25/12/2026 04:10:00" que o Atom grava. */
 export function dataPorExtenso(quando, curta = false) {

@@ -19,7 +19,7 @@ except ImportError:
 from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager, modelo_recomendado
 from .core.erros import AtomErro, classificar
-from .core.precos import preco, uso_do_gemini
+from .core.precos import com_precos, preco, uso_do_gemini
 from .core.jarvis import jarvis_brain
 from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
@@ -312,6 +312,7 @@ async def list_models_for_key(req: ListModelsRequest):
             teste = await api_model_manager.test_connection(req.provider, recomendado, req.session_key)
             if not teste["success"]:
                 return {**teste, "models": []}
+        models = await run_in_threadpool(com_precos, req.provider, models)
         return {"success": True, "models": models, "recommended": recomendado and f"api:{req.provider}:{recomendado}"}
     except AtomErro as e:
         return {"success": False, "models": [], **e.dados()}

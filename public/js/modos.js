@@ -63,6 +63,7 @@ export class ModosController {
       if (COM_A_MAO.includes(modo) && !COM_A_MAO.includes(antes)) this.antesDosGestos = antes;
       this.modo = modo;
       this.app.fecharGavetas();
+      this.app.fecharLeitura();
       this.app.audio.playToolBeep();
     }
     this.pintar(aba);

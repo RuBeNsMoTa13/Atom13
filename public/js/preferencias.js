@@ -13,9 +13,14 @@ const ESCOLHAS = {
   voz_ligada: ligado(true),
   efeitos: ligado(true),
   live_explicado: ligado(false), // o balão que explica o Ao vivo só aparece na primeira vez
+  voz_economia_avisada: ligado(false), // o balão da voz que a economia de dados segurou, também uma vez só
   voz_velocidade: numero(0.8, 1.5, 1.05),
   voz_tom: numero(0.6, 1.4, 0.95),
   criatividade: numero(0, 1, 0.7),
+  modelos_falhos: { // os que o serviço recusou ao usar: ["api:google:gemini-x"]
+    ler: (t) => { try { const l = JSON.parse(t || '[]'); return Array.isArray(l) ? l.filter((id) => typeof id === 'string') : []; } catch (e) { return []; } },
+    escrever: (l) => JSON.stringify(l)
+  },
   meus_modelos: { // só na web; na Python quem guarda é o PC
     ler: (t) => { try { const l = JSON.parse(t || '[]'); return Array.isArray(l) ? l.filter((m) => m && m.id && m.provider && m.model_id) : []; } catch (e) { return []; } },
     escrever: (l) => JSON.stringify(l)

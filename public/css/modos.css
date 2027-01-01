@@ -39,17 +39,6 @@ body[data-modo-atom="foco"] .hud-centerstage :is(.palco-frase, .palco-acoes, .pa
 body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget { display: none !important; }
 
 /* Ajustes do Foco: uma lista curta, uma parte aberta por vez */
-#focus-drawer .drawer-header h3 { font: 700 18px/1.2 var(--font-hud) !important; letter-spacing: 0 !important; text-transform: none !important; margin: 0; }
-#focus-drawer .drawer-content { gap: 10px; padding: 14px; }
-#focus-drawer .settings-section { border-radius: 14px; padding: 4px 16px; }
-#focus-drawer .focus-group[open] { padding-bottom: 16px; }
-#focus-drawer .focus-group > summary {
-  min-height: 46px; margin: 0; justify-content: flex-start; gap: 10px;
-  font: 600 15.5px/1.2 var(--font-hud); letter-spacing: 0; text-transform: none; color: var(--text-primary);
-}
-#focus-drawer .focus-group > summary small { margin-left: auto; font: 400 14px/1 var(--font-hud); color: var(--text-secondary); }
-#focus-drawer .focus-group > summary::after { margin-left: auto; }
-#focus-drawer .focus-group > summary small:not(:empty) + *, #focus-drawer .focus-group > summary:has(small:not(:empty))::after { margin-left: 4px; }
 
 /* ---------- PC ---------- */
 @media (min-width: 901px) and (min-height: 501px) {
@@ -81,13 +70,6 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   body[data-modo-atom="foco"] .atom-pomodoro-clock.is-atom-clock .pomo-atom { width: 150px; }
 
   /* Ajustes no lugar da conversa; fechar traz a conversa de volta */
-  #focus-drawer {
-    position: static; display: none; width: auto; max-width: none; height: auto; min-height: 0; margin: 0 16px 16px 0; z-index: auto; overflow: hidden;
-    border: 0; border-radius: 20px; box-shadow: none; transition: none;
-  }
-  #focus-drawer .drawer-content { flex: 1; min-height: 0; overflow-y: auto; }
-  body[data-modo-atom="foco"] #focus-drawer.open { display: flex; }
-  body[data-modo-atom="foco"] .hud-cockpit:has(#focus-drawer.open) .hud-chat-panel { display: none; }
   .focus-drawer-scrim { display: none; }
 
   body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) :is(.hud-centerstage, .hud-chat-panel) { display: none; }
@@ -270,11 +252,6 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   .foco-botoes .modo-btn { flex: 1; min-width: 0; }
 
   /* Ajustes: folha que sobe por cima */
-  #focus-drawer.hud-drawer {
-    top: auto; bottom: 0; right: 0; height: 66dvh; z-index: 230; visibility: hidden;
-    transform: translateY(100%); transition: transform .25s ease, visibility .25s; border-radius: 22px 22px 0 0;
-  }
-  #focus-drawer.hud-drawer.open { transform: none; visibility: visible; }
   .focus-drawer-scrim { z-index: 229; background: rgba(4, 6, 12, .6); }
 
   /* Gestos: a tela inteira é da webcam */
@@ -447,7 +424,6 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   .foco-tempo { font-size: 44px; }
   .foco-botoes .modo-btn { min-height: 46px; }
   .foco-ajustes-btn { min-height: 40px; }
-  #focus-drawer.hud-drawer { height: 90dvh; }
 
   /* Gestos: Atom, dica e botões em uma linha só */
   .gestos-barra { flex-wrap: nowrap; gap: 12px; padding: 6px max(14px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
@@ -495,4 +471,4 @@ body:is([data-modo-atom="gestos"], [data-modo-atom="esteira"]) .focus-cam-widget
   .gestos-botoes { gap: 6px; }
   .gestos-botoes .modo-btn { padding: 0 10px; font-size: 13.5px; }
 }
-@media (prefers-reduced-motion: reduce) { .gestos-nome, .gestos-nome strong, #focus-drawer.hud-drawer { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gestos-nome, .gestos-nome strong { transition: none !important; } }

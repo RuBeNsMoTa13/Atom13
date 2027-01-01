@@ -1,7 +1,7 @@
 // Quanto a IA gastou: a conta, o que fica guardado por dia e o que aparece na tela.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { custoDe, usoDoAoVivo, somar, resumir, dinheiro, valorDe, frasesDoPreco, diaDe } from '../public/js/gasto.js';
+import { custoDe, usoDoAoVivo, somar, resumir, dinheiro, valorDe, frasesDoPreco, precoCurto, diaDe } from '../public/js/gasto.js';
 
 const FLASH = { entrada: 0.75, cache: 0.075, saida: 3.75 };
 const LIVE = { entrada: 0.75, cache: 0.0375, saida: 4.5, audio_entrada: 3, audio_saida: 12, imagem_entrada: 1 };
@@ -81,4 +81,11 @@ test('o preço vira frase, com a mudança que já tem data', () => {
   assert.match(frasesDoPreco(null)[0], /não informou/);
   assert.match(frasesDoPreco(null, { local: true })[0], /não custa nada/);
   assert.match(frasesDoPreco({ entrada: 0, saida: 0 })[0], /grátis/);
+});
+
+test('na lista, o preço cabe em uma linha e o que falta não parece grátis', () => {
+  assert.equal(precoCurto({ entrada: 1.5, saida: 7.5 }), 'Lê US$\u00a01,50 · escreve US$\u00a07,50');
+  assert.equal(precoCurto({ entrada: 0, saida: 0 }), 'Grátis');
+  assert.equal(precoCurto(null), 'Sem preço informado');
+  assert.equal(precoCurto(undefined), '');
 });

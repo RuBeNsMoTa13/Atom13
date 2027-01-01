@@ -27,6 +27,10 @@ import {
 import { JarvisAPI } from './api.js';
 import { Arquivos } from './conversas.js';
 import { celular, rotular, telaAcesa } from './tela.js';
+import { escapar } from './texto-seguro.js';
+import { botao } from './mensagens.js';
+import { quandoFoi } from './arquivo-texto.js';
+import { AjustesDoFoco } from './foco-ajustes.js';
 
 const PIP_SIZES = ['sm', 'md', 'lg', 'xl'];
 const PIP_SIZE_LABELS = { sm: 'P', md: 'M', lg: 'G', xl: 'GG' };
@@ -203,6 +207,7 @@ export class FocusController {
     });
 
     this.bindDOM();
+    this.ajustes = new AjustesDoFoco(this);
     this.bindEvents();
     this.setupPipDrag();
     this.setupRadarDrag();
@@ -244,8 +249,6 @@ export class FocusController {
     this.pauseBtn = document.getElementById('focus-pause-btn');
     this.focoTempo = document.getElementById('foco-tempo');
     this.navTempo = document.getElementById('modos-foco-tempo');
-    this.resumoPomodoro = document.getElementById('foco-resumo-pomodoro');
-    this.resumoSessao = document.getElementById('foco-resumo-sessao');
     this.breakBtn = document.getElementById('focus-break-btn');
     this.stopBtn = document.getElementById('focus-stop-btn');
     this.visionErrorEl = document.getElementById('focus-vision-error');
@@ -284,7 +287,8 @@ export class FocusController {
 
     // Visão / Mapa 2D / Calibração
     this.useWebcamEl = document.getElementById('focus-use-webcam');
-    this.camPlacementButtons = Array.from(document.querySelectorAll('#focus-cam-placement-seg [data-cam-placement]'));
+    this.showFaceEl = document.getElementById('focus-show-face');
+    this.placementBtn = document.getElementById('focus-placement-btn');
     this.showLandmarksEl = document.getElementById('focus-show-landmarks');
     this.mirrorYawEl = document.getElementById('focus-mirror-yaw');
 
@@ -317,8 +321,6 @@ export class FocusController {
 
     // Pomodoro & alertas
     this.pomodoroEnabledEl = document.getElementById('focus-pomodoro-enabled');
-    this.pomodoroThemeEl = document.getElementById('focus-pomodoro-theme');
-    this.alarmSoundsEl = document.getElementById('focus-alarm-sounds');
     this.alarmVolumeEl = document.getElementById('focus-alarm-volume');
     this.studyMinutesEl = document.getElementById('focus-study-minutes');
     this.breakMinutesEl = document.getElementById('focus-break-minutes');
@@ -332,7 +334,6 @@ export class FocusController {
     this.phrasesResetBtn = document.getElementById('focus-phrases-reset-btn');
 
     // Histórico
-    this.clearHistoryBtn = document.getElementById('focus-clear-history-btn');
     this.historyListEl = document.getElementById('focus-history-list');
   }
 
@@ -384,9 +385,11 @@ export class FocusController {
       else this.turnCameraOn();
     });
 
-    this.camPlacementButtons.forEach((btn) => {
-      btn.addEventListener('click', () => this.setCameraPlacement(btn.dataset.camPlacement));
+    this.showFaceEl?.addEventListener('change', () => {
+      this.updateConfig({ showFace: this.showFaceEl.checked });
+      this.syncCameraPowerUi();
     });
+    this.placementBtn?.addEventListener('click', () => this.camFloatBtn.click());
     this.camFloatBtn?.addEventListener('click', () => {
       const next = this.config.cameraPlacement === 'floating' ? 'docked' : 'floating';
       this.setCameraPlacement(next);
@@ -427,12 +430,6 @@ export class FocusController {
 
     this.alarmVolumeEl?.addEventListener('input', () => {
       this.updateConfig({ pomodoroAlarmVolume: Number(this.alarmVolumeEl.value) });
-    });
-    this.renderAlarmSounds();
-
-    this.pomodoroThemeEl?.addEventListener('change', () => {
-      this.updateConfig({ pomodoroClockTheme: CLOCK_THEMES.includes(this.pomodoroThemeEl.value) ? this.pomodoroThemeEl.value : 'atom' });
-      this.updatePomodoroClock(this.engine.getSnapshot());
     });
 
     const bindNum = (el, key, min, max, fallback) => {
@@ -502,12 +499,6 @@ export class FocusController {
       this.app.audio.speakAlert(phrase);
     });
 
-    // Limpar histórico
-    this.clearHistoryBtn?.addEventListener('click', () => {
-      FocusStorage.clearHistory();
-      this.renderHistory();
-    });
-
     window.addEventListener('resize', () => this.clampPipPosition());
     window.addEventListener('pagehide', () => { this.fechando = true; this.guardarSessao(); });
     window.addEventListener('pageshow', () => { this.fechando = false; });
@@ -556,6 +547,7 @@ export class FocusController {
   }
 
   onDrawerVisibilityChange() {
+    if (!this.ajustes.aberto) this.ajustes.fechou();
     this.syncCameraPlacement();
   }
 
@@ -710,7 +702,10 @@ export class FocusController {
 
   setCameraPlacement(mode) {
     const clean = mode === 'floating' ? 'floating' : 'docked';
-    this.updateConfig({ cameraPlacement: clean });
+    // Soltar a imagem na tela é pedir para vê-la
+    this.updateConfig(clean === 'floating' ? { cameraPlacement: clean, showFace: true } : { cameraPlacement: clean });
+    if (this.showFaceEl) this.showFaceEl.checked = this.config.showFace !== false;
+    this.syncCameraPowerUi();
     this.syncCameraPlacement();
   }
 
@@ -744,62 +739,23 @@ export class FocusController {
       this.camWidget.classList.toggle('hidden', !shouldShow);
     }
 
-    this.camPlacementButtons.forEach((b) => {
-      const active = b.dataset.camPlacement === (isFloating ? 'floating' : 'docked');
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-checked', active ? 'true' : 'false');
-    });
-
     if (this.camFloatBtn) {
       this.camFloatBtn.textContent = isFloating ? 'Fixar' : 'Destacar';
       this.camFloatBtn.classList.toggle('active', isFloating);
     }
+    if (this.placementBtn) this.placementBtn.textContent = isFloating ? 'Fixar' : 'Destacar';
 
     this.applyPipAppearance();
   }
 
-  renderAlarmSounds() {
-    if (!this.alarmSoundsEl) return;
-    const sounds = [
-      ['auto', 'Do relógio', 'cada modelo tem o seu som'],
-      ['classico', 'Clássico', 'dois sinos, o de sempre'],
-      ['grave', 'Grave', 'sinos mais baixos e lentos'],
-      ['agudo', 'Agudo', 'sinos mais altos e rápidos'],
-      ['campainha', 'Campainha', 'um sino só, bem rápido'],
-      ['digital', 'Digital', 'bip de relógio digital'],
-      ['suave', 'Suave', 'sininhos calmos'],
-      ['silencioso', 'Silencioso', 'só treme, sem som'],
-    ];
-    const current = this.config.pomodoroAlarmSound || 'auto';
-    this.alarmSoundsEl.innerHTML = '';
-    this.alarmSoundsEl.removeAttribute('role');
+  escolherRelogio(id) {
+    this.updateConfig({ pomodoroClockTheme: CLOCK_THEMES.includes(id) ? id : 'atom' });
+    this.updatePomodoroClock(this.engine.getSnapshot());
+  }
 
-    const select = document.createElement('select');
-    select.className = 'hud-input focus-alarm-select';
-    select.setAttribute('aria-label', 'Som do relógio');
-    sounds.forEach(([id, name, desc]) => {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = `${name} · ${desc}`;
-      if (id === current) opt.selected = true;
-      select.appendChild(opt);
-    });
-    select.addEventListener('change', () => {
-      this.updateConfig({ pomodoroAlarmSound: select.value });
-      this.previewAlarmSound(select.value);
-    });
-
-    const listenBtn = document.createElement('button');
-    listenBtn.type = 'button';
-    listenBtn.className = 'hud-btn-subtle focus-alarm-listen';
-    listenBtn.textContent = 'Ouvir';
-    listenBtn.title = 'Ouvir o som escolhido';
-    listenBtn.addEventListener('click', () => this.previewAlarmSound(select.value));
-
-    const row = document.createElement('div');
-    row.className = 'focus-alarm-row-min';
-    row.append(select, listenBtn);
-    this.alarmSoundsEl.appendChild(row);
+  escolherSom(id) {
+    this.updateConfig({ pomodoroAlarmSound: id });
+    this.previewAlarmSound(id);
   }
 
   previewAlarmSound(style) {
@@ -839,14 +795,14 @@ export class FocusController {
 
         const input = document.createElement('textarea');
         input.rows = 2;
-        input.className = 'hud-input focus-phrase-input';
+        input.className = 'campo focus-phrase-input';
         input.value = text;
         input.setAttribute('aria-label', `Frase ${idx + 1}`);
         input.addEventListener('change', save);
 
         const listenBtn = document.createElement('button');
         listenBtn.type = 'button';
-        listenBtn.className = 'hud-btn-subtle focus-phrase-btn';
+        listenBtn.className = 'botao focus-phrase-btn';
         listenBtn.textContent = 'Ouvir';
         listenBtn.title = 'Ouvir esta frase na voz do Atom';
         listenBtn.addEventListener('click', () => {
@@ -856,12 +812,12 @@ export class FocusController {
 
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
-        resetBtn.className = 'hud-btn-subtle focus-phrase-btn';
-        resetBtn.textContent = 'Reset';
+        resetBtn.className = 'botao focus-phrase-btn';
+        resetBtn.textContent = defaults[idx] ? 'Voltar ao padrão' : 'Remover';
         resetBtn.title = defaults[idx]
           ? `Voltar para a frase padrão: ${defaults[idx]}`
           : 'Remover esta frase extra';
-        resetBtn.disabled = text === defaults[idx];
+        resetBtn.hidden = text === defaults[idx];
         resetBtn.addEventListener('click', () => {
           if (defaults[idx]) input.value = defaults[idx];
           else input.value = '';
@@ -874,8 +830,8 @@ export class FocusController {
 
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'hud-btn-subtle focus-phrase-add';
-      addBtn.textContent = '+ Adicionar frase';
+      addBtn.className = 'botao focus-phrase-add';
+      addBtn.textContent = 'Adicionar frase';
       addBtn.addEventListener('click', () => {
         const alertPhrases = { ...(this.config.alertPhrases || {}) };
         alertPhrases[cat] = [...lines, 'Nova frase do Atom'];
@@ -887,11 +843,14 @@ export class FocusController {
   }
 
   syncCameraPowerUi() {
+    if (this.ajustes.aberto) this.ajustes.pintar();
     const abrindo = this.cameraAbrindo;
     const running = this.vision.isRunning() && !abrindo;
     this.camOffOverlay?.classList.toggle('hidden', running);
     this.camOffOverlay?.classList.toggle('is-abrindo', !!abrindo);
     if (this.camOffText) this.camOffText.textContent = abrindo || 'Câmera desligada';
+    // Sem mostrar o rosto, a câmera segue vendo e só a linha do que ela vê fica na tela
+    this.camWidget?.classList.toggle('sem-rosto', running && this.config.showFace === false);
     this.camTurnOnBtn?.classList.toggle('hidden', !!abrindo);
     this.pipStatus?.classList.toggle('hidden', !running);
     if (this.camPowerBtn) {
@@ -969,6 +928,7 @@ export class FocusController {
     this.engine.updateConfig(patch);
     this.config = this.engine.config;
     FocusStorage.saveConfig(this.config);
+    this.ajustes?.pintar();
   }
 
   setStudyMode(mode) {
@@ -991,8 +951,8 @@ export class FocusController {
   syncControlsFromConfig() {
     this.syncPhraseFields();
     const c = this.config;
-    this.modeButtons.forEach((b) => b.classList.toggle('active', b.dataset.studyMode === c.studyMode));
-    this.monitorButtons.forEach((b) => b.classList.toggle('active', (b.dataset.dualMonitor === '1') === !!c.dualMonitor));
+    this.modeButtons.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.studyMode === c.studyMode)));
+    this.monitorButtons.forEach((b) => b.setAttribute('aria-checked', String((b.dataset.dualMonitor === '1') === !!c.dualMonitor)));
 
     if (this.cardModeBtn) {
       this.cardModeBtn.textContent = c.studyMode === 'caderno' ? 'PC + Caderno' : 'Somente PC';
@@ -1002,15 +962,14 @@ export class FocusController {
     }
 
     if (this.useWebcamEl) this.useWebcamEl.checked = !!c.useWebcam;
+    if (this.showFaceEl) this.showFaceEl.checked = c.showFace !== false;
     if (this.showLandmarksEl) this.showLandmarksEl.checked = !!c.showLandmarks;
     if (this.mirrorYawEl) this.mirrorYawEl.checked = !!c.mirrorYaw;
     if (this.useWindowEl) this.useWindowEl.checked = !!c.useWindowMonitor;
     if (this.distractingKeywordsEl) this.distractingKeywordsEl.value = c.distractingKeywords || '';
     if (this.allowedKeywordsEl) this.allowedKeywordsEl.value = c.allowedKeywords || '';
     if (this.pomodoroEnabledEl) this.pomodoroEnabledEl.checked = !!c.pomodoroEnabled;
-    if (this.pomodoroThemeEl) this.pomodoroThemeEl.value = CLOCK_THEMES.includes(c.pomodoroClockTheme) ? c.pomodoroClockTheme : 'atom';
     if (this.alarmVolumeEl) this.alarmVolumeEl.value = String(c.pomodoroAlarmVolume ?? 80);
-    this.renderAlarmSounds();
     if (this.studyMinutesEl) this.studyMinutesEl.value = String(c.studyMinutes ?? 25);
     if (this.breakMinutesEl) this.breakMinutesEl.value = String(c.breakMinutes ?? 5);
     if (this.graceSecondsEl) this.graceSecondsEl.value = String(c.graceSeconds ?? 8);
@@ -1023,6 +982,7 @@ export class FocusController {
     this.syncCameraPlacement();
     this.updateCalibrationSummary(c.calibration);
     this.updatePomodoroClock(this.engine.getSnapshot());
+    this.ajustes.pintar();
   }
 
   updateCalibrationSummary(cal = {}) {
@@ -1038,10 +998,9 @@ export class FocusController {
 
     if (this.calMon2Btn) {
       if (c.yaw2 != null && c.yaw1 != null) {
-        const side = c.yaw2 < c.yaw1 ? 'Esq' : 'Dir';
-        this.calMon2Btn.textContent = `2. Outro Monitor (${side})`;
+        this.calMon2Btn.textContent = `Outra tela (à ${c.yaw2 < c.yaw1 ? 'esquerda' : 'direita'})`;
       } else {
-        this.calMon2Btn.textContent = '2. Outro Monitor';
+        this.calMon2Btn.textContent = 'Outra tela';
       }
     }
 
@@ -1050,14 +1009,14 @@ export class FocusController {
     const has2 = c.yaw2 != null && this.config.dualMonitor;
     let monInfo;
     if (has1 && has2) {
-      const sideLabel = c.yaw2 < c.yaw1 ? '2º monitor à esquerda' : '2º monitor à direita';
+      const sideLabel = c.yaw2 < c.yaw1 ? 'outra tela à esquerda' : 'outra tela à direita';
       monInfo = `Calibrado (${sideLabel}: Esq ${fmtDeg(bounds.yawMin)} ↔ Dir ${fmtDeg(bounds.yawMax)})`;
     } else if (has1) {
-      monInfo = `Tela Principal calibrada (Esq ${fmtDeg(bounds.yawMin)} ↔ Dir ${fmtDeg(bounds.yawMax)})`;
+      monInfo = `Tela principal calibrada (Esq ${fmtDeg(bounds.yawMin)} ↔ Dir ${fmtDeg(bounds.yawMax)})`;
     } else {
       monInfo = this.config.dualMonitor
-        ? 'Padrão 2 monitores (Esq -38° ↔ Dir +38°)'
-        : 'Padrão 1 monitor (Esq -22° ↔ Dir +22°)';
+        ? 'Padrão para duas telas (Esq -38° ↔ Dir +38°)'
+        : 'Padrão para uma tela (Esq -22° ↔ Dir +22°)';
     }
 
     const extras = [];
@@ -1252,6 +1211,7 @@ export class FocusController {
   }
 
   updatePipLiveUi(visionEval, facePresent, statusKey) {
+    this.ajustes.seguirRosto(this.lastVisionSample);
     if (this.pipDot) {
       this.pipDot.classList.remove('is-focused', 'is-alert');
       if (statusKey === 'issue' || !facePresent) this.pipDot.classList.add('is-alert');
@@ -1304,7 +1264,8 @@ export class FocusController {
     this.syncCameraPlacement();
   }
 
-  async startGuidedCalibration(target) {
+  /** Conta 3 segundos olhando para o alvo e guarda a posição. `aoAcabar(deuCerto)` só é chamado se ninguém cancelar. */
+  async startGuidedCalibration(target, aoAcabar) {
     if (this.calState && this.calState.target === target) {
       this.cancelCalibration();
       return;
@@ -1313,19 +1274,22 @@ export class FocusController {
     this.showVisionError('');
 
     const labels = {
-      mon1: 'Olhe para o centro da Tela Principal',
-      mon2: 'Olhe para o centro do Outro Monitor',
-      notebook: 'Olhe para o seu Caderno na mesa',
+      mon1: 'Olhe para o centro da tela principal',
+      mon2: 'Olhe para o centro da outra tela',
+      notebook: 'Olhe para o seu caderno na mesa',
       top: 'Olhe para a borda de cima da tela',
     };
 
-    this.calState = { target, timer: null, samples: [] };
+    const estado = { target, timer: null, samples: [], aoAcabar };
+    this.calState = estado;
     this.syncCameraPlacement();
 
     if (!this.vision.isRunning()) {
       const ok = await this.turnCameraOn();
+      if (this.calState !== estado) return; // cancelaram enquanto a câmera abria
       if (!ok) {
         this.cancelCalibration();
+        aoAcabar?.(false);
         return;
       }
     }
@@ -1338,7 +1302,7 @@ export class FocusController {
     const renderGuide = () => {
       if (this.calGuideEl && this.calGuideText) {
         this.calGuideEl.classList.remove('hidden');
-        this.calGuideText.textContent = `${promptText}... ${countdown}s`;
+        this.calGuideText.textContent = `${promptText}. ${countdown}`;
       }
     };
     renderGuide();
@@ -1351,7 +1315,7 @@ export class FocusController {
         return;
       }
       this.finishGuidedCalibration();
-    }, 800);
+    }, 1000);
   }
 
   finishGuidedCalibration() {
@@ -1369,8 +1333,9 @@ export class FocusController {
     this.calGuideEl?.classList.add('hidden');
 
     if (samples.length === 0) {
-      this.showVisionError('Rosto não detectado ao finalizar calibração. Garanta boa iluminação e tente novamente.');
+      if (!state.aoAcabar) this.showVisionError('Não vi o seu rosto. Fique de frente para a câmera, com luz no rosto, e tente de novo.');
       this.syncCameraPlacement();
+      state.aoAcabar?.(false);
       return;
     }
 
@@ -1407,6 +1372,7 @@ export class FocusController {
     if (this.config.soundAlerts) this.app.audio.playFocusChimeSFX();
     this.app.logTerminal(`[FOCO]: ${logDesc}.`, 'sys');
     this.syncCameraPlacement();
+    state.aoAcabar?.(true);
   }
 
   async startSession() {
@@ -1717,10 +1683,7 @@ export class FocusController {
       this.focoTempo.classList.toggle('hidden', !!this.config.pomodoroEnabled);
     }
     if (this.navTempo) this.navTempo.textContent = isIdle ? '' : tempo;
-    if (this.resumoPomodoro) {
-      this.resumoPomodoro.textContent = this.config.pomodoroEnabled ? `${this.config.studyMinutes} / ${this.config.breakMinutes} min` : 'desligado';
-    }
-    if (this.resumoSessao) this.resumoSessao.textContent = isIdle ? '' : `${snap.focusPercent}% de foco`;
+    if (this.ajustes.aberto) this.ajustes.pintar();
 
     if (this.pauseBtn) rotular(this.pauseBtn, isPaused ? 'tocar' : 'pausa', isPaused ? 'Retomar' : 'Pausar');
     if (this.breakBtn) this.breakBtn.textContent = isBreak ? 'Voltar ao estudo' : 'Pausa agora';
@@ -1776,7 +1739,7 @@ export class FocusController {
     if (this.statPercent) this.statPercent.textContent = `${snap.focusPercent}%`;
     if (this.statFocused) this.statFocused.textContent = formatDurationMs(snap.focusedMs);
     if (this.statDistracted) this.statDistracted.textContent = formatDurationMs(snap.distractedMs + snap.absentMs);
-    if (this.statStreak) this.statStreak.textContent = `Melhor sequência: ${formatDurationMs(snap.bestStreakMs)}`;
+    if (this.statStreak) this.statStreak.textContent = formatDurationMs(snap.bestStreakMs);
 
     // Atualiza Mapa 2D durante sessão rodando
     if (!isIdle && snap.lastVision) {
@@ -1843,48 +1806,33 @@ export class FocusController {
     }
   }
 
+  limparHistorico() {
+    FocusStorage.clearHistory();
+    this.renderHistory();
+  }
+
   renderHistory() {
-    if (!this.historyListEl) return;
     const list = FocusStorage.loadHistory();
+    this.ajustes.historicoMudou(list);
+    if (!this.historyListEl) return;
     if (!list.length) {
-      this.historyListEl.innerHTML = '<div class="focus-history-empty">Nenhuma sessão de foco concluída ainda.</div>';
+      this.historyListEl.innerHTML = '<p class="nota">Nenhuma sessão de foco concluída ainda.</p>';
       return;
     }
+    this.historyListEl.replaceChildren(...list.map((sess) => this.linhaDaSessao(sess)));
+  }
 
-    this.historyListEl.innerHTML = '';
-    list.forEach((sess) => {
-      const item = document.createElement('div');
-      item.className = 'focus-history-item';
-      const when = new Date(sess.startedAt || Date.now()).toLocaleString([], {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const modeLabel = sess.studyMode === 'pc' ? 'Somente PC' : 'PC + Caderno';
-      const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const researched = Array.isArray(sess.researched) ? sess.researched.slice(0, 5) : [];
-      const researchedHtml = researched.length
-        ? `<div class="focus-history-researched"><span>Pesquisou / usou:</span><ul>${researched
-            .map((r) => `<li>${esc(r.topic)} <small>· ${formatDurationMs(r.durationMs)}${r.distracting ? ' · distrativo' : ''}</small></li>`)
-            .join('')}</ul></div>`
-        : '';
-      item.innerHTML = `
-        <div class="focus-history-top">
-          <span>${when} · ${modeLabel}</span>
-          <strong>${sess.focusPercent ?? 100}% foco</strong>
-        </div>
-        <div class="focus-history-meta">
-          <span>Duração: ${formatDurationMs(sess.elapsedMs)}</span>
-          <span>Distrações: ${sess.distractionCount ?? 0}</span>
-        </div>
-        ${researchedHtml}
-        <div>
-          <button type="button" class="hud-btn-subtle focus-history-save-btn">Salvar .md</button>
-        </div>
-      `;
-      item.querySelector('.focus-history-save-btn')?.addEventListener('click', () => this.saveReport(sess));
-      this.historyListEl.appendChild(item);
-    });
+  linhaDaSessao(sess) {
+    const item = document.createElement('div');
+    item.className = 'foco-sessao';
+    const n = sess.distractionCount ?? 0;
+    const pesquisou = (Array.isArray(sess.researched) ? sess.researched.slice(0, 5) : [])
+      .map((r) => `<li>${escapar(r.topic)}, ${formatDurationMs(r.durationMs)}${r.distracting ? ', distrai' : ''}</li>`).join('');
+    item.innerHTML = `
+      <strong>${quandoFoi(sess.startedAt || Date.now())}</strong><span>${sess.focusPercent ?? 100}% de foco</span>
+      <small>${formatDurationMs(sess.elapsedMs)}, ${n} ${n === 1 ? 'distração' : 'distrações'}, ${sess.studyMode === 'pc' ? 'só PC' : 'PC e caderno'}</small>
+      ${pesquisou ? `<small>Pesquisou ou usou:<ul>${pesquisou}</ul></small>` : ''}`;
+    item.append(botao('Salvar relatório', () => this.saveReport(sess), { icone: 'salvar' }));
+    return item;
   }
 }

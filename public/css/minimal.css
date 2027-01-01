@@ -82,49 +82,10 @@
 }
 
 /* ---------- Gaveta do Foco: o essencial aberto, o resto recolhido ---------- */
-#focus-drawer .drawer-content { gap: 12px; }
-#focus-drawer .settings-section { padding: 14px 16px; }
-#focus-drawer .settings-section h4 { color: var(--text-secondary); }
-
-.focus-group > summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-hud);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  user-select: none;
-  margin: -2px 0;
-}
-.focus-group > summary::-webkit-details-marker { display: none; }
-.focus-group > summary::after {
-  content: '';
-  width: 8px; height: 8px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-3px);
-  transition: transform 0.15s;
-  flex-shrink: 0;
-  margin-left: 12px;
-}
-.focus-group[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
-.focus-group > summary:hover { color: var(--text-primary); }
-.focus-group:not([open]) { gap: 0 !important; }
-.focus-group[open] > summary { margin-bottom: 4px; }
 
 .focus-status-pill { border-radius: 999px !important; }
-.focus-stat-box { border-radius: var(--border-radius-md); }
-.focus-stat-val { font-variant-numeric: tabular-nums; }
 
 /* Som do relógio: um seletor + ouvir */
-.focus-alarm-row-min { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
-.focus-alarm-row-min .focus-alarm-select { flex: 1; min-width: 0; }
-.focus-alarm-row-min .focus-alarm-listen { flex: 0 0 auto; }
 
 /* ---------- Celular ---------- */
 @media (max-width: 900px), (max-height: 500px) {
@@ -134,13 +95,6 @@
   .focus-pip-btn { min-height: 36px !important; padding: 6px 12px !important; font-size: 12px !important; }
 
   /* Gaveta do Foco em tela cheia, números lado a lado */
-  #focus-drawer { width: 100% !important; max-width: 100% !important; }
-  #focus-drawer .focus-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  #focus-drawer .focus-stat-box { padding: 10px 12px; }
-  #focus-drawer .focus-stat-val { font-size: 18px; }
-  #focus-drawer .focus-session-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-  #focus-drawer .focus-session-controls > button { flex: 1 1 40%; justify-content: center; }
-  .focus-group > summary { min-height: 40px; font-size: 13px; }
 }
 /* Câmera destacada tem mais botões (tamanho): deixa quebrar linha */
 .focus-cam-widget.is-floating .focus-cam-head,

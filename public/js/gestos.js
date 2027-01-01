@@ -165,7 +165,7 @@ export class GestosController {
     const { audio } = app;
     const motor = app.vozDaConversa();
     this.ajustes.querySelectorAll('[data-fala]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fala === motor)));
-    const nota = motor === 'atom' ? notaDaVozDoAtom(audio.vozAtom)
+    const nota = motor === 'atom' ? notaDaVozDoAtom(audio.vozAtom, 'Atom')
       : motor === 'natural' ? (audio.falhaDoGemini ? avisoDaVoz(audio.falhaDoGemini).texto : `Voz do Gemini: ${audio.geminiVoice}`)
       : `Voz do navegador: ${nomeCurtoDaVoz(audio.selectedVoice?.name)}`;
     if (el('gestos-fala-nota').textContent !== nota) el('gestos-fala-nota').textContent = nota;
