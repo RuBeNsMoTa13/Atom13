@@ -240,6 +240,9 @@
           </div>
         </div>
 
+        <!-- No Ao vivo: quem está atendendo, em todos os modos -->
+        <p id="live-quem" class="live-quem" role="status" hidden>Ao vivo com <b id="live-quem-nome"></b></p>
+
         <!-- MODO FOCO: tempo, situação e os botões da sessão -->
         <div class="foco-centro" id="foco-centro">
           <strong id="foco-tempo" class="foco-tempo">00:00</strong>
@@ -294,7 +297,7 @@
           </div></div>
           <a class="botao is-main is-largo" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg>Abrir o Google AI Studio</a>
           <div data-campo-chave></div>
-          <p class="nota">Também aceito chave da OpenAI, Claude, Groq, OpenRouter, DeepSeek, xAI, Mistral e NVIDIA. É só colar aqui. Ela fica só nesta aba do navegador.</p>
+          <p class="nota">Também aceito chave da OpenAI, Claude, Groq, OpenRouter, DeepSeek, xAI, Mistral, Meta (Muse) e NVIDIA. É só colar aqui. Ela fica só nesta aba do navegador.</p>
         </div>
 
         <!-- O navegador não deixou usar o microfone: explica o que fazer no lugar das mensagens -->
@@ -419,7 +422,7 @@
           <h3 class="rotulo">Adicionar chave</h3>
           <div data-campo-chave></div>
           <a class="botao is-largo is-leve" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-fora"/></svg>Pegar chave grátis no Google</a>
-          <p class="nota">Aceita Google, OpenAI, Claude, Groq, OpenRouter, DeepSeek, xAI, Mistral e NVIDIA. O Atom descobre qual é. A chave some quando você fecha a aba.</p>
+          <p class="nota">Aceita Google, OpenAI, Claude, Groq, OpenRouter, DeepSeek, xAI, Mistral, Meta (Muse) e NVIDIA. O Atom descobre qual é. A chave some quando você fecha a aba.</p>
           <p class="nota">No uso grátis, o Google pode usar o que você escreve para melhorar os produtos dele.</p>
         </div>
 
@@ -443,8 +446,9 @@
           <div class="aviso" data-aviso-voz role="alert" hidden></div>
           <h3 class="rotulo">No Ao vivo</h3>
           <div class="grupo">
-            <button type="button" class="linha so-com-live" data-ajustes="voz-aovivo"><span>Voz do Gemini<small>É a única que funciona aqui. Se trocar com ele ligado, muda na hora.</small></span><span class="linha-valor" id="voz-aovivo-nome"></span></button>
-            <div class="linha so-sem-live"><span>Desligado<small>O Ao vivo também precisa de uma chave do Google.</small></span></div>
+            <button type="button" class="linha so-com-live" data-ajustes="voz-aovivo"><span>Voz do Gemini<small>Vale quando o Gemini atende. Se trocar com ele ligado, muda na hora.</small></span><span class="linha-valor" id="voz-aovivo-nome"></span></button>
+            <button type="button" class="linha" data-ajustes="voz-gpt" id="voz-gpt-linha" hidden><span>Voz do GPT<small>Vale quando o GPT atende. Se trocar com ele ligado, muda na hora.</small></span><span class="linha-valor" id="voz-gpt-nome"></span></button>
+            <div class="linha so-sem-live"><span>Gemini desligado<small>Para ele atender, falta uma chave do Google.</small></span></div>
           </div>
           <div class="grupo">
             <label class="linha"><span>Velocidade</span><span class="linha-valor"><input type="range" id="voice-rate" min="0.8" max="1.5" step="0.05"><output id="voice-rate-val"></output></span></label>
@@ -460,6 +464,11 @@
         <div class="ajustes-pagina" data-pagina="voz-aovivo" data-titulo="Voz do Ao vivo" hidden>
           <div class="aviso" data-aviso-voz role="alert" hidden></div>
           <div class="vozes" data-vozes="aovivo"></div>
+        </div>
+
+        <div class="ajustes-pagina" data-pagina="voz-gpt" data-titulo="Voz do GPT" hidden>
+          <div class="vozes" id="vozes-gpt"></div>
+          <p class="nota">A OpenAI recomenda a Marin e a Cedar. Para ouvir uma voz, escolha e ligue para o GPT: aqui não há amostra grátis.</p>
         </div>
 
         <div class="ajustes-pagina" data-pagina="voz-navegador" data-titulo="Voz do navegador" hidden>
@@ -869,6 +878,7 @@
     <div id="balao-live" class="balao-live" role="dialog" aria-labelledby="balao-live-titulo" hidden>
       <strong id="balao-live-titulo"></strong>
       <p id="balao-live-texto"></p>
+      <div id="balao-live-opcoes" class="quem-atende" hidden></div>
       <button type="button" id="balao-live-chave" class="botao"></button>
       <button type="button" id="balao-live-fechar" class="balao-live-x" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#i-fechar"/></svg></button>
     </div>

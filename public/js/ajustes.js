@@ -7,6 +7,8 @@ import { THEMES } from './themes.js';
 import { SERVICOS, servico, fraseDoModelo, avisoDoModelo, nomeDoModelo, ordenarModelos, partesDoModelo, procurarModelo } from './modelos.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone } from './avisos.js';
 import { TOTAL, emMB } from './voz-atom.js';
+import { LIGACOES } from './ligacoes.js';
+import { VOZES_DO_GPT } from './live-gpt.js';
 import { chaveDe, guardar, ler } from './preferencias.js';
 import { montarCampoDeChave, opcoesDeServico } from './campo-chave.js';
 import { escapar } from './texto-seguro.js';
@@ -18,13 +20,14 @@ const el = (id) => document.getElementById(id);
 const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const lembrar = (chave, valor) => { try { localStorage.setItem(chave, valor); } catch (e) {} };
 const lembrado = (chave) => { try { return localStorage.getItem(chave); } catch (e) { return null; } };
+const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const comVirgula = (n) => n.toFixed(2).replace('.', ',');
 
 /** "Microsoft Daniel - Portuguese (Brazil)" vira "Daniel"; "Google português do Brasil" vira "Google". */
 export const nomeCurtoDaVoz = (nome) => String(nome || 'Padrão').replace(/^(Microsoft|Android)\s+/i, '').split(/\s+-\s+|\s*\(|\s+português|\s+Online/i)[0].trim() || 'Padrão';
 
 const PRINCIPAIS = 5; // quantos modelos de cada serviço aparecem antes de "Mostrar todos"
-const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
+const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', meta: 'muse-ember-1.1', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
 
 const VOZES = [
   ['Fenrir', 'empolgada'], ['Charon', 'grave e tranquila'], ['Puck', 'animada'], ['Kore', 'firme e clara'],
@@ -122,7 +125,7 @@ export class AjustesController {
   pintar() {
     this.pintarInicio();
     ({ modelo: () => this.pintarModelo(), gasto: () => this.pintarGasto(), limite: () => this.pintarLimite(), digitar: () => this.pintarDigitar(), chaves: () => this.pintarChaves(),
-      voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
+      voz: () => this.pintarVoz(), 'voz-gemini': () => this.pintarVoz(), 'voz-aovivo': () => this.pintarVoz(), 'voz-gpt': () => this.pintarVoz(), locais: () => this.pintarLocais(), avancado: () => this.pintarAvancado() })[this.pagina]?.();
     this.app.modos?.gestos.pintarQuemFala();
   }
 
@@ -400,6 +403,14 @@ export class AjustesController {
         return cartao;
       }));
     });
+    el('vozes-gpt').append(...VOZES_DO_GPT.map((nome) => {
+      const cartao = document.createElement('div');
+      cartao.className = 'voz';
+      cartao.dataset.voz = nome;
+      cartao.innerHTML = `<button type="button" class="voz-escolher" aria-pressed="false">${maiuscula(nome)}</button>`;
+      cartao.firstElementChild.addEventListener('click', () => this.escolherVozDoGpt(nome));
+      return cartao;
+    }));
     this.painel.querySelectorAll('[data-engine]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.engine === 'natural' && !app.hasKeyFor('google')) { this.ir('chaves'); return; }
       this.usarMotor(b.dataset.engine);
@@ -451,7 +462,15 @@ export class AjustesController {
     app.audio.liveVoice = nome;
     lembrar('atom_voz_aovivo', nome);
     this.pintar();
-    app.religarAoVivo();
+    if (app.live.provider === 'google' && !app.live.vozFixa) app.religarAoVivo();
+  }
+
+  escolherVozDoGpt(nome) {
+    const { app } = this;
+    if (nome === ler('voz_gpt')) return;
+    guardar('voz_gpt', nome);
+    this.pintar();
+    if (app.live.provider === 'openai') app.religarAoVivo();
   }
 
   ligarRegua(id, valor, mudar, escrever) {
@@ -484,8 +503,10 @@ export class AjustesController {
     el('voz-gemini-nome').textContent = audio.geminiVoice;
     el('voz-navegador-nome').textContent = nomeCurtoDaVoz(audio.selectedVoice?.name);
     el('voz-aovivo-nome').textContent = audio.liveVoice;
-    this.painel.querySelectorAll('[data-vozes]').forEach((lista) => {
-      const atual = lista.dataset.vozes === 'aovivo' ? audio.liveVoice : audio.geminiVoice;
+    el('voz-gpt-nome').textContent = maiuscula(ler('voz_gpt'));
+    el('voz-gpt-linha').hidden = !LIGACOES.some((l) => l.provider === 'openai' && app.podeLigar(l));
+    [...this.painel.querySelectorAll('[data-vozes]'), el('vozes-gpt')].forEach((lista) => {
+      const atual = lista.id === 'vozes-gpt' ? ler('voz_gpt') : lista.dataset.vozes === 'aovivo' ? audio.liveVoice : audio.geminiVoice;
       lista.querySelectorAll('.voz').forEach((c) => {
         const ativa = c.dataset.voz === atual;
         c.classList.toggle('is-ativa', ativa);

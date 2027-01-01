@@ -12,6 +12,7 @@ export const SERVICOS = {
   deepseek: { nome: 'DeepSeek', artigo: 'o' },
   xai: { nome: 'xAI', artigo: 'a' },
   mistral: { nome: 'Mistral', artigo: 'a' },
+  meta: { nome: 'Meta', artigo: 'a' },
   nvidia: { nome: 'NVIDIA', artigo: 'a' },
   custom: { nome: 'Outro servidor', artigo: 'o' },
   ollama: { nome: 'Ollama', artigo: 'o' }
@@ -33,6 +34,7 @@ export function servicoDaChave(chave) {
   if (/^sk-/.test(c)) return 'openai';
   if (/^gsk_/.test(c)) return 'groq';
   if (/^xai-/.test(c)) return 'xai';
+  if (/^LLM[_|]/.test(c)) return 'meta';
   if (/^nvapi-/.test(c)) return 'nvidia';
   return null;
 }

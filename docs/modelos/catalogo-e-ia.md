@@ -101,7 +101,7 @@ O A.T.O.M. adota uma política estrita de três camadas para proteção de crede
 
 1. **Camada 1 — Variáveis de Ambiente do Sistema / `.env`:**
    - As chaves podem ser definidas no arquivo `.env` na raiz do projeto (que já está explicitamente protegido no `.gitignore`).
-   - Variáveis lidas: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`.
+   - Variáveis lidas: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `META_API_KEY`.
 2. **Camada 2 — Memória Volátil da Sessão do Navegador (`sessionStorage`):**
    - O operador pode inserir ou testar qualquer chave em **Ajustes > Chaves de IA**.
    - A chave é salva exclusivamente no `sessionStorage` da aba aberta.

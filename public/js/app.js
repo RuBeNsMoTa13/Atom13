@@ -7,7 +7,7 @@
 import { AtomCharacter } from './atom-char.js';
 import { Conversas, Arquivos } from './conversas.js';
 import { JarvisAudio } from './audio.js';
-import { AtomLive } from './live.js';
+import { LIGACOES, custoDeDez } from './ligacoes.js';
 import { JarvisAPI } from './api.js';
 import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
@@ -259,7 +259,7 @@ class JarvisApp {
     aoMudarDeTela(() => { this.pintarEstado(); this.alternarMenuMais(false); });
     window.addEventListener('offline', () => {
       this.pintarEstado();
-      if (this.liveOn) this.live.drop({ provider: 'google', code: 'sem_internet' });
+      if (this.liveOn) this.live.drop({ provider: this.live.provider, code: 'sem_internet' });
     });
     window.addEventListener('online', () => {
       this.pintarEstado();
@@ -385,9 +385,10 @@ class JarvisApp {
     });
     const espera = navigator.onLine === false ? 'Sem internet' : 'Preparando';
     const modelo = this.preparando && !this.currentModel ? espera : semChave ? 'Falta conectar uma chave' : this.nomeDoAtual() || 'Escolher modelo';
-    // No Ao vivo quem responde é outro modelo. Nos Ajustes continua o da Conversa, que é o que se troca lá
-    const aoVivo = this.liveOn && (this.live.model ? nomeDoModelo(`api:${this.live.provider || 'google'}:${this.live.model}`) : 'Ao vivo');
-    document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = (!e.closest('.ajustes') && aoVivo) || modelo; });
+    document.querySelectorAll('[data-modelo-atual]').forEach((e) => { e.textContent = modelo; });
+    // No Ao vivo quem responde é outro modelo: só o nome dele fica à vista (o da Conversa some, em tela.css)
+    el('live-quem').hidden = !this.liveOn;
+    if (this.liveOn) el('live-quem-nome').textContent = this.live.model ? nomeDoModelo(`api:${this.live.provider}:${this.live.model}`) : this.quem.nome;
     this.pintarGasto();
     document.body.classList.toggle('sem-chave', semChave);
     document.body.classList.toggle('primeira-vez', primeiraVez);
@@ -488,7 +489,7 @@ class JarvisApp {
       efeitos: this.audio.sfxEnabled, 'atom-grande': document.documentElement.classList.contains('atom-grande')
     };
     document.querySelectorAll('[data-acao] > [data-estado]').forEach((e) => { e.textContent = ligados[e.dataset.estado] ? 'ligado' : 'desligado'; });
-    if (!this.hasKeyFor('google')) document.querySelector('[data-acao] > [data-estado="live"]').textContent = 'pede chave do Google';
+    if (!LIGACOES.some((l) => this.podeLigar(l))) document.querySelector('[data-acao] > [data-estado="live"]').textContent = 'pede chave do Google';
   }
 
   /** A linha embaixo do Atom: o que o microfone ouviu ou um aviso curto com um botão. null esconde. */
@@ -980,7 +981,7 @@ class JarvisApp {
     delete this.liveModels[provider];
     delete this.recomendados[provider];
     delete this.problemas[provider];
-    if (this.liveOn && provider === 'google') this.stopLive();
+    if (this.liveOn && provider === this.live.provider) this.stopLive();
     if (partesDoModelo(this.currentModel).servico === provider && !this.hasKeyFor(provider)) this.currentModel = '';
     this.escolherPrimeiro();
     this.modelosMudaram();
@@ -1235,6 +1236,7 @@ class JarvisApp {
 
     // No Ao vivo, o que você escreve vai para a mesma conversa de voz
     if (this.liveOn) {
+      if (!this.live.aceitaTexto) { this.mostrarFala('Nesta ligação eu só escuto. Fale em vez de escrever.'); return; }
       this.escreverNaCaixa('');
       this.mensagens.pessoa(text);
       this.messages.push({ role: 'user', content: text });
@@ -1672,17 +1674,18 @@ class JarvisApp {
   }
 
   /* ==========================================================================
-     AO VIVO (Gemini Live): voz em tempo real, você interrompe falando
+     AO VIVO (Gemini ou GPT, ligacoes.js): voz em tempo real, você interrompe falando
      ========================================================================== */
 
   setupLive() {
     this.liveOn = false;
     this.ligacao = { custo: 0, semPreco: 0 }; // quanto custou a ligação em andamento
+    this.quem = LIGACOES[0]; // quem atende
     this.live = this.criarLive();
   }
 
   criarLive() {
-    const live = new AtomLive({
+    const live = new this.quem.Classe({
       onState: (st) => {
         if (!this.liveOn) return;
         if (st === 'SPEAKING') this.ultimoSom = Date.now();
@@ -1704,15 +1707,16 @@ class JarvisApp {
       },
       onToolCall: (calls) => calls.forEach((c) => this.rodarNoAoVivo(c, live)),
       onMouth: (v) => this.reactor.setAudioLevel(v),
-      onEnding: () => { this.liveAcabando = true; this.mostrarFala('O Ao vivo desliga em instantes: é o limite de tempo do Google.'); },
+      onEnding: () => { this.liveAcabando = true; this.mostrarFala(`O Ao vivo desliga em instantes: é o limite de tempo ${servico(this.live.provider, 'd')}.`); },
       onFallback: (codigo) => this.logTerminal(`[AO VIVO]: o modelo mais novo não abriu (${codigo}). Tentando outro...`, 'sys'),
       onError: (erro) => this.caiuOAoVivo(erro, 'Não consegui ligar o Ao vivo.'),
       onClose: (erro) => this.caiuOAoVivo(erro, this.liveAcabando ? 'O Ao vivo chegou ao limite de tempo.' : 'O Ao vivo caiu.')
     });
+    live.pedido = this.quem.modelo; // vazio = o mais novo que a chave libera
     return live;
   }
 
-  /** Funções que o Gemini Live pode chamar (as mesmas ferramentas do modo normal). */
+  /** Funções que quem atende pode chamar (as mesmas ferramentas do modo normal). */
   liveFunctions() {
     const S = (d) => ({ type: 'STRING', description: d });
     const f = (name, description, props = {}, required = []) => ({
@@ -1823,7 +1827,7 @@ class JarvisApp {
   /** Comando pedido por voz: o mesmo cartão da conversa. O Gemini fica sabendo do resultado depois do sim. */
   pedirSimNoAoVivo({ confirm_id: id, command }) {
     const contar = (paraOGemini, paraAConversa) => {
-      if (this.liveOn) this.live.sendText(paraOGemini); else this.dizerNaConversa(paraAConversa);
+      if (this.liveOn && this.live.aceitaTexto) this.live.sendText(paraOGemini); else this.dizerNaConversa(paraAConversa);
     };
     const balao = this.mensagens.chegando();
     balao.permissao({
@@ -1844,21 +1848,49 @@ class JarvisApp {
     const aberto = !el('balao-live').hidden && el('balao-live').dataset.de === 'live';
     this.fecharBalaoDoLive();
     if (this.liveOn) { this.stopLive(); return; }
-    if (!this.hasKeyFor('google')) { if (!aberto) this.abrirBalaoDoLive(true); return; }
-    if (this.pararNoLimite(() => this.toggleLive())) return;
-    this.startLive();
+    if (aberto) return;
+    if (!LIGACOES.some((l) => this.podeLigar(l))) { this.abrirBalaoDoLive(true); return; }
+    this.escolherQuemAtende();
+  }
+
+  /** As pagas, no site, só com a chave da própria pessoa. */
+  podeLigar({ provider, paga }) {
+    return (provider === 'google' && !paga) || !this.isWeb ? this.hasKeyFor(provider) : !!chaveDe(provider);
+  }
+
+  /** Antes de cada ligação: quem pode atender e quanto custa. Tocar em um já liga. */
+  escolherQuemAtende() {
+    this.abrirBalao('live', { titulo: 'Quem atende?', texto: 'Custo estimado de 10 minutos de ligação. No uso grátis do Google, o Gemini não é cobrado.' });
+    const lista = el('balao-live-opcoes');
+    lista.replaceChildren(...LIGACOES.map((l) => {
+      const pode = this.podeLigar(l);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'quem';
+      b.innerHTML = `<span>${l.nome}<small>${pode ? l.nota : `Pôr chave ${servico(l.provider, 'd')}`}</small></span><b>${custoDeDez(l)}</b>`;
+      b.addEventListener('click', () => { this.fecharBalaoDoLive(); if (pode) this.ligarPara(l); else this.ajustes.abrir('chaves'); });
+      return b;
+    }));
+    lista.hidden = false;
+    this.posicionarBalaoDoLive();
+    lista.firstElementChild.focus({ preventScroll: true, focusVisible: false });
+  }
+
+  ligarPara(quem) {
+    if (this.pararNoLimite(() => this.ligarPara(quem))) return;
+    this.startLive(quem);
     if (!ler('live_explicado')) { guardar('live_explicado', true); this.abrirBalaoDoLive(false); }
   }
 
   /** Balão que sai do botão Ao vivo: diz o que falta para ligar ou, na primeira vez, o que o modo faz. */
   abrirBalaoDoLive(semChave) {
     this.abrirBalao('live', semChave ? {
-      titulo: 'O Ao vivo só funciona com a chave do Google',
-      texto: 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.',
+      titulo: 'O Ao vivo precisa de uma chave',
+      texto: 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave do Google tem uso grátis. A da OpenAI também serve, mas é paga.',
       botao: 'Pôr chave do Google', acao: () => this.ajustes.abrir('chaves')
     } : {
       titulo: 'Você está no Ao vivo',
-      texto: 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.'
+      texto: `É só falar, sem tocar em nada. Pode me interromper${this.quem.provider === 'meta' ? '' : ' e pedir pesquisas'}. Para sair, toque em Encerrar.`
     });
     el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
   }
@@ -1886,6 +1918,7 @@ class JarvisApp {
     balao.setAttribute('role', de === 'live' ? 'dialog' : 'alert');
     el('balao-live-titulo').textContent = titulo;
     el('balao-live-texto').textContent = texto;
+    el('balao-live-opcoes').hidden = true;
     el('balao-live-chave').textContent = botao || '';
     el('balao-live-chave').hidden = !botao;
     this.acaoDoBalao = acao;
@@ -1902,12 +1935,17 @@ class JarvisApp {
       : balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
     const botao = alvos.find((b) => b?.offsetParent);
     balao.classList.toggle('sem-ponta', !botao);
-    const { offsetWidth: w, offsetHeight: h } = balao;
+    balao.style.maxHeight = '';
+    const w = balao.offsetWidth;
+    let h = balao.offsetHeight;
     const r = botao?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: (innerHeight + h) / 2, bottom: 0 };
     const meio = r.left + r.width / 2;
     // O da voz abre para a direita: centralizado, taparia o botão de parar a fala
     const x = Math.max(16, Math.min(balao.dataset.de === 'voz' ? r.left - 8 : meio - w / 2, innerWidth - w - 24));
-    const embaixo = r.top - h - 40 < 0;
+    // Não cabe em cima: vai para o lado com mais espaço, e a lista rola
+    const [emCima, emBaixo] = [r.top - 40, innerHeight - r.bottom - 32];
+    const embaixo = h > emCima && (emBaixo > emCima || h <= emBaixo);
+    if (botao) { h = Math.min(h, embaixo ? emBaixo : emCima); balao.style.maxHeight = `${h}px`; }
     balao.classList.toggle('is-embaixo', embaixo);
     balao.classList.toggle('x-na-esquerda', embaixo && meio > x + w - 60); // a ponta não pode cair em cima do X
     balao.style.left = `${x}px`;
@@ -1927,7 +1965,7 @@ class JarvisApp {
       'Se a pessoa começar a falar enquanto você fala, pare e escute.',
       'As funções rodam em segundo plano: enquanto uma pesquisa não volta, continue conversando sobre o que a pessoa quiser. Quando o resultado chegar, conte, mesmo que o assunto já seja outro. Nunca invente o resultado antes de ele chegar.',
       'Só diga que um site abriu se a função responder que abriu.',
-      'Para fatos atuais, use a busca do Google e diga de qual site veio a informação.',
+      `Para fatos atuais, use ${this.live.provider === 'google' ? 'a busca do Google' : 'a função pesquisar_web'} e diga de qual site veio a informação.`,
       'Você tem funções: buscar_artigos (artigos científicos no arXiv; "artigo" sempre quer dizer isso), pesquisar_web, ler_pagina, salvar_arquivo_markdown (escreva o conteúdo completo em Markdown) e abrir_site.' + (this.isWeb ? '' : ' No PC também: abrir_aplicativo_no_pc, telemetria_do_pc e executar_comando_no_pc.'),
       'Use as funções sempre que pedirem essas coisas, avise rapidinho que vai fazer ("vou buscar no arXiv") e, ao responder, diga o site de onde veio cada fonte.',
       '"Arquivo X" ou "archive" na fala é o arXiv; "dossiê" ou "do CI" é arquivo Markdown.',
@@ -1936,8 +1974,10 @@ class JarvisApp {
     ].filter(Boolean).join('\n');
   }
 
-  async startLive() {
-    if (this.liveOn || !this.hasKeyFor('google') || this.pararNoLimite(() => this.startLive())) return;
+  async startLive(quem = this.quem) {
+    if (this.liveOn || !this.podeLigar(quem) || this.pararNoLimite(() => this.startLive(quem))) return;
+    this.quem = quem;
+    this.live = this.criarLive();
     // Para o modo normal antes: nada de duas vozes ao mesmo tempo
     this.pararResposta();
     this.fecharQuadro();
@@ -1970,10 +2010,10 @@ class JarvisApp {
 
   async conectarAoVivo() {
     const { live } = this;
-    const voice = this.audio.liveVoice;
-    await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe('google'), functions: this.liveFunctions(), economia: ler('gastar_menos') });
+    const voice = live.provider === 'openai' ? ler('voz_gpt') : this.audio.liveVoice;
+    await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe(live.provider), functions: this.liveFunctions(), economia: ler('gastar_menos') });
     if (!this.liveOn || !live.active || live !== this.live) return;
-    this.logTerminal(`[AO VIVO]: conectado (${this.live.model}), voz ${voice}.`, 'sys');
+    this.logTerminal(`[AO VIVO]: conectado (${this.live.model}).`, 'sys');
     this.mostrarFala('Pode falar');
     this.pintarEstado(); // agora já se sabe qual modelo atendeu
     this.ultimoSom = Date.now();
@@ -1985,9 +2025,10 @@ class JarvisApp {
     }, 1500);
   }
 
-  /** Gastar menos: com o Ao vivo ligado o Google cobra até o silêncio. Ninguém falou por 2 minutos, desliga. */
+  /** Gastar menos: ligação esquecida aberta pode continuar sendo cobrada. Ninguém falou por 2 minutos, desliga. */
   desligarNoSilencio() {
-    if (!this.liveOn || !ler('gastar_menos') || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
+    const contaNoSilencio = !!this.live.porMinuto; // cobra por minuto ligado: desliga sempre
+    if (!this.liveOn || !(ler('gastar_menos') || contaNoSilencio) || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
     this.live.fecharVez();
     this.stopLive();
     this.mostrarFala('Desliguei o Ao vivo depois de 2 minutos de silêncio, para gastar menos.', ['Religar', () => this.startLive()]);

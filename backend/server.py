@@ -9,7 +9,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 try:
     import speech_recognition as sr
@@ -20,9 +20,11 @@ from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager, modelo_recomendado
 from .core.erros import AtomErro, classificar
 from .core.precos import com_precos, preco, uso_do_gemini
+from .core.ligacoes import POR_MINUTO, Abertura, abrir_por_minuto
 from .core.jarvis import jarvis_brain
 from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
+from .live_muse import rota as rota_do_muse, sessao_do_muse
 from .tools.comandos import rodar_confirmado, rodar_ou_pedir
 from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
 from .tools.system_tool import get_system_telemetry, get_environment_info, is_cloud_environment, get_active_window
@@ -80,6 +82,7 @@ app = FastAPI(title="Atom", version="2.0.0")
 
 app.add_middleware(SoAPropriaTela)
 app.include_router(vault_router)
+app.include_router(rota_do_muse)
 
 MAX_VAULT_CONTEXT = 16000
 
@@ -208,26 +211,75 @@ def text_to_speech(req: TTSRequest, request: Request):
 
 class LiveSessionRequest(BaseModel):
     session_key: Optional[str] = None
+    provider: str = "google"
+    model: Optional[str] = None  # o que a pessoa escolheu; vazio = o Gemini mais novo
     reserva: bool = False  # o modelo mais novo não abriu com esta chave: tenta o seguinte
+    # Só nas ligações que o servidor abre (core/ligacoes.py)
+    instrucoes: str = Field("", max_length=60000)
+    voz: str = Field("", max_length=40)
+    funcoes: List[Dict[str, Any]] = Field(default_factory=list, max_length=30)
+    sdp: Optional[str] = Field(None, max_length=40000)
 
 
 @app.post("/api/live/session")
 def live_session(req: LiveSessionRequest, request: Request):
     """Prepara o Ao vivo (voz em tempo real com o Gemini). O navegador conecta direto no Google:
     com a chave colada na aba ele usa a própria chave; com a chave da Vercel recebe um token de uso único."""
+    if req.model in POR_MINUTO:
+        return _ligacao_por_minuto(req)
+    if req.provider == "openai":
+        return _ligacao_do_gpt(req, request)
+    if req.provider == "meta":
+        try:
+            return sessao_do_muse(req.session_key or "")
+        except AtomErro as e:
+            return _falha(e, 400, "meta")
+    if req.provider != "google":
+        return _falha(AtomErro("modelo_indisponivel", req.provider), 400)
     key = api_model_manager.resolve_api_key({"provider": "google"}, req.session_key)
     if not key:
         return _falha(AtomErro("sem_chave", "google"), 400)
     try:
         _check_rate_limit(request, req.session_key, "live")
         from .core.api_client import genai_client, best_live_model, live_ephemeral_token, recursos_do_live
-        model = best_live_model(genai_client(key), key, reserva=req.reserva)
+        model = best_live_model(genai_client(key), key, reserva=req.reserva, pedido=req.model or "")
         info = {"success": True, "model": model, "preco": preco("google", model, esperar=2), **recursos_do_live(model)}
         if req.session_key:
             return {**info, "auth": "key"}
         return {**info, "auth": "token", "token": live_ephemeral_token(key)}
     except Exception as e:
         return _falha(e, key=key)
+
+
+def _chave_de_quem_liga(req: LiveSessionRequest, provider: str) -> Optional[str]:
+    """Ligação paga: no site, só com a chave da própria pessoa, nunca com a do dono."""
+    return (req.session_key or "").strip() or (None if is_cloud_environment() else api_model_manager.resolve_api_key({"provider": provider}))
+
+
+def _ligacao_por_minuto(req: LiveSessionRequest):
+    provider = POR_MINUTO[req.model][0]
+    key = _chave_de_quem_liga(req, provider)
+    if not key:
+        return _falha(AtomErro("sem_chave", provider), 400, provider)
+    try:
+        return abrir_por_minuto(key, req.model, Abertura(req.instrucoes, req.voz, req.funcoes, req.sdp))
+    except Exception as e:
+        return _falha(e, provider=provider, key=key)
+
+
+def _ligacao_do_gpt(req: LiveSessionRequest, request: Request):
+    from .core.api_client import GPT_DA_LIGACAO, TRANSCRICAO_DO_GPT, gpt_client_secret
+    key = _chave_de_quem_liga(req, "openai")
+    if not key:
+        return _falha(AtomErro("sem_chave", "openai"), 400, "openai")
+    model = req.model or GPT_DA_LIGACAO[0]
+    if model not in GPT_DA_LIGACAO:
+        return _falha(AtomErro("modelo_indisponivel", "openai", model), 400, "openai")
+    try:
+        return {"success": True, "model": model, "preco": preco("openai", model, esperar=2), "transcricao": TRANSCRICAO_DO_GPT,
+                "auth": "token", "token": gpt_client_secret(key, model)}
+    except Exception as e:
+        return _falha(e, provider="openai", key=key)
 
 
 class LiveToolRequest(BaseModel):

@@ -64,9 +64,11 @@ class SoAPropriaTela:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+        if scope["type"] in ("http", "websocket") and scope["path"].startswith("/api/"):
             cabecalhos = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
-            motivo = motivo_da_recusa(cabecalhos, scope["method"], system_tool.is_cloud_environment())
+            motivo = motivo_da_recusa(cabecalhos, scope.get("method", "GET"), system_tool.is_cloud_environment())
+            if motivo and scope["type"] == "websocket":
+                return await send({"type": "websocket.close", "code": 1008, "reason": ""})  # antes de aceitar: vira 403
             if motivo:
                 return await JSONResponse({"detail": motivo}, status_code=403)(scope, receive, send)
         await self.app(scope, receive, send)

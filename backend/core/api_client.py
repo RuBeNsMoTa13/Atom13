@@ -50,6 +50,8 @@ PROVIDER_DEFAULTS = {
     "claude": {"env_var": "ANTHROPIC_API_KEY", "base_url": "https://api.anthropic.com/v1"},
     "xai": {"env_var": "XAI_API_KEY", "base_url": "https://api.x.ai/v1"},
     "mistral": {"env_var": "MISTRAL_API_KEY", "base_url": "https://api.mistral.ai/v1"},
+    # dev.meta.ai: os modelos Muse. As chaves começam com "LLM_"
+    "meta": {"env_var": "META_API_KEY", "base_url": "https://api.meta.ai/v1"},
     # build.nvidia.com (NIM): API compatível com OpenAI, chaves começam com "nvapi-"
     "nvidia": {"env_var": "NVIDIA_API_KEY", "base_url": "https://integrate.api.nvidia.com/v1"},
     "custom": {"env_var": "CUSTOM_API_KEY", "base_url": "http://localhost:8080/v1"},
@@ -66,6 +68,7 @@ PREFERIDOS = {
     "claude": ["sonnet", "haiku"],
     "xai": ["grok"],
     "mistral": ["mistral-5-flash", "mistral-small", "mistral-large", "mistral"],
+    "meta": ["muse-ember", "muse-spark", "muse"],  # o Ember é o mais barato
     "nvidia": ["nvidia/nemotron-3.5-lightning", "nemotron"],
 }
 SO_SE_NAO_HOUVER_OUTRO = ("lite", "preview", "exp", "thinking", "reasoning", "code")
@@ -178,8 +181,9 @@ def _ordem_do_live(nome: str) -> tuple:
     return (0, float(antiga.group(1)) if antiga else 0.0, nome)
 
 
-def best_live_model(client, key: str = "", reserva: bool = False) -> str:
-    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera. `reserva` = o seguinte."""
+def best_live_model(client, key: str = "", reserva: bool = False, pedido: str = "") -> str:
+    """Modelo do Gemini Live (conversa por voz em tempo real) mais novo que a chave libera. `reserva` = o seguinte.
+    `pedido` = a pessoa escolheu um: vale ele, ou um erro se a chave não libera. Nunca troca sem avisar."""
     if os.environ.get("ATOM_LIVE_MODEL"):
         return os.environ["ATOM_LIVE_MODEL"]
     if key not in _live_model_cache:
@@ -193,9 +197,15 @@ def best_live_model(client, key: str = "", reserva: bool = False) -> str:
         except Exception as e:
             logger.warning(f"Não consegui listar modelos Live do Gemini: {e}")
         if not nomes:
+            if pedido:
+                return pedido
             return "gemini-3.8-live" if reserva else "gemini-live-1"  # sem guardar: a lista pode voltar
         _live_model_cache[key] = sorted(nomes, key=lambda n: _ordem_do_live(n.lower()), reverse=True)
     nomes = _live_model_cache[key]
+    if pedido:
+        if pedido not in nomes:
+            raise AtomErro("modelo_indisponivel", "google", pedido)
+        return pedido
     return nomes[min(int(reserva), len(nomes) - 1)]
 
 
@@ -204,6 +214,26 @@ def recursos_do_live(modelo: str) -> Dict[str, Any]:
     `idioma`: sem ele a voz sai com sotaque de inglês; os 2.x descobrem sozinhos e recusam o campo."""
     familia, versao, _ = _ordem_do_live(modelo.lower())
     return {"paralelo": bool(familia) or versao != 3.1, "idioma": "pt-BR" if familia or versao >= 3.8 else None}
+
+
+# Os modelos do GPT que atendem ligação. Só estes: um nome qualquer vindo da tela poderia custar bem mais.
+GPT_DA_LIGACAO = ("gpt-realtime-2.1-mini", "gpt-realtime-2.1")
+# Quem escreve na tela o que a pessoa falou. É cobrado à parte, por minuto de fala.
+# Preço de 31/12/2026: https://developers.openai.com/api/docs/pricing
+TRANSCRICAO_DO_GPT = {"modelo": "gpt-transcribe", "por_minuto": 0.0045}
+
+
+def gpt_client_secret(key: str, modelo: str) -> str:
+    """Chave de curta duração (2 min para conectar) para o navegador ligar direto na OpenAI sem ver a chave de verdade."""
+    import httpx
+    r = httpx.post("https://api.openai.com/v1/realtime/client_secrets", timeout=20,
+                   headers={"Authorization": f"Bearer {key}"},
+                   json={"expires_after": {"anchor": "created_at", "seconds": 120}, "session": {"type": "realtime", "model": modelo}})
+    if r.status_code >= 400:
+        erro = RuntimeError(r.text[:500])
+        erro.status_code = r.status_code  # classificar() usa o número para dizer o que houve
+        raise erro
+    return r.json()["value"]
 
 
 def live_ephemeral_token(key: str) -> str:
@@ -411,6 +441,8 @@ class ApiModelManager:
         data = _pedir_json(f"{base_url}/models{busca}", cabecalhos)
         skip = ("embedding", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe",
                 "realtime", "search", "guard", "davinci", "babbage")
+        if provider == "meta":
+            skip = skip + ("video", "voice", "sam-")
         if provider == "nvidia":
             # O catálogo da NVIDIA mistura modelos que não conversam (embeddings, detectores, tradutor...)
             skip = skip + ("embed", "retriever", "rerank", "nvclip", "detector", "translate", "safety",
@@ -581,6 +613,8 @@ class ApiModelManager:
 
         pedido = {"model": model_id, "messages": conversa, "stream": True, "temperature": temperature,
                   "stream_options": {"include_usage": True}}  # no fim, o serviço diz quanto gastou
+        if provider == "meta":  # o Muse sempre pensa antes, cobra isso como saída e vem no nível mais alto
+            pedido["reasoning_effort"] = "low"
         async with AsyncOpenAI(api_key=api_key, base_url=url) as client:
             while True:
                 try:
@@ -604,7 +638,8 @@ class ApiModelManager:
         """Nem todo modelo deixa escolher a criatividade, e nem todo servidor sabe dizer quanto gastou: tira e pede de novo."""
         if getattr(erro, "status_code", None) not in (400, 422):
             return None
-        for campo, sinais in (("temperature", ("temperature",)), ("stream_options", ("stream_options", "include_usage"))):
+        for campo, sinais in (("temperature", ("temperature",)), ("stream_options", ("stream_options", "include_usage")),
+                              ("reasoning_effort", ("reasoning",))):
             if campo in pedido and any(s in str(erro) for s in sinais):
                 return campo
         return None

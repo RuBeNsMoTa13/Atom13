@@ -73,6 +73,7 @@ def test_a_chave_nunca_vai_no_texto_do_erro():
     ("groq", ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"], "openai/gpt-oss-120b"),
     ("deepseek", ["deepseek-v4-pro", "deepseek-flash"], "deepseek-flash"),
     ("xai", ["grok-4", "grok-4.7", "grok-code-fast-1"], "grok-4.7"),
+    ("meta", ["muse-wonder-1.0", "muse-spark-1.3", "muse-ember-1.0", "muse-ember-1.1"], "muse-ember-1.1"),
     ("custom", ["meu-modelo", "outro"], "meu-modelo"),
     ("deepseek", ["deepseek-v4-flash", "deepseek-v4-pro"], "deepseek-v4-pro"),  # o primeiro já saiu do ar
     ("google", [], None),
