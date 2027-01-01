@@ -10,7 +10,6 @@ import { AtomLive, fromBase64 } from './live.js';
 export const VOZES_MUSE = ['alloy', 'aquamarine', 'bluebird', 'breeze', 'countryside', 'courtyard', 'elm', 'sandstone', 'scooter'];
 const LETRAS_DO_HISTORICO = 12000; // a Meta aceita 8.192 tokens
 const TAXA = 24000;
-const ANOTAR_A_CADA = 30000; // o gasto corre também no silêncio
 const SEM_FERRAMENTAS = '\n\nEsta é uma ligação só de voz: você não vê a tela, não pesquisa na internet e não cria arquivos. Se pedirem isso ou algo atual, diga que nesta ligação não dá, sem inventar.';
 
 /** O fim da conversa, no tamanho que cabe na conexão nova. */
@@ -65,13 +64,7 @@ export class AtomLiveMuse extends AtomLive {
           this.abrindo = null;
           if (!this.active) { ws.onclose = null; ws.close(); resolve(null); return; }
           this.model = msg.model;
-          this.porMinuto = msg.por_minuto;
-          if (!this.contadoAte) this.contadoAte = Date.now();
-          clearInterval(this.relogio);
-          this.relogio = setInterval(() => {
-            this.anotarTempo();
-            if (!this.playing) this.emit('onState', 'LISTENING'); // é quando o app confere o limite do dia
-          }, ANOTAR_A_CADA);
+          this.contarTempo(msg.por_minuto);
           clearTimeout(this.troca);
           this.troca = setTimeout(() => this.renovar(), msg.renovar_em * 1000);
           resolve(ws);
@@ -102,15 +95,6 @@ export class AtomLiveMuse extends AtomLive {
       if (!this.ws) this.drop(e.dados || { provider: 'meta', code: 'servico_fora' });
       // Com a velha ainda de pé, a conversa segue; quando ela cair, tenta de novo
     }
-  }
-
-  /** O que já custou desde a última anotação. */
-  anotarTempo() {
-    if (!this.contadoAte) return;
-    const agora = Date.now();
-    const custo = ((agora - this.contadoAte) / 60000) * this.porMinuto;
-    this.contadoAte = agora;
-    if (custo > 0) this.emit('onUso', { provider: 'meta', modelo: this.model, preco: null, custo });
   }
 
   handle({ type, message: m = {} }) {
@@ -189,10 +173,7 @@ export class AtomLiveMuse extends AtomLive {
   }
 
   stop(silent = false) {
-    clearInterval(this.relogio);
     clearTimeout(this.troca);
-    this.anotarTempo();
-    this.contadoAte = null;
     if (this.abrindo) { const ws = this.abrindo; this.abrindo = null; ws.onclose = null; ws.onmessage = null; ws.close(); }
     super.stop(silent);
   }

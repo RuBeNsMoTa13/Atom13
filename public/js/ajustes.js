@@ -462,7 +462,7 @@ export class AjustesController {
     app.audio.liveVoice = nome;
     lembrar('atom_voz_aovivo', nome);
     this.pintar();
-    if (app.live.provider === 'google') app.religarAoVivo();
+    if (app.live.provider === 'google' && !app.live.vozFixa) app.religarAoVivo();
   }
 
   escolherVozDoGpt(nome) {

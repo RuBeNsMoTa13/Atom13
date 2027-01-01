@@ -1236,6 +1236,7 @@ class JarvisApp {
 
     // No Ao vivo, o que você escreve vai para a mesma conversa de voz
     if (this.liveOn) {
+      if (!this.live.aceitaTexto) { this.mostrarFala('Nesta ligação eu só escuto. Fale em vez de escrever.'); return; }
       this.escreverNaCaixa('');
       this.mensagens.pessoa(text);
       this.messages.push({ role: 'user', content: text });
@@ -1826,7 +1827,7 @@ class JarvisApp {
   /** Comando pedido por voz: o mesmo cartão da conversa. O Gemini fica sabendo do resultado depois do sim. */
   pedirSimNoAoVivo({ confirm_id: id, command }) {
     const contar = (paraOGemini, paraAConversa) => {
-      if (this.liveOn) this.live.sendText(paraOGemini); else this.dizerNaConversa(paraAConversa);
+      if (this.liveOn && this.live.aceitaTexto) this.live.sendText(paraOGemini); else this.dizerNaConversa(paraAConversa);
     };
     const balao = this.mensagens.chegando();
     balao.permissao({
@@ -1852,9 +1853,9 @@ class JarvisApp {
     this.escolherQuemAtende();
   }
 
-  /** O GPT é sempre pago: no site, só com a chave da própria pessoa. */
-  podeLigar({ provider }) {
-    return provider === 'google' || !this.isWeb ? this.hasKeyFor(provider) : !!chaveDe(provider);
+  /** As pagas, no site, só com a chave da própria pessoa. */
+  podeLigar({ provider, paga }) {
+    return (provider === 'google' && !paga) || !this.isWeb ? this.hasKeyFor(provider) : !!chaveDe(provider);
   }
 
   /** Antes de cada ligação: quem pode atender e quanto custa. Tocar em um já liga. */
@@ -1934,12 +1935,17 @@ class JarvisApp {
       : balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
     const botao = alvos.find((b) => b?.offsetParent);
     balao.classList.toggle('sem-ponta', !botao);
-    const { offsetWidth: w, offsetHeight: h } = balao;
+    balao.style.maxHeight = '';
+    const w = balao.offsetWidth;
+    let h = balao.offsetHeight;
     const r = botao?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: (innerHeight + h) / 2, bottom: 0 };
     const meio = r.left + r.width / 2;
     // O da voz abre para a direita: centralizado, taparia o botão de parar a fala
     const x = Math.max(16, Math.min(balao.dataset.de === 'voz' ? r.left - 8 : meio - w / 2, innerWidth - w - 24));
-    const embaixo = r.top - h - 40 < 0;
+    // Não cabe em cima: vai para o lado com mais espaço, e a lista rola
+    const [emCima, emBaixo] = [r.top - 40, innerHeight - r.bottom - 32];
+    const embaixo = h > emCima && (emBaixo > emCima || h <= emBaixo);
+    if (botao) { h = Math.min(h, embaixo ? emBaixo : emCima); balao.style.maxHeight = `${h}px`; }
     balao.classList.toggle('is-embaixo', embaixo);
     balao.classList.toggle('x-na-esquerda', embaixo && meio > x + w - 60); // a ponta não pode cair em cima do X
     balao.style.left = `${x}px`;
@@ -2007,7 +2013,7 @@ class JarvisApp {
     const voice = live.provider === 'openai' ? ler('voz_gpt') : this.audio.liveVoice;
     await live.start({ voice, systemPrompt: this.liveSystemPrompt(), sessionKey: chaveDe(live.provider), functions: this.liveFunctions(), economia: ler('gastar_menos') });
     if (!this.liveOn || !live.active || live !== this.live) return;
-    this.logTerminal(`[AO VIVO]: conectado (${this.live.model}), voz ${voice}.`, 'sys');
+    this.logTerminal(`[AO VIVO]: conectado (${this.live.model}).`, 'sys');
     this.mostrarFala('Pode falar');
     this.pintarEstado(); // agora já se sabe qual modelo atendeu
     this.ultimoSom = Date.now();
@@ -2021,7 +2027,7 @@ class JarvisApp {
 
   /** Gastar menos: ligação esquecida aberta pode continuar sendo cobrada. Ninguém falou por 2 minutos, desliga. */
   desligarNoSilencio() {
-    const contaNoSilencio = this.live.provider === 'meta'; // o Muse cobra por minuto ligado: desliga sempre
+    const contaNoSilencio = !!this.live.porMinuto; // cobra por minuto ligado: desliga sempre
     if (!this.liveOn || !(ler('gastar_menos') || contaNoSilencio) || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
     this.live.fecharVez();
     this.stopLive();

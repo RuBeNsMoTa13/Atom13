@@ -14,6 +14,8 @@ const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generative
 const IN_RATE = 16000;   // o Gemini recebe PCM 16 kHz
 const OUT_RATE = 24000;  // e devolve PCM 24 kHz
 
+const ANOTAR_A_CADA = 30000; // de quanto em quanto tempo anota o gasto de quem cobra por minuto
+
 const WORKLET = `
 class AtomMic extends AudioWorkletProcessor {
   process(inputs) {
@@ -64,6 +66,8 @@ export class AtomLive {
     this.provider = 'google';
     this.taxaMic = IN_RATE; // quantas amostras de som por segundo este serviço recebe
     this.temReserva = true; // se o modelo não abrir, pode tentar o seguinte
+    this.aceitaTexto = true; // dá para escrever no meio da ligação
+    this.vozFixa = false;    // não usa a voz escolhida em Ajustes
     this.ws = null;
     this.active = false;
     this.sources = new Set();
@@ -83,10 +87,11 @@ export class AtomLive {
     try {
       await this.askMic();
       if (!this.active) { this.stop(true); return; }
+      const extra = await this.preparar({ voice, systemPrompt, functions });
       const res = await fetch('/api/live/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: this.provider, model: this.pedido || null, session_key: sessionKey, reserva })
+        body: JSON.stringify({ provider: this.provider, model: this.pedido || null, session_key: sessionKey, reserva, ...extra })
       }).catch(() => { throw this.problema({ code: navigator.onLine === false ? 'sem_internet' : 'servidor_fora' }); });
       const info = await res.json().catch(() => ({}));
       if (!res.ok || !info.success) throw this.problema({ ...info, code: info.code || 'servico_fora' });
@@ -114,6 +119,9 @@ export class AtomLive {
     }
   }
 
+  /** O que o servidor precisa saber para abrir a ligação, nos serviços em que é ele quem abre. */
+  async preparar() { return {}; }
+
   /** Abre a ligação com o Google. Cada serviço tem a sua (live-gpt.js). */
   async conectar(info, { voice, systemPrompt, sessionKey, functions, economia }) {
     const url = info.auth === 'token'
@@ -136,6 +144,27 @@ export class AtomLive {
         tools: [{ googleSearch: {} }].concat(functions.length ? [{ functionDeclarations: this.paralelo ? functions.map((f) => ({ ...f, behavior: 'NON_BLOCKING' })) : functions }] : [])
       }
     });
+  }
+
+  /** Para quem cobra por minuto ligado: o gasto corre também no silêncio. */
+  contarTempo(porMinuto) {
+    this.porMinuto = porMinuto;
+    if (!this.contadoAte) this.contadoAte = Date.now();
+    clearInterval(this.relogio);
+    this.relogio = setInterval(() => {
+      this.anotarTempo();
+      if (!this.playing) this.emit('onState', 'LISTENING'); // é quando o app confere o limite do dia
+    }, ANOTAR_A_CADA);
+  }
+
+  /** O que já custou desde a última anotação: o tempo e o que é cobrado `aParte`. */
+  anotarTempo() {
+    if (!this.contadoAte) return;
+    const agora = Date.now();
+    const custo = ((agora - this.contadoAte) / 60000) * this.porMinuto + (this.aParte || 0);
+    this.contadoAte = agora;
+    this.aParte = 0;
+    if (custo > 0) this.emit('onUso', { provider: this.provider, modelo: this.model, preco: null, custo });
   }
 
   problema(dados) { return problema({ provider: this.provider, ...dados }); }
@@ -380,6 +409,9 @@ export class AtomLive {
 
   stop(silent = false) {
     const wasActive = this.active;
+    clearInterval(this.relogio);
+    this.anotarTempo();
+    this.contadoAte = null;
     this.active = false;
     this.stopPlayback();
     cancelAnimationFrame(this.mouthRaf);

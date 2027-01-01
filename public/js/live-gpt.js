@@ -82,21 +82,21 @@ export class AtomLiveGPT extends AtomLive {
         // A OpenAI também cobra de novo, a cada vez, tudo o que já foi dito. Gastar menos: o começo da conversa sai
         ...(economia ? { truncation: { type: 'retention_ratio', retention_ratio: 0.5, token_limits: { post_instructions: 8000 } } } : {})
       }
-    }, info.token);
+    }, ['realtime', `openai-insecure-api-key.${info.token}`]);
   }
 
-  openSocket(url, configurar, token) {
+  openSocket(url, configurar, protocolos) {
     return new Promise((resolve, reject) => {
       let pronto = false;
       const falhar = (code) => { clearTimeout(timer); reject(this.problema({ code })); };
       const timer = setTimeout(() => { if (!pronto) falhar('servico_fora'); }, 15000);
-      const ws = new WebSocket(url, ['realtime', `openai-insecure-api-key.${token}`]);
+      const ws = new WebSocket(url, protocolos);
       this.ws = ws;
       ws.onerror = () => { if (!pronto) falhar(navigator.onLine === false ? 'sem_internet' : 'servico_fora'); };
       ws.onclose = (ev) => {
-        if (ev.reason) console.warn('[LIVE GPT] fechou:', ev.code, ev.reason);
+        if (ev.reason) console.warn('[LIVE] fechou:', ev.code, ev.reason);
         const code = codigoDoGpt({ message: ev.reason });
-        if (pronto) this.drop({ provider: 'openai', code }); else falhar(code);
+        if (pronto) this.drop({ provider: this.provider, code }); else falhar(code);
       };
       ws.onmessage = (ev) => {
         let msg;
@@ -109,7 +109,7 @@ export class AtomLiveGPT extends AtomLive {
           this.fimTimer = setTimeout(() => this.emit('onEnding'), AVISO_DO_FIM);
           resolve();
         } else if (msg.type === 'error') {
-          console.warn('[LIVE GPT]', msg.error);
+          console.warn('[LIVE]', msg.error);
           falhar(codigoDoGpt(msg.error));
         }
       };
@@ -192,8 +192,8 @@ export class AtomLiveGPT extends AtomLive {
     if (usage) { this.emit('onUso', usoDoGpt(usage, this.model, this.preco, this.semTexto)); this.semTexto = 0; }
     if (!this.active) return; // chegou ao limite de gasto com esta resposta
     if (status === 'failed') {
-      console.warn('[LIVE GPT] resposta falhou:', detalhes?.error);
-      this.drop({ provider: 'openai', code: codigoDoGpt(detalhes?.error) });
+      console.warn('[LIVE] resposta falhou:', detalhes?.error);
+      this.drop({ provider: this.provider, code: codigoDoGpt(detalhes?.error) });
       return;
     }
     const pedidos = status === 'completed' ? output.filter((o) => o.type === 'function_call') : [];
@@ -223,11 +223,11 @@ export class AtomLiveGPT extends AtomLive {
 
   deuErro(erro) {
     if (erro.code === 'conversation_already_has_active_response') { this.faltaResponder = true; return; }
-    console.warn('[LIVE GPT]', erro);
+    console.warn('[LIVE]', erro);
     const code = codigoDoGpt(erro);
     // Um pedido recusado não derruba a conversa; conta sem saldo, chave recusada e fim do tempo, sim
-    if (erro.code === 'session_expired') this.drop({ provider: 'openai', code: 'servico_fora' });
-    else if (['sem_saldo', 'chave_recusada'].includes(code)) this.drop({ provider: 'openai', code });
+    if (erro.code === 'session_expired') this.drop({ provider: this.provider, code: 'servico_fora' });
+    else if (['sem_saldo', 'chave_recusada'].includes(code)) this.drop({ provider: this.provider, code });
   }
 
   /* ---------------- o que o Atom manda ---------------- */

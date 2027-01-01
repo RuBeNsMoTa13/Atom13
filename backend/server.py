@@ -9,7 +9,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 try:
     import speech_recognition as sr
@@ -20,6 +20,7 @@ from .core.ollama_client import ollama_manager
 from .core.api_client import api_model_manager, modelo_recomendado
 from .core.erros import AtomErro, classificar
 from .core.precos import com_precos, preco, uso_do_gemini
+from .core.ligacoes import POR_MINUTO, Abertura, abrir_por_minuto
 from .core.jarvis import jarvis_brain
 from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
@@ -213,12 +214,19 @@ class LiveSessionRequest(BaseModel):
     provider: str = "google"
     model: Optional[str] = None  # o que a pessoa escolheu; vazio = o Gemini mais novo
     reserva: bool = False  # o modelo mais novo não abriu com esta chave: tenta o seguinte
+    # Só nas ligações que o servidor abre (core/ligacoes.py)
+    instrucoes: str = Field("", max_length=60000)
+    voz: str = Field("", max_length=40)
+    funcoes: List[Dict[str, Any]] = Field(default_factory=list, max_length=30)
+    sdp: Optional[str] = Field(None, max_length=40000)
 
 
 @app.post("/api/live/session")
 def live_session(req: LiveSessionRequest, request: Request):
     """Prepara o Ao vivo (voz em tempo real com o Gemini). O navegador conecta direto no Google:
     com a chave colada na aba ele usa a própria chave; com a chave da Vercel recebe um token de uso único."""
+    if req.model in POR_MINUTO:
+        return _ligacao_por_minuto(req)
     if req.provider == "openai":
         return _ligacao_do_gpt(req, request)
     if req.provider == "meta":
@@ -243,11 +251,25 @@ def live_session(req: LiveSessionRequest, request: Request):
         return _falha(e, key=key)
 
 
+def _chave_de_quem_liga(req: LiveSessionRequest, provider: str) -> Optional[str]:
+    """Ligação paga: no site, só com a chave da própria pessoa, nunca com a do dono."""
+    return (req.session_key or "").strip() or (None if is_cloud_environment() else api_model_manager.resolve_api_key({"provider": provider}))
+
+
+def _ligacao_por_minuto(req: LiveSessionRequest):
+    provider = POR_MINUTO[req.model][0]
+    key = _chave_de_quem_liga(req, provider)
+    if not key:
+        return _falha(AtomErro("sem_chave", provider), 400, provider)
+    try:
+        return abrir_por_minuto(key, req.model, Abertura(req.instrucoes, req.voz, req.funcoes, req.sdp))
+    except Exception as e:
+        return _falha(e, provider=provider, key=key)
+
+
 def _ligacao_do_gpt(req: LiveSessionRequest, request: Request):
-    """A ligação do GPT é sempre paga: no site, só com a chave da própria pessoa, nunca com a do dono."""
     from .core.api_client import GPT_DA_LIGACAO, TRANSCRICAO_DO_GPT, gpt_client_secret
-    colada = (req.session_key or "").strip()
-    key = colada or (None if is_cloud_environment() else api_model_manager.resolve_api_key({"provider": "openai"}))
+    key = _chave_de_quem_liga(req, "openai")
     if not key:
         return _falha(AtomErro("sem_chave", "openai"), 400, "openai")
     model = req.model or GPT_DA_LIGACAO[0]
