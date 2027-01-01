@@ -13,6 +13,7 @@ import { FocusController } from './focus-ui.js';
 import { VaultController } from './vault.js';
 import { ModosController } from './modos.js';
 import { AjustesController } from './ajustes.js';
+import { TOTAL, emMB } from './voz-atom.js';
 import { Mensagens, botao, perguntarNaLinha } from './mensagens.js';
 import { gasto, dinheiro, valorDe } from './gasto.js';
 import { avisoDaVoz, avisoDoErro, avisoDoMicrofone, fraseDoEstado } from './avisos.js';
@@ -30,6 +31,7 @@ const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg
 const PODE_MOSTRAR_TELA = !!navigator.mediaDevices?.getDisplayMedia;
 const SAUDACAO = `Oi! Sou o Atom, assistente do Rubens Mota. Posso pesquisar na web, buscar artigos no arXiv${PODE_MOSTRAR_TELA
   ? ', salvar arquivos Markdown e, se você deixar, enxergar a sua tela' : ' e salvar arquivos Markdown'}. Como posso ajudar?`;
+const BAIXANDO_A_VOZ = 'Estou baixando a minha voz. Quando acabar, já falo com ela.';
 const ESPERAS = [5, 10, 20, 30]; // segundos entre uma tentativa e outra de achar os modelos
 /** Teclas de atalho não valem enquanto a pessoa está em um destes. */
 const ESCREVENDO = 'input:not([type="checkbox"], [type="range"]), textarea, select, [contenteditable="true"]';
@@ -565,7 +567,7 @@ class JarvisApp {
   setupVestiario() {
     el('wardrobe-btn').addEventListener('click', () => this.alternarVestiario());
     el('balao-live-fechar').addEventListener('click', () => this.fecharBalaoDoLive());
-    el('balao-live-chave').addEventListener('click', () => { this.fecharBalaoDoLive(); this.ajustes.abrir('chaves'); });
+    el('balao-live-chave').addEventListener('click', () => { this.fecharBalaoDoLive(); this.acaoDoBalao(); });
     window.addEventListener('resize', () => this.posicionarBalaoDoLive());
     el('tema-btn').addEventListener('click', () => this.alternarTema());
     el('tema-fechar').addEventListener('click', () => this.alternarTema(false));
@@ -1553,7 +1555,12 @@ class JarvisApp {
     this.audio.idleLimit = this.conversa ? 600 : 0; // 60 s sem ninguém falar: pausa
     this.audio.onSpeechDone = () => this.resumeListeningSoon();
     this.audio.onBlocked = () => this.liveBlockedNotice();
-    this.audio.vozAtom.aoMudar = () => this.ajustes.pintar();
+    this.audio.vozAtom.aoMudar = (estado) => {
+      this.ajustes.pintar();
+      // Acabou de baixar (ou não deu): o "Estou baixando" não vale mais
+      if (['pronta', 'erro', 'indisponivel'].includes(estado) && el('speech-transcript').textContent === BAIXANDO_A_VOZ) this.mostrarFala(null);
+    };
+    this.audio.onVozPorBaixar = () => this.avisarDaVozPorBaixar();
     // A internet voltou, ou a pessoa voltou para a página: se a voz tinha falhado, tenta já
     const tentarJa = () => { if (this.audio.ttsEnabled && this.audio.vozAtom.estado === 'erro') this.audio.vozAtom.garantir({ insistir: true }); };
     window.addEventListener('online', tentarJa);
@@ -1766,7 +1773,7 @@ class JarvisApp {
 
   toggleLive() {
     if (this.preparando) return;
-    const aberto = !el('balao-live').hidden;
+    const aberto = !el('balao-live').hidden && el('balao-live').dataset.de === 'live';
     this.fecharBalaoDoLive();
     if (this.liveOn) { this.stopLive(); return; }
     if (!this.hasKeyFor('google')) { if (!aberto) this.abrirBalaoDoLive(true); return; }
@@ -1776,28 +1783,60 @@ class JarvisApp {
 
   /** Balão que sai do botão Ao vivo: diz o que falta para ligar ou, na primeira vez, o que o modo faz. */
   abrirBalaoDoLive(semChave) {
+    this.abrirBalao('live', semChave ? {
+      titulo: 'O Ao vivo só funciona com a chave do Google',
+      texto: 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.',
+      botao: 'Pôr chave do Google', acao: () => this.ajustes.abrir('chaves')
+    } : {
+      titulo: 'Você está no Ao vivo',
+      texto: 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.'
+    });
+    el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
+  }
+
+  /** O Atom falou com a voz do navegador porque a economia de dados segurou a dele: oferece baixar, uma vez só. */
+  avisarDaVozPorBaixar() {
+    if (ler('voz_economia_avisada') || this.modos.modo !== 'conversa' || this.ajustes.aberto || !el('balao-live').hidden) return;
+    guardar('voz_economia_avisada', true);
+    // Não pega o foco: a pessoa pode estar escrevendo
+    this.abrirBalao('voz', {
+      titulo: 'Esta ainda não é a minha voz',
+      texto: `A economia de dados está ligada, então falei com a do navegador. A minha tem ${emMB(TOTAL)} MB e baixa uma vez só.`,
+      botao: 'Baixar a voz do Atom',
+      acao: () => {
+        this.audio.vozAtom.garantir({ insistir: true });
+        this.mostrarFala(BAIXANDO_A_VOZ);
+      }
+    });
+  }
+
+  /** Com botão, é vermelho: falta alguma coisa. `de` = quem abriu, para a ponta mirar o lugar certo. */
+  abrirBalao(de, { titulo, texto, botao, acao }) {
     const balao = el('balao-live');
-    el('balao-live-titulo').textContent = semChave ? 'O Ao vivo só funciona com a chave do Google' : 'Você está no Ao vivo';
-    el('balao-live-texto').textContent = semChave
-      ? 'Com ele a gente conversa por voz na hora, e você pode me interromper falando. A chave tem uso grátis.'
-      : 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.';
-    el('balao-live-chave').hidden = !semChave;
-    balao.classList.toggle('is-falta', semChave);
+    balao.dataset.de = de;
+    balao.setAttribute('role', de === 'voz' ? 'alert' : 'dialog');
+    el('balao-live-titulo').textContent = titulo;
+    el('balao-live-texto').textContent = texto;
+    el('balao-live-chave').textContent = botao || '';
+    el('balao-live-chave').hidden = !botao;
+    this.acaoDoBalao = acao;
+    balao.classList.toggle('is-falta', !!botao);
     balao.hidden = false;
     this.posicionarBalaoDoLive();
-    el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
   }
 
   /** Em cima do botão no PC, embaixo dele no topo do celular; a ponta sempre mira o botão. */
   posicionarBalaoDoLive() {
     const balao = el('balao-live');
     if (balao.hidden) return;
-    const botao = [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')].find((b) => b.offsetParent);
+    const alvos = balao.dataset.de === 'voz' ? [el('tts-toggle-btn'), el('atom-char')] : [el('live-toggle-btn'), document.querySelector('.palco-atalhos [data-acao="live"]')];
+    const botao = alvos.find((b) => b?.offsetParent);
     balao.classList.toggle('sem-ponta', !botao);
     const { offsetWidth: w, offsetHeight: h } = balao;
     const r = botao?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: (innerHeight + h) / 2, bottom: 0 };
     const meio = r.left + r.width / 2;
-    const x = Math.max(16, Math.min(meio - w / 2, innerWidth - w - 24));
+    // O da voz abre para a direita: centralizado, taparia o botão de parar a fala
+    const x = Math.max(16, Math.min(balao.dataset.de === 'voz' ? r.left - 8 : meio - w / 2, innerWidth - w - 24));
     const embaixo = r.top - h - 40 < 0;
     balao.classList.toggle('is-embaixo', embaixo);
     balao.classList.toggle('x-na-esquerda', embaixo && meio > x + w - 60); // a ponta não pode cair em cima do X

@@ -78,6 +78,7 @@ export class VozDoAtom {
   garantir({ insistir = false } = {}) {
     if (this.andando || this.pronta || this.estado === 'abrindo') return;
     if (this.estado === 'indisponivel' && !insistir) return;
+    if (this.estado === 'falta' && !insistir && navigator.connection?.saveData) return; // só baixa se a pessoa pedir
     if (this.estado === 'erro' && this.espera && !insistir && !this.guardada) return; // já tem hora marcada
     clearTimeout(this.espera);
     this.espera = null;

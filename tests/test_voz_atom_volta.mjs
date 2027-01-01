@@ -179,6 +179,8 @@ test('com a economia de dados do aparelho ligada, só baixa se a pessoa pedir', 
   await respira();
   assert.equal(a.voz.estado, 'falta');
   assert.equal(a.pedidos.length, 0);
+  a.voz.garantir();
+  assert.equal(a.voz.estado, 'falta', 'continua sabendo que falta baixar na hora de falar, para poder avisar');
   a.voz.garantir({ insistir: true });
   await respira();
   assert.equal(a.voz.estado, 'pronta');
