@@ -37,6 +37,7 @@ const STATIC_ASSETS = [
   '/js/live.js',
   '/js/live-gpt.js',
   '/js/ligacoes.js',
+  '/js/live-muse.js',
   '/js/gasto.js',
   '/js/atom-char.js',
   '/js/atom-cubo.js',

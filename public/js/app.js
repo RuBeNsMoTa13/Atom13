@@ -1889,7 +1889,7 @@ class JarvisApp {
       botao: 'Pôr chave do Google', acao: () => this.ajustes.abrir('chaves')
     } : {
       titulo: 'Você está no Ao vivo',
-      texto: 'É só falar, sem tocar em nada. Pode me interromper e pedir pesquisas. Para sair, toque em Encerrar.'
+      texto: `É só falar, sem tocar em nada. Pode me interromper${this.quem.provider === 'meta' ? '' : ' e pedir pesquisas'}. Para sair, toque em Encerrar.`
     });
     el('balao-live-fechar').focus({ preventScroll: true, focusVisible: false });
   }
@@ -2021,7 +2021,8 @@ class JarvisApp {
 
   /** Gastar menos: ligação esquecida aberta pode continuar sendo cobrada. Ninguém falou por 2 minutos, desliga. */
   desligarNoSilencio() {
-    if (!this.liveOn || !ler('gastar_menos') || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
+    const contaNoSilencio = this.live.provider === 'meta'; // o Muse cobra por minuto ligado: desliga sempre
+    if (!this.liveOn || !(ler('gastar_menos') || contaNoSilencio) || this.live.playing || Date.now() - this.ultimoSom < 120000) return;
     this.live.fecharVez();
     this.stopLive();
     this.mostrarFala('Desliguei o Ao vivo depois de 2 minutos de silêncio, para gastar menos.', ['Religar', () => this.startLive()]);

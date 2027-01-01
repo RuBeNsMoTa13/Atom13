@@ -23,6 +23,7 @@ from .core.precos import com_precos, preco, uso_do_gemini
 from .core.jarvis import jarvis_brain
 from .seguranca import SoAPropriaTela
 from .vault import router as vault_router
+from .live_muse import rota as rota_do_muse, sessao_do_muse
 from .tools.comandos import rodar_confirmado, rodar_ou_pedir
 from .tools.markdown_tool import list_researches, read_research, open_research_file, get_research_file_path, save_research_markdown
 from .tools.system_tool import get_system_telemetry, get_environment_info, is_cloud_environment, get_active_window
@@ -80,6 +81,7 @@ app = FastAPI(title="Atom", version="2.0.0")
 
 app.add_middleware(SoAPropriaTela)
 app.include_router(vault_router)
+app.include_router(rota_do_muse)
 
 MAX_VAULT_CONTEXT = 16000
 
@@ -219,6 +221,11 @@ def live_session(req: LiveSessionRequest, request: Request):
     com a chave colada na aba ele usa a própria chave; com a chave da Vercel recebe um token de uso único."""
     if req.provider == "openai":
         return _ligacao_do_gpt(req, request)
+    if req.provider == "meta":
+        try:
+            return sessao_do_muse(req.session_key or "")
+        except AtomErro as e:
+            return _falha(e, 400, "meta")
     if req.provider != "google":
         return _falha(AtomErro("modelo_indisponivel", req.provider), 400)
     key = api_model_manager.resolve_api_key({"provider": "google"}, req.session_key)
