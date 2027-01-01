@@ -50,6 +50,8 @@ PROVIDER_DEFAULTS = {
     "claude": {"env_var": "ANTHROPIC_API_KEY", "base_url": "https://api.anthropic.com/v1"},
     "xai": {"env_var": "XAI_API_KEY", "base_url": "https://api.x.ai/v1"},
     "mistral": {"env_var": "MISTRAL_API_KEY", "base_url": "https://api.mistral.ai/v1"},
+    # dev.meta.ai: os modelos Muse. As chaves começam com "LLM_"
+    "meta": {"env_var": "META_API_KEY", "base_url": "https://api.meta.ai/v1"},
     # build.nvidia.com (NIM): API compatível com OpenAI, chaves começam com "nvapi-"
     "nvidia": {"env_var": "NVIDIA_API_KEY", "base_url": "https://integrate.api.nvidia.com/v1"},
     "custom": {"env_var": "CUSTOM_API_KEY", "base_url": "http://localhost:8080/v1"},
@@ -66,6 +68,7 @@ PREFERIDOS = {
     "claude": ["sonnet", "haiku"],
     "xai": ["grok"],
     "mistral": ["mistral-5-flash", "mistral-small", "mistral-large", "mistral"],
+    "meta": ["muse-ember", "muse-spark", "muse"],  # o Ember é o mais barato
     "nvidia": ["nvidia/nemotron-3.5-lightning", "nemotron"],
 }
 SO_SE_NAO_HOUVER_OUTRO = ("lite", "preview", "exp", "thinking", "reasoning", "code")
@@ -438,6 +441,8 @@ class ApiModelManager:
         data = _pedir_json(f"{base_url}/models{busca}", cabecalhos)
         skip = ("embedding", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe",
                 "realtime", "search", "guard", "davinci", "babbage")
+        if provider == "meta":
+            skip = skip + ("video", "voice", "sam-")
         if provider == "nvidia":
             # O catálogo da NVIDIA mistura modelos que não conversam (embeddings, detectores, tradutor...)
             skip = skip + ("embed", "retriever", "rerank", "nvclip", "detector", "translate", "safety",
@@ -608,6 +613,8 @@ class ApiModelManager:
 
         pedido = {"model": model_id, "messages": conversa, "stream": True, "temperature": temperature,
                   "stream_options": {"include_usage": True}}  # no fim, o serviço diz quanto gastou
+        if provider == "meta":  # o Muse sempre pensa antes, cobra isso como saída e vem no nível mais alto
+            pedido["reasoning_effort"] = "low"
         async with AsyncOpenAI(api_key=api_key, base_url=url) as client:
             while True:
                 try:
@@ -631,7 +638,8 @@ class ApiModelManager:
         """Nem todo modelo deixa escolher a criatividade, e nem todo servidor sabe dizer quanto gastou: tira e pede de novo."""
         if getattr(erro, "status_code", None) not in (400, 422):
             return None
-        for campo, sinais in (("temperature", ("temperature",)), ("stream_options", ("stream_options", "include_usage"))):
+        for campo, sinais in (("temperature", ("temperature",)), ("stream_options", ("stream_options", "include_usage")),
+                              ("reasoning_effort", ("reasoning",))):
             if campo in pedido and any(s in str(erro) for s in sinais):
                 return campo
         return None

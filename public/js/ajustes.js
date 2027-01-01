@@ -27,7 +27,7 @@ const comVirgula = (n) => n.toFixed(2).replace('.', ',');
 export const nomeCurtoDaVoz = (nome) => String(nome || 'Padrão').replace(/^(Microsoft|Android)\s+/i, '').split(/\s+-\s+|\s*\(|\s+português|\s+Online/i)[0].trim() || 'Padrão';
 
 const PRINCIPAIS = 5; // quantos modelos de cada serviço aparecem antes de "Mostrar todos"
-const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
+const EXEMPLOS = { google: 'gemini-3.8-flash', openai: 'gpt-6-luna', claude: 'claude-sonnet-5-6', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', deepseek: 'deepseek-flash', xai: 'grok-4.7', mistral: 'mistral-5-flash', meta: 'muse-ember-1.1', nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b', ollama: 'llama3.2' };
 
 const VOZES = [
   ['Fenrir', 'empolgada'], ['Charon', 'grave e tranquila'], ['Puck', 'animada'], ['Kore', 'firme e clara'],
